@@ -1,7 +1,9 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import XCTest
+import SirosAuth
 import SirosCredentials
+import SirosKeystore
 import SirosTransport
 @testable import SirosWallet
 
@@ -616,5 +618,128 @@ final class SirosWalletNoMatchingCredentialTests: XCTestCase {
     /// so build one the way the session does: off the wire.
     private static func decodeFlowError(_ json: String) throws -> FlowError {
         try JSONDecoder().decode(FlowErrorMessage.self, from: Data(json.utf8)).error
+    }
+}
+
+// MARK: - The expired-credential filter (Kotlin #451's twin)
+
+/// The match's candidates exclude the expired: an expired credential can
+/// never satisfy the sign step that follows the consent, so the offer never
+/// includes one (found on-device validating the SDK). A credential whose
+/// expiry is unknown (nil) is still offered — never hidden for a hydration
+/// gap.
+final class ExpiredCredentialMatchTests: XCTestCase {
+    private struct TestEnv {
+        let wallet: SirosWallet
+        let store: InMemoryCredentialStore
+    }
+
+    private struct NotImplemented: Error {}
+    private final class NoopAuthProvider: AuthProvider {
+        func register(options: RegisterOptions) async throws -> RegisterResult { throw NotImplemented() }
+        func authenticate(options: AuthenticateOptions) async throws -> AuthenticateResult { throw NotImplemented() }
+        func getPrfOutput(credentialId: Data, salt: Data) async throws -> PrfOutput { throw NotImplemented() }
+    }
+
+    private final class NoopKeystoreManager: KeystoreManager {
+        var isUnlocked: Bool { false }
+        var unsupportedSchemaVersion: UnsupportedSchemaVersion? { nil }
+        func isWscdPluginOnboarded(pluginId: String) async -> Bool { false }
+        func unlock(prfOutput: Data, encryptedContainer: Data, hkdfSalt: Data, hkdfInfo: Data) async throws {}
+        func lock() {}
+        func preparePrfKey(_ prepared: PreparedPrfKey) async throws {}
+        func commitPrfKey(_ prepared: PreparedPrfKey) async throws {}
+        func setCredentialId(_ credentialId: Data) {}
+        func eraseKeyMaterial() async throws {}
+        func reopenKeyOperations() {}
+        func generateKey(algorithm: String) async throws -> String { "key" }
+        func sign(keyId: String, payload: Data, algorithm: String) async throws -> Data { Data() }
+        func signJwsSignature(keyId: String, signingInput: Data, algorithm: String) async throws -> Data? { nil }
+        func publicKeyJwk(keyId: String?) async throws -> (keyId: String, jwk: [String: String])? { nil }
+        func generateProof(audience: String, nonce: String, freshKey: Bool) async throws -> String { "" }
+        func signPresentation(nonce: String, audience: String, credentialIds: [Int64], kid: String?) async throws -> String { "" }
+        func signVpToken(credential: String, disclosedClaims: [String]?, nonce: String, audience: String, kid: String?) async throws -> String { "" }
+        func exportEncryptedContainer() async throws -> Data { Data() }
+        func listKeys() -> [KeyInfo] {
+            [KeyInfo(keyId: "k1", algorithm: "ES256", createdAt: 0),
+             KeyInfo(keyId: "k2", algorithm: "ES256", createdAt: 0),
+             KeyInfo(keyId: "k3", algorithm: "ES256", createdAt: 0)]
+        }
+        func saveCredential(id: Int64, json: String) async throws {}
+        func getCredential(id: Int64) async throws -> String? { nil }
+        func deleteCredential(id: Int64) async throws {}
+        func getAllCredentials() async throws -> [Int64: String] { [:] }
+        func clearCredentials() async throws {}
+        func savePresentationRecord(id: Int64, json: String) async throws {}
+        func getAllPresentationRecords() async throws -> [Int64: String] { [:] }
+        func clearPresentationRecords() async throws {}
+        func generateKeypairs(count: Int) async throws -> [KeypairInfo] { [] }
+    }
+
+    private func env() -> TestEnv {
+        let store = InMemoryCredentialStore()
+        let wallet = SirosWallet(
+            config: WalletConfig(backendUrl: "https://wallet.example.invalid", credentialStore: store),
+            authProvider: NoopAuthProvider(), sessionStore: InMemorySessionStore(),
+            keystore: NoopKeystoreManager(), accountRegistry: .inMemory()
+        )!
+        wallet.credentialConsumptionPolicy = CredentialConsumptionPolicy.neverConsume
+        return TestEnv(wallet: wallet, store: store)
+    }
+
+    private func now() -> Int64 { Int64(Date().timeIntervalSince1970) }
+
+
+    /// A minimal parseable sd-jwt raw: a JWT whose payload carries the vct.
+    private func jwtRaw(exp: Int64) -> String {
+        let payload = (try! JSONSerialization.data(withJSONObject: ["vct": "urn:example:vct", "exp": exp]))
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        return "eyJ.\(payload).sig"
+    }
+
+    func testWmpMatchRequest_doesNotOfferExpiredCredentials() async throws {
+        let e = env()
+        await e.store.save(StoredCredential(
+            id: 1, format: "dc+sd-jwt", raw: jwtRaw(exp: now() - 60), kid: "k1", expiresAt: now() - 60, batchId: 1, instanceId: 0
+        ))
+        await e.store.save(StoredCredential(
+            id: 2, format: "dc+sd-jwt", raw: jwtRaw(exp: now() + 3600), kid: "k2", expiresAt: now() + 3600, batchId: 2, instanceId: 0
+        ))
+        await e.store.save(StoredCredential(
+            id: 3, format: "dc+sd-jwt", raw: "g.h.i", kid: "k3", batchId: 3, instanceId: 0
+        ))
+
+        let result = await e.wallet.handleWmpMatchRequest(flowId: "flow-exp", payload: nil)
+
+        let offered = Set(result.matches.map { $0.credentialId })
+        XCTAssertEqual(offered, ["2", "3"], "the expired is absent; the fresh and the unknown-expiry are both offered")
+    }
+
+    func testWmpMatchRequest_withADcqlQuery_doesNotOfferExpiredCredentials() async throws {
+        // The DCQL arm of the same handler: the query's candidates come
+        // from the same filtered list — the expired credential the query
+        // would otherwise match is absent.
+        let e = env()
+        await e.store.save(StoredCredential(
+            id: 1, format: "dc+sd-jwt", raw: jwtRaw(exp: now() - 60), kid: "k1", expiresAt: now() - 60, batchId: 1, instanceId: 0
+        ))
+        await e.store.save(StoredCredential(
+            id: 2, format: "dc+sd-jwt", raw: jwtRaw(exp: now() + 3600), kid: "k2", expiresAt: now() + 3600, batchId: 2, instanceId: 0
+        ))
+
+        let payload = AnyCodable.object_([
+            "dcql_query": .object_([
+                "credentials": [.array([.object_([
+                    "id": .string("q1"),
+                    "format": .string("dc+sd-jwt"),
+                    "meta": .object_(["vct_values": [.array([.string("urn:example:vct")])]]),
+                ])])]
+            ])
+        ])
+        let result = await e.wallet.handleWmpMatchRequest(flowId: "flow-dcql", payload: payload)
+
+        let offered = Set(result.matches.map { $0.credentialId })
+        XCTAssertEqual(offered, ["2"], "the expired is absent from the DCQL arm too")
     }
 }
