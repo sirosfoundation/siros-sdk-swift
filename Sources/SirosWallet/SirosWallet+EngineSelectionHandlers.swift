@@ -42,7 +42,11 @@ extension SirosWallet {
         do {
             let dcqlQuery = payload?["dcql_query"]?.objectValue.map { anyCodableDictToAny($0) }
 
-            let allCreds = await credentialStore.getAll()
+            // The candidates exclude the expired (getCredentials' filter):
+            // an expired credential can never satisfy the sign step that
+            // follows the consent - found on-device validating the SDK
+            // (Kotlin #451's twin).
+            let allCreds = await getCredentials()
             // Read only - do NOT remove. The later `sign_presentation` step
             // (`handleSignRequest` -> `validateAudience`) still needs this
             // entry - see `handleMatchRequest`'s identical comment.
@@ -138,7 +142,10 @@ extension SirosWallet {
         let epoch = currentTaskEpoch()
         let flowSeq = currentFlowEndSeq(msg.flowId)
         revokePreviousConsent(flowId: msg.flowId)
-        let allCreds = await credentialStore.getAll()
+        // The candidates exclude the expired (getCredentials' filter): an
+        // expired credential can never satisfy the sign step that follows
+        // the consent (Kotlin #451's twin).
+        let allCreds = await getCredentials()
         lock.lock()
         // Read only - do NOT remove. The later `sign_presentation` step
         // (`handleSignRequest` -> `validateAudience`) still needs this

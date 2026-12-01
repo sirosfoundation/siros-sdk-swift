@@ -521,7 +521,10 @@ extension SirosWallet {
         guard let token = currentTeardownToken() else {
             return MatchResult(matches: [], noMatchReason: NoMatchReason.requestNotAnswerable)
         }
-        let allCreds = await credentialStore.getAll()
+        // The candidates exclude the expired (getCredentials' filter): an
+        // expired credential can never satisfy the sign step that follows
+        // the consent (Kotlin #451's twin).
+        let allCreds = await getCredentials()
         // WMP's "matching_credentials"/"match_request" progress step carries
         // the same payload shape as the legacy engine's "credential_selection"
         // step (a "dcql_query" object, optionally alongside "verifier" info) -

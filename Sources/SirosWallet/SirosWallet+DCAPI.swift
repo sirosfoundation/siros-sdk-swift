@@ -78,7 +78,10 @@ extension SirosWallet {
         }
         let trustResult = try await resolveDCAPITrust(request: request, origin: origin)
 
-        let allCreds = await credentialStore.getAll()
+        // The candidates exclude the expired (getCredentials' filter): an
+        // expired credential can never satisfy the sign step that follows
+        // the consent (Kotlin #451's twin).
+        let allCreds = await getCredentials()
         let selection = try dcapiSelectCandidates(request: request, allCreds: allCreds)
         let matchResults = selection.matchResults
         let selectedIds = selection.selectedIds
