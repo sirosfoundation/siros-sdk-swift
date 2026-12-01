@@ -304,7 +304,14 @@
     "diagnosticLabel": "Diagnostic: %1$@",
     "credentialsReceived": "Received %1$d credential(s)",
     "presentationSent": "Presentation sent successfully",
-    "noMatchingCredential": "No credential in this wallet matches what the verifier asked for"
+    "noMatchingCredential": "No credential in this wallet matches what the verifier asked for",
+    "responseCode": {
+      "title": "Presentation delivered",
+      "explainer": "Show this code (or the QR) to the verifier's page you started from - it completes the check-in there.",
+      "scanHint": "Or scan this on the starting device:",
+      "qrDescription": "The completion URL QR code",
+      "openHere": "Open here"
+    }
   },
   "proximity": {
     "title": "Tap to share",

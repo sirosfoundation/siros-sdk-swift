@@ -141,10 +141,18 @@ extension SirosWallet {
         // "wallet declined the request").
         let matchedNothing = result?.objectValue?["refused"]?.boolValue == true
         let redirect = result?.objectValue?["redirect_uri"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        let responseCode = result?.objectValue?["response_code"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         // Terminal path for this issuance over the WMP transport too - see `resetIssuanceGuards()`.
         resetIssuanceGuards()
         cancelTransactionTasks(flowId: flowId)
         eventListener?.onFlowComplete(flowId: flowId, redirectUri: redirect, matchedNothing: matchedNothing)
+        // The §14.2 relay beside the completion (verifier-core #136's gate
+        // contract): the out-of-band material the starting browser needs -
+        // additive beside onFlowComplete (the onNoMatchingCredential
+        // precedent: both fire).
+        if let responseCode {
+            eventListener?.onPresentationResponseCode(flowId: flowId, responseCode: responseCode, redirectUri: redirect)
+        }
     }
 
     /// An OID4VCI completion on the WMP path (siros-wallet-core): what remains is

@@ -247,4 +247,20 @@ extension WalletViewModel {
             self.openVerifierRedirect(redirectUri)
         }
     }
+
+    nonisolated func onPresentationResponseCode(flowId: String, responseCode: String, redirectUri: String?) {
+        Task { @MainActor in
+            // The §14.2 relay (the SDK's out-of-band callback, fired beside
+            // onFlowComplete): the verifier gated the flow, and the one-time
+            // code must reach the STARTING browser. A QR-scanned
+            // presentation's starting browser is on ANOTHER device -
+            // opening the redirect locally collects nothing - so the sheet
+            // shows the code + the completion URL as a QR.
+            self.presentationGate = PresentationGate(
+                id: flowId,
+                code: responseCode,
+                redirectUri: redirectUri,
+            )
+        }
+    }
 }
