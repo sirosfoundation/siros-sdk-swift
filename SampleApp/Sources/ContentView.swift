@@ -115,6 +115,15 @@ struct ContentView: View {
         .sheet(item: $viewModel.pendingAmbiguity) { ask in
             AmbiguitySheet(ask: ask, onDetails: { viewModel.showAmbiguityDetails(ask) })
         }
+        // The §14.2 completion gate (verifier-core #136's contract): the
+        // one-time code a gated presentation carried, with the completion
+        // URL as a QR - the out-of-band material for the starting browser.
+        // Same top-level rationale as the sheets above: the flow can
+        // complete under any screen. Dismissal is the sheet's own Done (the
+        // flow is already complete; nothing to cancel or strand).
+        .sheet(item: $viewModel.presentationGate) { gate in
+            ResponseCodeSheet(gate: gate, onDismiss: { viewModel.presentationGate = nil })
+        }
         // Same top-level rationale: a transaction (EC TS12) can be put to the
         // user while any screen is showing. Dismissing the sheet declines.
         // Each sheet declines only its own prompt when it goes away (see TransactionConsentSheet).

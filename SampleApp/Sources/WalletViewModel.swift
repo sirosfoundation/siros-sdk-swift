@@ -411,6 +411,22 @@ final class WalletViewModel: ObservableObject {
     @Published var infoMessage: String?
     @Published var showInfo = false
 
+    // MARK: - The §14.2 completion gate (verifier-core #136's contract)
+
+    /// A gated presentation's out-of-band material: the one-time code the
+    /// verifier's answer carried, with the completion URL it rides. Non-nil
+    /// while `ResponseCodeSheet` is up - the code must reach the STARTING
+    /// browser (a QR-scanned presentation's is on another device).
+    struct PresentationGate: Identifiable {
+        let id: String
+        /// The one-time gate code - exactly the verifier's answer's bytes.
+        let code: String
+        /// The completion URL (the code rides its query) - the QR to scan.
+        let redirectUri: String?
+    }
+
+    @Published var presentationGate: PresentationGate?
+
     // MARK: - Wallet instance
 
     // `private(set)` rather than `private`: the Devices actions live in

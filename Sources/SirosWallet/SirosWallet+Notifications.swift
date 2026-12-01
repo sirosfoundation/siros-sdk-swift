@@ -209,6 +209,12 @@ extension SirosWallet {
             listener?.onFlowError(flowId: msg.flowId, errorMessage: storeFailureReason ?? "Credential could not be processed", redirectUri: nil)
         } else {
             listener?.onFlowComplete(flowId: msg.flowId, redirectUri: msg.redirectUri)
+            // The §14.2 relay beside the completion (verifier-core #136):
+            // the legacy typed message carries the code when the
+            // verifier's answer did.
+            if let code = msg.responseCode {
+                listener?.onPresentationResponseCode(flowId: msg.flowId, responseCode: code, redirectUri: msg.redirectUri)
+            }
         }
 
         await restoreReadyState(ticket: ticket)

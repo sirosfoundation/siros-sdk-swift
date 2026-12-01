@@ -66,6 +66,24 @@ public protocol WalletEventListener: AnyObject, Sendable {
     ///   return one (also true for every OID4VCI issuance completion).
     func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool)
 
+    /// Called when a presentation completes carrying the §14.2 Response Code —
+    /// the verifier's one-time completion-gate code (wallet-core #138 relays
+    /// the engine's `response_code` beside the `redirect_uri`; the code's only
+    /// source is the verifier's answer - the SDK never generates or caches it).
+    /// The cross-device relay: the code must reach the STARTING browser
+    /// out-of-band - display it, or render the `redirectUri` (whose query
+    /// carries it) as a QR. Opening the `redirectUri` on the wallet's own
+    /// browser only completes the flow same-device (the §14.2 gate contract,
+    /// verifier-core #136: the flow cookie is on the starting browser). Fires
+    /// beside `onFlowComplete` when the completion payload carried the code.
+    ///
+    /// - Parameters:
+    ///   - responseCode: The one-time gate code (URL-safe base64), exactly as
+    ///     the verifier's answer carried it.
+    ///   - redirectUri: The completion URL the code rides - the QR the starting
+    ///     browser scans; the same-device open still works.
+    func onPresentationResponseCode(flowId: String, responseCode: String, redirectUri: String?)
+
     /// Called when a flow fails.
     ///
     /// - Parameter redirectUri: Some verifiers return a `redirect_uri` even
@@ -206,6 +224,9 @@ public extension WalletEventListener {
     /// invisible until the iOS test target next built (the v0.10.0 release
     /// bump, the first build of the merged tree).
     func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) {}
+    /// The §14.2 relay's own default - a no-op like the completion's, so
+    /// conformers never break when the payload carries the code.
+    func onPresentationResponseCode(flowId: String, responseCode: String, redirectUri: String?) {}
     /// The pre-#277 two-argument conformance shape: matchedNothing false.
     func onFlowComplete(flowId: String, redirectUri: String?) {
         onFlowComplete(flowId: flowId, redirectUri: redirectUri, matchedNothing: false)

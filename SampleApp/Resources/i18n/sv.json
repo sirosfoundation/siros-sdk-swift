@@ -304,7 +304,14 @@
     "diagnosticLabel": "Diagnostik: %1$@",
     "credentialsReceived": "Mottog %1$d intyg",
     "presentationSent": "Presentationen skickades",
-    "noMatchingCredential": "Ingen legitimation i denna plånbok matchar vad verifieraren bad om"
+    "noMatchingCredential": "Ingen legitimation i denna plånbok matchar vad verifieraren bad om",
+    "responseCode": {
+      "title": "Presentationen levererad",
+      "explainer": "Visa denna kod (eller QR-koden) på verifieringssidan du startade från - den slutför kontrollen där.",
+      "scanHint": "Eller skanna denna på startenheten:",
+      "qrDescription": "QR-koden för slutförande-URL:en",
+      "openHere": "Öppna här"
+    }
   },
   "proximity": {
     "title": "Tryck för att dela",

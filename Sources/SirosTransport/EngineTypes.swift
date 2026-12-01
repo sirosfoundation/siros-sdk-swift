@@ -622,6 +622,11 @@ public struct FlowCompleteMessage: Codable, Sendable {
     public var flowId: String
     public var credentials: [CredentialResult]?
     public var redirectUri: String?
+    /// The §14.2 Response Code (wallet-core #138): the one-time
+    /// completion-gate code the engine decoded off the answer's
+    /// `redirect_uri` query. Additive - decodes nil when the verifier's
+    /// answer carried none (ungated flows, every issuance).
+    public var responseCode: String?
     public var typeMetadata: AnyCodable?
     public var credentialIssuer: String?
     public var selectedCredentialConfigurationId: String?
@@ -669,6 +674,7 @@ public struct FlowCompleteMessage: Codable, Sendable {
         case credentialResponseEncrypted = "credential_response_encrypted"
         case flowId = "flow_id"
         case redirectUri = "redirect_uri"
+        case responseCode = "response_code"
         case typeMetadata = "type_metadata"
         case credentialIssuer = "credential_issuer"
         case selectedCredentialConfigurationId = "selected_credential_configuration_id"
