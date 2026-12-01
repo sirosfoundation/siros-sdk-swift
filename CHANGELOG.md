@@ -5,6 +5,29 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.1] - 2026-12-01
+
+The expired-credential match fixes — the Kotlin v0.26.1 parity. Both found on-device
+validating the Kotlin SDK and fixed here as the twins.
+
+### Fixed
+
+- **The presentation match does not offer expired credentials (#311, Kotlin #451's twin):**
+  every presentation offer site read `credentialStore.getAll()` unfiltered — an expired
+  credential was offered in the consent and the presentation predictably failed at the
+  sign step's validity test. All offer sites now read `getCredentials()` (the record's
+  `expiresAt` filter; unknown expiry stays offered — never hidden for a hydration gap).
+  The sign/batch lookup sites keep `getAll()` deliberately (already-consented ids, not offers).
+- **The mdoc's own expiry — the MSO `validUntil`, read live in the filter (#312, Kotlin
+  #452's twin):** the record's `expiresAt` is only ever set from the SD-JWT `exp` (issuance
+  never sets it for mdoc), so an `mso_mdoc` credential's `expiresAt` is **always nil** and
+  the #311 filter's unknown-expiry fail-open branch kept offering the expired nym_auth
+  credential (found on-device continuing the validation).
+  `CredentialUtils.mdocValidUntilEpochSeconds` reads the MSO `validityInfo.validUntil`
+  live from the credential's bytes; `getCredentials` consults it when the record's
+  `expiresAt` is nil — every offer site inherits it. **Device-validated on the Kotlin
+  side: the expired credential is excluded from the presentation offer.**
+
 ## [0.19.0] - 2026-11-26
 
 The leave-group UX and the SSE keepalive — the Kotlin v0.26.0 parity.
