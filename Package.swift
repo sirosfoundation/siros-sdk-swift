@@ -195,16 +195,17 @@ let package = Package(
             // since v0.3.9 — exportGroupInfo (wallet-core #118, issue
             // #108): the vendored bindings regenerate from the release's
             // bindings.zip; everything else in the span is engine-internal.
-            // v0.7.1 (2026-11-28): the §14.2 Response Code relay
-            // (wallet-core #138, issue #136) — the completion notification
-            // carries redirect_uri + response_code beside
-            // presented/credential_ids, the cross-device material for the
-            // wallet UX that cannot reach the starting browser. Additive
-            // JSON in the completion payload: the FFI surface is
-            // identical to v0.7.0's, so the vendored bindings stay and
-            // only the pin's url and checksum move.
-            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.7.1/engine_adapter_sdk.xcframework.zip",
-            checksum: "76fdd085b8934c7c4a98dcb5191d69e60bc08633bc9e608b34f922186eba9f90"
+            // v0.7.8 (2026-12-01): the presenter-refusal event
+            // (wallet-core #164) and the 0.7.x fix line the SDK
+            // validated on-device — the expired-credential match (#162,
+            // the #451/#452 twins), the poisoned-instance retry (#147),
+            // the card metadata + TS11 client (#154/#157/#159). All of
+            // it TypeScript + wasm-side: the engine FFI is identical to
+            // v0.7.1's (the vendored bindings diff clean across the
+            // span), so the bindings stay and only the pin's url and
+            // checksum move.
+            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.7.8/engine_adapter_sdk.xcframework.zip",
+            checksum: "dd314b48175af8fad2441618346e6dc3d5df3835f13cd5127503f98b58ab2737"
         ),
 
         // --- Credentials: data models, DCQL matcher, VCTM types ---
