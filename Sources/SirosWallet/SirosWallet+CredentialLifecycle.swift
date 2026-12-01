@@ -6,11 +6,21 @@ import SirosKeystore
 
 extension SirosWallet {
     /// Get credentials, optionally including expired.
+    ///
+    /// The expiry test, in order: the record's `expiresAt` (the SD-JWT `exp`
+    /// at issuance), else — for an mdoc, whose `expiresAt` is never set — the
+    /// MSO's own `validUntil` read live from the credential's bytes (Kotlin
+    /// #451's follow-up: an expired nym_auth credential was offered because
+    /// its record's `expiresAt` was null and the fail-open branch kept it).
+    /// Unknown on both counts: still offered, never hidden.
     public func getCredentials(includeExpired: Bool = false) async -> [StoredCredential] {
         let all = await credentialStore.getAll()
         if includeExpired { return all }
         let now = Int64(Date().timeIntervalSince1970)
-        return all.filter { $0.expiresAt == nil || $0.expiresAt! > now }
+        return all.filter { cred in
+            let exp = cred.expiresAt ?? CredentialUtils.mdocValidUntilEpochSeconds(cred)
+            return exp == nil || exp! > now
+        }
     }
 
     /// Delete a credential by ID and sync to backend.

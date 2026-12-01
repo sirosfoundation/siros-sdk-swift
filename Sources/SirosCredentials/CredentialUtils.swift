@@ -404,6 +404,24 @@ public enum CredentialUtils {
     /// Raised when a credential's validity data is present but unreadable.
     public struct UnreadableValidityClaims: Error {}
 
+    /**
+     * The mdoc credential's MSO `validUntil`, as epoch seconds — the record's
+     * `expiresAt` is only ever set from the SD-JWT `exp`, so an mdoc's expiry
+     * lives in its own bytes (the MSO validityInfo; Kotlin #451's follow-up:
+     * the match's expiry filter read a null `expiresAt` on an expired
+     * nym_auth credential and offered it). Null for any other format, an
+     * unreadable credential, or a validityInfo without a readable
+     * validUntil — the caller's unknown-expiry rule (offer) stands.
+     */
+    public static func mdocValidUntilEpochSeconds(_ credential: StoredCredential) -> Int64? {
+        guard credential.format == "mso_mdoc",
+              let claims = try? parseValidityClaims(credential),
+              let validUntil = claims["validUntil"] as? String,
+              let date = ISO8601DateFormatter().date(from: validUntil)
+        else { return nil }
+        return Int64(date.timeIntervalSince1970)
+    }
+
     private static func mdocValidityClaims(_ credential: StoredCredential) throws -> [String: Any]? {
         guard let document = parseMdocDocument(credential.raw) else {
             throw UnreadableValidityClaims()
