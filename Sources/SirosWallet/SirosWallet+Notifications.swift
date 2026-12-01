@@ -211,10 +211,9 @@ extension SirosWallet {
             listener?.onFlowComplete(flowId: msg.flowId, redirectUri: msg.redirectUri)
             // The §14.2 relay beside the completion (verifier-core #136):
             // the legacy typed message carries the code when the
-            // verifier's answer did.
-            if let code = msg.responseCode {
-                listener?.onPresentationResponseCode(flowId: msg.flowId, responseCode: code, redirectUri: msg.redirectUri)
-            }
+            // verifier's answer did. The branch lives in the helper -
+            // handleFlowComplete's complexity is at lint's ceiling.
+            relayPresentationResponseCode(flowId: msg.flowId, code: msg.responseCode, redirectUri: msg.redirectUri)
         }
 
         await restoreReadyState(ticket: ticket)
@@ -650,5 +649,16 @@ extension SirosWallet {
         guard diff.hasChanges else { return }
         lock.lock(); let listener = eventListener; lock.unlock()
         listener?.onCredentialRenewedWithAttributeDiff(credential: newRepresentative, diff: diff)
+    }
+
+    /// The §14.2 relay beside the completion (verifier-core #136's gate
+    /// contract): the out-of-band material the starting browser needs -
+    /// additive beside `onFlowComplete` (the onNoMatchingCredential
+    /// precedent: both fire). Its own branch, out of
+    /// `handleFlowComplete`'s complexity budget.
+    private func relayPresentationResponseCode(flowId: String, code: String?, redirectUri: String?) {
+        guard let code else { return }
+        lock.lock(); let listener = eventListener; lock.unlock()
+        listener?.onPresentationResponseCode(flowId: flowId, responseCode: code, redirectUri: redirectUri)
     }
 }
