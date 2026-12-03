@@ -5,6 +5,17 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.2] - 2026-12-03
+
+### Added
+
+- **The §14.2 relay — the response code reaches the starting browser (#316, verifier-core #136's gate contract, Kotlin #456's twin)**: `WalletEventListener.onPresentationResponseCode(flowId:responseCode:redirectUri:)` fires beside `onFlowComplete` when the completion payload carried the code (a protocol-extension default so no conformer breaks); `FlowCompleteMessage` gains `responseCode` (additive Codable, decodes nil when absent). The sample app's **§14.2 sheet** shows the code as text, the completion URL as a QR, the local open kept for the same-device case.
+
+### Fixed
+
+- **The credential pick narrows the consent ask (#317, Kotlin #460's twin, found on-device the EUCC reproduction 2026-12-03)**: the consent ask's per-credential record read the match stash the user's pick never narrowed — the consent screen showed the requested attributes for EVERY matched candidate after a choice was made. Both pick-carrying stash writes now store the narrowed record; the narrowing rides `MatchResult.narrowingCandidates` (a member of the struct itself, so a future added member forces its own carry-through).
+- **The legacy stateless resume carries the redirect's state and iss (#318, Kotlin #461's twin, the state-mismatch report 2026-12-03)**: after the OAuth browser round-trip, the resume sent a fresh stateless `flow_start` with no `state` — the backend compares `msg.State` against the original transaction's (since 2026-11-13) and answered `AUTHORIZATION_FAILED` "state parameter mismatch (possible CSRF)". The WMP resume is immune by construction. `FlowStartMessage` gains `state` + `iss`; `resumeIssuance` → `resumeAuthorization` → `completeAuthorization` thread them; the deep-link classifier and the sample app carry the redirect's values through.
+
 ## [0.19.1] - 2026-12-01
 
 The expired-credential match fixes — the Kotlin v0.26.1 parity. Both found on-device
