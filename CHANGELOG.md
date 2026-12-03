@@ -5,6 +5,12 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.3] - 2026-12-03
+
+### Fixed
+
+- **The VCTM-shaped document silenced in the MDDL parser (#320, Kotlin #463's twin, the EUCC-reproduction noise follow-up)**: `parseMddlSchema` recognizes the `vct` key — the document is a VCTM (claims as an array of path descriptors), not an MDDL schema, so the fetcher's probe of the same URL is a routing artifact (the eu_poa type metadata), answered with a debug line, never a warn. (The mdoc-parse format check is not needed on this side: the `parseMdocDocument` call sites already guard by format, and the decode fails silently to nil.)
+
 ## [0.19.2] - 2026-12-03
 
 ### Added
