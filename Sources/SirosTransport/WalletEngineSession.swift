@@ -1103,7 +1103,9 @@ public final class WalletEngineSession: CredentialNotifier, @unchecked Sendable 
         authCode: String,
         codeVerifier: String? = nil,
         startTag: Int? = nil,
-        authorizationContext: String? = nil
+        authorizationContext: String? = nil,
+        state: String? = nil,
+        iss: String? = nil
     ) {
         sendFlowStart(FlowStartMessage(
             protocol: "oid4vci",
@@ -1111,6 +1113,8 @@ public final class WalletEngineSession: CredentialNotifier, @unchecked Sendable 
             credentialOfferUri: credentialOfferUri,
             redirectUri: redirectUri,
             authCode: authCode,
+            state: state,
+            iss: iss,
             codeVerifier: codeVerifier,
             authorizationContext: authorizationContext
         ), tag: startTag)

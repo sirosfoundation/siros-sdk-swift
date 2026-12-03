@@ -4,8 +4,11 @@ import Foundation
 
 /// Classification of deep-link URIs handled by the wallet.
 public enum DeepLinkType: Sendable, Equatable {
-    /// WebAuthn/OAuth callback redirect.
-    case authCallback(code: String, state: String)
+    /// WebAuthn/OAuth callback redirect. The `iss` (RFC 9207) query
+    /// parameter, when the redirect carried one, rides along: the legacy
+    /// stateless resume sends it beside the state, and backends whose AS
+    /// demands it refuse the resume without it.
+    case authCallback(code: String, state: String, iss: String? = nil)
     /// OID4VCI credential offer.
     case credentialOffer(uri: String)
     /// OID4VP presentation request.
@@ -71,7 +74,7 @@ public enum DeepLinkClassifier {
         // otherwise be misclassified as a presentation request and break
         // login.
         if let code = queryValue("code"), let state = queryValue("state") {
-            return .authCallback(code: code, state: state)
+            return .authCallback(code: code, state: state, iss: queryValue("iss"))
         }
 
         if queryValue("request_uri") != nil || queryValue("client_id") != nil {

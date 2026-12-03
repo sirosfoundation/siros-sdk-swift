@@ -1038,8 +1038,8 @@ final class WalletViewModel: ObservableObject {
                 try await self.wallet?.consumeInvitation(uri: uri)
                 self.persistJoinedGroups()
             }
-        case .authCallback(let authCode, let state):
-            handleAuthRedirect(code: authCode, state: state)
+        case .authCallback(let authCode, let state, let iss):
+            handleAuthRedirect(code: authCode, state: state, iss: iss)
         case .unknown(let uri):
             // Fallback: treat unclassified URIs as presentation requests -
             // covers plain https://...?request_uri= patterns from QR codes
@@ -1100,8 +1100,8 @@ final class WalletViewModel: ObservableObject {
     func handleDeepLink(_ url: URL) {
         let linkType = DeepLinkClassifier.classify(url.absoluteString)
         switch linkType {
-        case .authCallback(let code, let state):
-            handleAuthRedirect(code: code, state: state)
+        case .authCallback(let code, let state, let iss):
+            handleAuthRedirect(code: code, state: state, iss: iss)
         case .invitation(let uri):
             // Issue #77: the invitation deep-link — the same consume path
             // as the scanned QR (a session bootstrap, not a flow).
@@ -1146,13 +1146,16 @@ final class WalletViewModel: ObservableObject {
         showError = true
     }
 
-    private func handleAuthRedirect(code: String, state: String) {
+    private func handleAuthRedirect(code: String, state: String, iss: String? = nil) {
         guard let flowId = pendingAuthFlowId else {
             setError("Authorization failed: no pending flow")
             return
         }
         pendingAuthFlowId = nil
-        wallet?.completeAuthorization(flowId: flowId, code: code, state: state)
+        // The iss (RFC 9207) rides along: the legacy stateless resume sends
+        // it beside the state, and backends whose AS demands it refuse the
+        // resume without it.
+        wallet?.completeAuthorization(flowId: flowId, code: code, state: state, iss: iss)
     }
 
     /// Lazily-created so it can hold a weak reference back to `self`
