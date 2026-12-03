@@ -79,6 +79,43 @@ final class EngineTypesTests: XCTestCase {
         XCTAssertFalse(textWithout.contains("authorization_context"))
     }
 
+    /// The stateless resume MUST carry the redirect's `state` (and `iss`,
+    /// RFC 9207, when present): the backend compares msg.State against the
+    /// original transaction's (go-wallet-backend's CSRF check since
+    /// 2026-11-13) and requires iss when the AS demands it — the old resume
+    /// dropped both and answered AUTHORIZATION_FAILED "state parameter
+    /// mismatch (possible CSRF)" within a second (the state-mismatch
+    /// report, 2026-12-03; Kotlin #461's twin).
+    func testFlowStartResumeCarriesStateAndIss() throws {
+        let resume = FlowStartMessage(
+            protocol: "oid4vci",
+            redirectUri: "app://callback",
+            authCode: "ac",
+            state: "state-from-url",
+            iss: "https://issuer.example.com-as",
+            codeVerifier: "v",
+            authorizationContext: "ctx"
+        )
+        let text = String(data: try encoder.encode(resume), encoding: .utf8)!
+
+        // The encoder escapes the URL's slashes (\/) — assert the member and
+        // the value, not the raw substring.
+        XCTAssertTrue(text.contains("\"state\":\"state-from-url\""), "the state rides the resume")
+        XCTAssertTrue(text.contains("\"iss\":\"https:"), "the iss rides the resume")
+        XCTAssertTrue(text.contains("issuer.example.com-as"), "the iss value rides the resume")
+
+        // Absent members stay absent — the omission is what the backend saw as empty.
+        let without = FlowStartMessage(
+            protocol: "oid4vci",
+            redirectUri: "app://callback",
+            authCode: "ac",
+            codeVerifier: "v"
+        )
+        let textWithout = String(data: try encoder.encode(without), encoding: .utf8)!
+        XCTAssertFalse(textWithout.contains("\"state\""))
+        XCTAssertFalse(textWithout.contains("\"iss\""))
+    }
+
     /// `sign_client_auth` reply (go-wallet-backend#317): the key identifier,
     /// DPoP proof and fresh attestation ride on the sign_response under the
     /// backend's `SignResponseMessage` wire names.

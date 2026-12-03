@@ -493,7 +493,8 @@ final class IssuanceTrustGateTests: XCTestCase {
         wallet.authorizationResumeSendHook = { sent.append($0) }
         try await wallet.resumeAuthorization(
             engine: WalletEngineSession(baseUrl: "https://wallet.example.com", tenantId: "t"),
-            pending: pendingAuthorization(startEpoch: aEpoch), code: "c", startEpoch: aEpoch, tokens: nil
+            pending: pendingAuthorization(startEpoch: aEpoch), code: "c", startEpoch: aEpoch, tokens: nil,
+            state: "state-from-url", iss: nil
         )
         XCTAssertEqual(sent, [aEpoch])
     }
@@ -512,7 +513,8 @@ final class IssuanceTrustGateTests: XCTestCase {
         wallet.authorizationResumeSendHook = { sent.append($0) }
         try await wallet.resumeAuthorization(
             engine: WalletEngineSession(baseUrl: "https://wallet.example.com", tenantId: "t"),
-            pending: pendingAuthorization(startEpoch: aEpoch), code: "c", startEpoch: aEpoch, tokens: nil
+            pending: pendingAuthorization(startEpoch: aEpoch), code: "c", startEpoch: aEpoch, tokens: nil,
+            state: "state-from-url", iss: nil
         )
         XCTAssertTrue(sent.isEmpty, "A's resume must not be sent, and must not be re-tagged with B's epoch")
         // And if it had gone out, A's completion (A's tag) is refused: B owns the wallet.
@@ -538,7 +540,8 @@ final class IssuanceTrustGateTests: XCTestCase {
         wallet.authorizationResumeSendHook = { sent.append($0) }
         try await wallet.resumeAuthorization(
             engine: WalletEngineSession(baseUrl: "https://wallet.example.com", tenantId: "t"),
-            pending: pendingAuthorization(startEpoch: aEpoch), code: "c", startEpoch: aEpoch, tokens: nil
+            pending: pendingAuthorization(startEpoch: aEpoch), code: "c", startEpoch: aEpoch, tokens: nil,
+            state: "state-from-url", iss: nil
         )
         XCTAssertFalse(reconnected, "A must not close B's socket before noticing it no longer owns the wallet")
         XCTAssertTrue(sent.isEmpty)

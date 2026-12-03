@@ -108,6 +108,21 @@ public struct FlowStartMessage: Codable, Sendable {
     public var vct: String?
     public var redirectUri: String?
     public var authCode: String?
+    /// The authorization response's `state`, on the stateless resume — the
+    /// backend compares it against the original transaction's (its CSRF
+    /// check, go-wallet-backend's validateAuthorizationResponse since
+    /// 2026-11-13). The resume after the browser round-trip MUST carry it:
+    /// the SDK's own check passed against the saved context, and the old
+    /// resume dropped it server-side — an empty state answered
+    /// AUTHORIZATION_FAILED "state parameter mismatch (possible CSRF)"
+    /// within a second (the state-mismatch report, 2026-12-03; Kotlin #461's
+    /// twin).
+    public var state: String?
+    /// The authorization response's `iss` (RFC 9207), on the stateless
+    /// resume — the backend requires it when the AS's policy demands
+    /// (validateAuthorizationResponse's missing-iss branch). Read from the
+    /// redirect URL by the app and passed through.
+    public var iss: String?
     public var codeVerifier: String?
     /// OAuth Client Attestation (draft-ietf-oauth-attestation-based-client-auth-04
     /// §3.1): a Wallet Instance Attestation JWT (`typ: oauth-client-attestation+jwt`)
@@ -199,6 +214,8 @@ public struct FlowStartMessage: Codable, Sendable {
         vct: String? = nil,
         redirectUri: String? = nil,
         authCode: String? = nil,
+        state: String? = nil,
+        iss: String? = nil,
         codeVerifier: String? = nil,
         clientAttestation: String? = nil,
         clientAttestationPoP: String? = nil,
@@ -222,6 +239,8 @@ public struct FlowStartMessage: Codable, Sendable {
         self.vct = vct
         self.redirectUri = redirectUri
         self.authCode = authCode
+        self.state = state
+        self.iss = iss
         self.codeVerifier = codeVerifier
         self.clientAttestation = clientAttestation
         self.clientAttestationPoP = clientAttestationPoP
@@ -245,6 +264,8 @@ public struct FlowStartMessage: Codable, Sendable {
         case requestUriRef = "request_uri_ref"
         case redirectUri = "redirect_uri"
         case authCode = "auth_code"
+        case state
+        case iss
         case codeVerifier = "code_verifier"
         case clientAttestation = "client_attestation"
         case clientAttestationPoP = "client_attestation_pop"

@@ -187,7 +187,13 @@ extension SirosWallet {
     /// first in case it silently went stale ("zombie") during the redirect.
     /// Falls back to the legacy `flow_action`-based completion if no pending
     /// context was captured (e.g. an older backend that doesn't send it).
-    public func completeAuthorization(flowId: String, code: String, state: String) {
+    ///
+    /// - Parameter iss: The authorization response's `iss` (RFC 9207) from
+    ///   the redirect URL, when it carried one. The legacy stateless resume
+    ///   sends it beside the state — the backend requires it when the AS's
+    ///   policy demands (go-wallet-backend's missing-iss branch). The WMP
+    ///   resume ignores it (the engine holds the transaction server-side).
+    public func completeAuthorization(flowId: String, code: String, state: String, iss: String? = nil) {
         lock.lock()
         let engine = engineSession
         // Peek, don't remove yet - removing before the state check below
@@ -267,7 +273,8 @@ extension SirosWallet {
         Task {
             do {
                 try await resumeAuthorization(
-                    engine: engine, pending: pending, code: code, startEpoch: startEpoch, tokens: tokens
+                    engine: engine, pending: pending, code: code, startEpoch: startEpoch, tokens: tokens,
+                    state: state, iss: iss
                 )
             } catch {
                 lock.lock(); let listener = eventListener; lock.unlock()
@@ -292,7 +299,9 @@ extension SirosWallet {
         pending: PendingAuthorization,
         code: String,
         startEpoch: Int,
-        tokens: AuthTokens?
+        tokens: AuthTokens?,
+        state: String,
+        iss: String?
     ) async throws {
         let token: String
         if let tokenHook = authorizationResumeTokenHook {
@@ -335,7 +344,18 @@ extension SirosWallet {
             authCode: code,
             codeVerifier: pending.codeVerifier,
             startTag: startEpoch,
-            authorizationContext: pending.authorizationContext
+            authorizationContext: pending.authorizationContext,
+            // The legacy stateless resume MUST carry the redirect's state
+            // (and iss when present): the backend compares msg.State
+            // against the original transaction's — the SDK's own check
+            // above passed against the saved context, and dropping it here
+            // answered AUTHORIZATION_FAILED "state parameter mismatch
+            // (possible CSRF)" server-side (the state-mismatch report,
+            // 2026-12-03; Kotlin #461's twin). The WMP resume above needs
+            // neither: its action payload carries the state, and the engine
+            // holds the transaction itself.
+            state: state,
+            iss: iss
         )
     }
 

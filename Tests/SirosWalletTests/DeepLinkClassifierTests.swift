@@ -90,7 +90,7 @@ final class DeepLinkClassifierTests: XCTestCase {
 
     func testAuthCallback() {
         let result = DeepLinkClassifier.classify("https://wallet.example.com/callback?code=abc&state=xyz")
-        if case .authCallback(let code, let state) = result {
+        if case .authCallback(let code, let state, _) = result {
             XCTAssertEqual(code, "abc")
             XCTAssertEqual(state, "xyz")
         } else {
@@ -106,7 +106,7 @@ final class DeepLinkClassifierTests: XCTestCase {
         let result = DeepLinkClassifier.classify(
             "https://wallet.example.com/callback?client_id=my-wallet&code=abc&state=xyz"
         )
-        if case .authCallback(let code, let state) = result {
+        if case .authCallback(let code, let state, _) = result {
             XCTAssertEqual(code, "abc")
             XCTAssertEqual(state, "xyz")
         } else {
