@@ -132,6 +132,18 @@ public final class MddlSchemaFetcher: @unchecked Sendable {
 
     /// Parse an MDDL schema from raw JSON, e.g. if embedded in an issuer metadata response.
     public func parseMddlSchema(_ jsonString: String) -> MddlSchema? {
+        // A VCTM-shaped document (the `vct` key, claims as an array) is
+        // not an MDDL schema: it lacks `format` and `doctype`, and the
+        // strict decode below warns on what is a routing artifact (the
+        // eu_poa type metadata is VCTM-shaped, and the MDDL fetcher
+        // probes the same URL — found in the EUCC reproduction,
+        // 2026-12-03). A debug line, never a warn.
+        if jsonString.contains("\"vct\"") {
+            #if canImport(os)
+            logger.debug("MDDL schema JSON carries a vct key: a VCTM-shaped document, not MDDL")
+            #endif
+            return nil
+        }
         guard let data = jsonString.data(using: .utf8) else { return nil }
         do {
             return try decoder.decode(MddlSchema.self, from: data)
