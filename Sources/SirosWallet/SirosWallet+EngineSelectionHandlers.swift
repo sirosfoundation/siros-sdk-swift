@@ -79,10 +79,13 @@ extension SirosWallet {
             // progress step - confirmed live in the Kotlin SDK: matchRequests()
             // never fires for this flow type. sign_presentation's ZK branch
             // needs this cached so it knows the originating query's
-            // format/zkSystemTypes/ppidContext.
+            // format/zkSystemTypes/ppidContext. NARROWED to the user's pick
+            // (found on-device, Kotlin #456's twin: the user chose ONE of
+            // two PIDs and the consent screen still showed the requested
+            // attributes for BOTH - the stash held every match candidate).
             lock.lock()
             guard isCurrentLocked(token) else { lock.unlock(); return }
-            pendingMatchResultsByFlow[flowId] = matchResults
+            pendingMatchResultsByFlow[flowId] = Self.narrowedToSelection(matchResults, selectedIds: selectedIds)
             lock.unlock()
 
             // Nothing to present - because nothing matched, or because what
@@ -186,9 +189,14 @@ extension SirosWallet {
         // Cache for the later sign_presentation step's ZK branch - mirrors
         // handleCredentialSelection and Kotlin's matchRequests() collector,
         // which populates the same map for this transport's equivalent step.
+        // NARROWED to the user's pick (found on-device, Kotlin #456's twin:
+        // the user chose ONE of two PIDs and the consent screen still showed
+        // the requested attributes for BOTH - the stash held every match
+        // candidate). Only the picked credentials' claims are the consent's
+        // subject; the unpicked ones are out of focus, off the screen.
         lock.lock()
         guard isCurrentLocked(token) else { lock.unlock(); return }
-        pendingMatchResultsByFlow[msg.flowId] = matchResults
+        pendingMatchResultsByFlow[msg.flowId] = Self.narrowedToSelection(matchResults, selectedIds: selectedIds)
         lock.unlock()
 
         // The app is trusted to only return IDs it was offered, but shouldn't
