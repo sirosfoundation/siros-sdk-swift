@@ -109,6 +109,24 @@ extension SirosWallet {
         )
     }
 
+    /// The match record narrowed to a user's pick: each result's candidates
+    /// filtered to the picked ids, results with no picked candidate dropped.
+    /// The consent ask's per-credential record reads the stash through this
+    /// (found on-device, Kotlin #456's twin: the user chose ONE of two PIDs
+    /// and the consent screen still showed the requested attributes for BOTH
+    /// because the stash held every match candidate). The narrowing rides
+    /// MatchResult.narrowingCandidates so the query's ZK members carry
+    /// unchanged - the sign step reads them from the same stash.
+    static func narrowedToSelection(
+        _ matchResults: [CredentialMatcher.MatchResult],
+        selectedIds: [Int64]
+    ) -> [CredentialMatcher.MatchResult] {
+        let picked = Set(selectedIds)
+        return matchResults
+            .map { $0.narrowingCandidates(to: picked) }
+            .filter { !$0.candidates.isEmpty }
+    }
+
     /// Why a selection came back empty - the distinction the engine's
     /// `credential_selection` step needs, and the one this SDK used to lose by
     /// reporting every empty selection as a decline.

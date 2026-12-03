@@ -36,6 +36,25 @@ public enum CredentialMatcher {
             self.zkSystemTypes = zkSystemTypes
             self.ppidContext = ppidContext
         }
+
+        /// The result narrowed to a picked subset of its candidates: the
+        /// query's own metadata (`format`, `zkSystemTypes`, `ppidContext`,
+        /// the requested claims) carries unchanged — only the candidate
+        /// set narrows. The user's credential pick uses this (found
+        /// on-device, Kotlin #456's twin: the consent screen showed the
+        /// requested attributes for BOTH matched PIDs after the user chose
+        /// one); the narrowing must never drop the ZK members the sign
+        /// step reads from the same stash.
+        public func narrowingCandidates(to picked: Set<Int64>) -> MatchResult {
+            MatchResult(
+                queryId: queryId,
+                format: format,
+                candidates: candidates.filter { picked.contains($0.id) },
+                requestedClaims: requestedClaims,
+                zkSystemTypes: zkSystemTypes,
+                ppidContext: ppidContext
+            )
+        }
     }
 
     public struct CredentialSetQuery: Sendable, Equatable {
