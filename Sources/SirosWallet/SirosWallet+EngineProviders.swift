@@ -29,15 +29,28 @@ extension SirosWallet {
         // is connected in order (engineConnectRetries attempts each) until
         // one answers; a connected session is then PINNED to that provider
         // - failover never happens mid-flow.
+        // The HTTP_SSE endpoints, derived when left empty (the engine base
+        // ladder: engineUrl > the backend's well-known discovery > the
+        // backend itself) — hoisted out of the switch expression below,
+        // whose branches must stay single expressions.
+        let engineBaseForDerivation = await resolveWmpEngineBase()
+        let httpSseSendUrl = config.wmpSendUrl.isEmpty ? engineBaseForDerivation + "/wmp" : config.wmpSendUrl
+        let httpSseSseUrl = config.wmpSseUrl.isEmpty ? engineBaseForDerivation + "/wmp/events" : config.wmpSseUrl
         let providers: [WmpEngineProvider] = if !config.engineProviders.isEmpty {
             config.engineProviders
         } else {
             switch config.wmpEngineMode {
             case .legacyWS: []
             case .httpSSE:
+                // An empty endpoint field means DERIVE, never a rejection
+                // downstream (makeWmpProviderTransport's empty-URL guard) —
+                // the engine base ladder (engineUrl > the backend's
+                // well-known discovery > the backend itself) with the
+                // endpoint paths appended, Kotlin 0.26.4's twin: the
+                // default mode connects with zero endpoint configuration.
                 [WmpEngineProvider.remoteHttpSse(
-                    sendUrl: config.wmpSendUrl,
-                    sseUrl: config.wmpSseUrl,
+                    sendUrl: httpSseSendUrl,
+                    sseUrl: httpSseSseUrl,
                     tenantTokens: config.wmpTenantTokens,
                 )]
             case .local:
@@ -59,7 +72,7 @@ extension SirosWallet {
         // engine; engineUrl > discovery > backendUrl).
         if providers.isEmpty {
             let engineBase = await resolveWmpEngineBase()
-            let transport = try await makeWmpTransport(engineBase: engineBase, freshToken: freshBearerProvider())
+            let transport = try makeWmpTransport(engineBase: engineBase, freshToken: freshBearerProvider())
             try await connectWmpPeer(
                 transport: transport,
                 appToken: appToken,
