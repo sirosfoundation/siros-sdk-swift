@@ -137,7 +137,7 @@ extension SirosWallet {
     func makeWmpTransport(
         engineBase: String,
         freshToken: @escaping @Sendable () async -> String?
-    ) throws -> any TransportProtocol {
+    ) async throws -> any TransportProtocol {
         switch config.wmpEngineMode {
         case .legacyWS:
             let wsUrl = engineBase.trimmingCharacters(in: CharacterSet(charactersIn: "/"))

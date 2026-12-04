@@ -59,7 +59,7 @@ extension SirosWallet {
         // engine; engineUrl > discovery > backendUrl).
         if providers.isEmpty {
             let engineBase = await resolveWmpEngineBase()
-            let transport = try makeWmpTransport(engineBase: engineBase, freshToken: freshBearerProvider())
+            let transport = try await makeWmpTransport(engineBase: engineBase, freshToken: freshBearerProvider())
             try await connectWmpPeer(
                 transport: transport,
                 appToken: appToken,
