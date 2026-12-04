@@ -151,11 +151,23 @@ extension SirosWallet {
             // Linux fails closed with a clear error rather than a missing
             // symbol.
             #if canImport(Darwin)
-            guard let sendUrl = URL(string: config.wmpSendUrl), !config.wmpSendUrl.isEmpty else {
-                throw SirosError.wallet(message: "WmpEngineMode.httpSSE needs wmpSendUrl (the engine's POST /wmp endpoint)")
+            // An empty endpoint field means DERIVE, never a throw (the
+            // 2026-12-04 finding, Kotlin 0.26.4's twin): the engine base
+            // ladder (engineUrl > the backend's well-known discovery >
+            // the backend itself) with the endpoint paths appended, so
+            // the default mode connects with zero configuration.
+            let resolvedSend: String
+            let resolvedSse: String
+            if config.wmpSendUrl.isEmpty || config.wmpSseUrl.isEmpty {
+                let base = await resolveWmpEngineBase()
+                resolvedSend = config.wmpSendUrl.isEmpty ? base + "/wmp" : config.wmpSendUrl
+                resolvedSse = config.wmpSseUrl.isEmpty ? base + "/wmp/events" : config.wmpSseUrl
+            } else {
+                resolvedSend = config.wmpSendUrl
+                resolvedSse = config.wmpSseUrl
             }
-            guard let sseUrl = URL(string: config.wmpSseUrl), !config.wmpSseUrl.isEmpty else {
-                throw SirosError.wallet(message: "WmpEngineMode.httpSSE needs wmpSseUrl (the engine's GET /wmp/events endpoint)")
+            guard let sendUrl = URL(string: resolvedSend), let sseUrl = URL(string: resolvedSse) else {
+                throw SirosError.wallet(message: "WmpEngineMode.httpSSE endpoints do not form URLs (send: \(resolvedSend), sse: \(resolvedSse))")
             }
             return WmpHttpSseTransport(sendUrl: sendUrl, sseUrl: sseUrl, tokenProvider: freshToken)
             #else

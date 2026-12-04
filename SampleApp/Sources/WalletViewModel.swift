@@ -42,10 +42,10 @@ final class WalletViewModel: ObservableObject {
     // MARK: - Configuration
 
     @Published var backendUrl: String {
-        didSet { UserDefaults.standard.set(backendUrl, forKey: "siros_backend_url") }
+        didSet { UserDefaults.standard.set(backendUrl.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "siros_backend_url") }
     }
     @Published var tenantId: String {
-        didSet { UserDefaults.standard.set(tenantId, forKey: "siros_tenant_id") }
+        didSet { UserDefaults.standard.set(tenantId.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "siros_tenant_id") }
     }
 
     /// Ordered list of go-zk-circuits `/v1` catalog hosting URLs (mirrors of
@@ -71,10 +71,10 @@ final class WalletViewModel: ObservableObject {
         didSet { UserDefaults.standard.set(wmpEngineMode.rawValue, forKey: "siros_wmp_engine_mode") }
     }
     @Published var wmpSendUrl: String {
-        didSet { UserDefaults.standard.set(wmpSendUrl, forKey: "siros_wmp_send_url") }
+        didSet { UserDefaults.standard.set(wmpSendUrl.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "siros_wmp_send_url") }
     }
     @Published var wmpSseUrl: String {
-        didSet { UserDefaults.standard.set(wmpSseUrl, forKey: "siros_wmp_sse_url") }
+        didSet { UserDefaults.standard.set(wmpSseUrl.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "siros_wmp_sse_url") }
     }
     /// The prioritized provider list's local entry: the XCFramework's
     /// engine core in-process, connected FIRST. On by default.
@@ -486,9 +486,13 @@ final class WalletViewModel: ObservableObject {
         self.backendUrl = backendUrl
         self.tenantId = tenantId
         self.useWmpProtocol = defaults.bool(forKey: "siros_use_wmp_protocol")
+        // The fresh-install default (0.19.4, the owner's call — Kotlin
+        // 0.26.4's twin): the REMOTE RUST ENGINE. A stored preference
+        // still rules an install that chose one; the empty endpoint
+        // fields derive from the engine base ladder.
         self.wmpEngineMode = WmpEngineMode(
             rawValue: defaults.string(forKey: "siros_wmp_engine_mode") ?? ""
-        ) ?? .legacyWS
+        ) ?? .httpSSE
         self.wmpSendUrl = defaults.string(forKey: "siros_wmp_send_url") ?? ""
         self.wmpSseUrl = defaults.string(forKey: "siros_wmp_sse_url") ?? ""
         // Default ON for all three (the deployed engines run tenant mode

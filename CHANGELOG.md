@@ -5,6 +5,17 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.4] - 2026-12-04
+
+### Changed
+
+- **The remote Rust engine is the default engine (Kotlin 0.26.4's twin, the owner's call)**: `WalletConfig`'s `wmpEngineMode` defaults to `.httpSSE` — the WMP HTTP+SSE binding over the engine-server — and the sample app's fresh-install default follows. The empty send/SSE endpoint fields **derive** from the engine base ladder (the `engineUrl` override > the backend's well-known discovery > the backend itself, `/wmp` and `/wmp/events` appended), so the default connects with zero endpoint configuration — the derivation replaces the old "needs wmpSendUrl" throw. `.legacyWS` stays selectable; installs that pinned a mode explicitly are unchanged.
+
+### Fixed
+
+- **The flow_start wire guard (Kotlin #465's twin)**: the 0.26.2-era Kotlin regression sent `"state": null, "iss": null` on every first flow_start (the encoder wrote the null defaults); Swift's synthesized Codable omits nil (`encodeIfPresent`), so the wire was never affected — `FlowStartWireTests` now pins the guarantee: the first flow_start carries no state/iss keys; the stateless resume carries both with the redirect's real values.
+- **The sample app's settings inputs trim their text (Kotlin #465's twin)**: a URL typed with a trailing line break survived into the saved value; the backend/tenant/send/SSE fields now trim on persist.
+
 ## [0.19.3] - 2026-12-03
 
 ### Fixed
