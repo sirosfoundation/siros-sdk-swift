@@ -29,17 +29,37 @@ extension SirosWallet {
         // is connected in order (engineConnectRetries attempts each) until
         // one answers; a connected session is then PINNED to that provider
         // - failover never happens mid-flow.
+        // The HTTP_SSE endpoints, derived when left empty (the engine base
+        // ladder: engineUrl > the backend's well-known discovery > the
+        // backend itself), LAZILY — only in the httpSSE case and only
+        // when a field is actually empty, so no other mode and no
+        // explicit-endpoint connect ever pays the discovery call (the
+        // eager form ran it on every connect; the lazy form is the
+        // Kotlin twin's shape).
+        func derivedHttpSseProviders() async -> [WmpEngineProvider] {
+            if !config.wmpSendUrl.isEmpty && !config.wmpSseUrl.isEmpty {
+                return [WmpEngineProvider.remoteHttpSse(
+                    sendUrl: config.wmpSendUrl,
+                    sseUrl: config.wmpSseUrl,
+                    tenantTokens: config.wmpTenantTokens,
+                )]
+            }
+            let base = await resolveWmpEngineBase()
+            return [WmpEngineProvider.remoteHttpSse(
+                sendUrl: config.wmpSendUrl.isEmpty ? base + "/wmp" : config.wmpSendUrl,
+                sseUrl: config.wmpSseUrl.isEmpty ? base + "/wmp/events" : config.wmpSseUrl,
+                tenantTokens: config.wmpTenantTokens,
+            )]
+        }
         let providers: [WmpEngineProvider] = if !config.engineProviders.isEmpty {
             config.engineProviders
         } else {
             switch config.wmpEngineMode {
             case .legacyWS: []
             case .httpSSE:
-                [WmpEngineProvider.remoteHttpSse(
-                    sendUrl: config.wmpSendUrl,
-                    sseUrl: config.wmpSseUrl,
-                    tenantTokens: config.wmpTenantTokens,
-                )]
+                // An empty endpoint field means DERIVE, never a rejection
+                // downstream (makeWmpProviderTransport's empty-URL guard).
+                await derivedHttpSseProviders()
             case .local:
                 [WmpEngineProvider.local { [weak self] ctx in
                     guard let self, let factory = self.config.wmpTransport else {

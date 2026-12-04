@@ -362,7 +362,14 @@ public struct WalletConfig: Sendable {
         urlRewriter: (@Sendable (String) -> String)? = nil,
         requireUserAuth: Bool = true,
         useWmpProtocol: Bool = false,
-        wmpEngineMode: WmpEngineMode = .legacyWS,
+        // Default (0.19.4, the owner's call — Kotlin 0.26.4's twin): the
+        // REMOTE RUST ENGINE, the WMP HTTP+SSE binding over the
+        // engine-server. The empty send/SSE endpoint fields DERIVE from
+        // the engine base ladder (engineUrl > the backend's well-known
+        // discovery > the backend), so the default connects with zero
+        // endpoint configuration. .legacyWS stays selectable; callers
+        // that pinned a mode explicitly are unchanged.
+        wmpEngineMode: WmpEngineMode = .httpSSE,
         wmpSendUrl: String = "",
         wmpSseUrl: String = "",
         wmpTransport: (@Sendable (WmpEngineAskHandler) throws -> any TransportProtocol)? = nil,
