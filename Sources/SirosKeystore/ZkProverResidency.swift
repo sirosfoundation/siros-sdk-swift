@@ -38,12 +38,12 @@ import os
 /// explicit mutex, for the same reason Kotlin's exists - see its doc
 /// comment for the concrete race this closes.
 ///
-/// One residency is shared by every proof system a host constructs
-/// (`LongfellowZkProofSystem` and `VegaProofSystem` both take one in their
-/// initializers) - the bound really is one prover process-wide, not one per
-/// system. Proving is serialized on it as a consequence: two concurrent
-/// proofs would otherwise each need a resident prover, and a wallet never
-/// has two presentations in flight at once anyway.
+/// One residency is the process-wide slot: whatever native prover a host
+/// loads (a future `NymAuthNativeProver` binding) loads through here, so
+/// the bound really is one prover process-wide. Proving is serialized on
+/// it as a consequence: two concurrent proofs would otherwise each need
+/// a resident prover, and a wallet never has two presentations in flight
+/// at once anyway.
 public actor ZkProverResidency {
 
     private var resident: (key: String, prover: AnyObject)?

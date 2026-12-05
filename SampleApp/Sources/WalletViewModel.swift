@@ -48,18 +48,6 @@ final class WalletViewModel: ObservableObject {
         didSet { UserDefaults.standard.set(tenantId.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "siros_tenant_id") }
     }
 
-    /// Ordered list of go-zk-circuits `/v1` catalog hosting URLs (mirrors of
-    /// the same catalog, tried in order - see `ZkCircuitClient`'s doc
-    /// comment), mirroring `backendUrl`'s settings pattern. JSON-encoded
-    /// into a single UserDefaults string, the same technique
-    /// `wscdDefaultMapping` below uses for its `[String: String]`.
-    @Published var zkCircuitUrls: [String] {
-        didSet {
-            guard let data = try? JSONEncoder().encode(zkCircuitUrls),
-                  let json = String(data: data, encoding: .utf8) else { return }
-            UserDefaults.standard.set(json, forKey: "siros_zk_circuit_urls_json")
-        }
-    }
     @Published var useWmpProtocol: Bool {
         didSet { UserDefaults.standard.set(useWmpProtocol, forKey: "siros_use_wmp_protocol") }
     }
@@ -523,10 +511,6 @@ final class WalletViewModel: ObservableObject {
         self.wscdDefaultMapping = defaults.string(forKey: "siros_wscd_default_mapping_json")
             .flatMap { $0.data(using: .utf8) }
             .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
-        self.zkCircuitUrls = defaults.string(forKey: "siros_zk_circuit_urls_json")
-            .flatMap { $0.data(using: .utf8) }
-            .flatMap { try? JSONDecoder().decode([String].self, from: $0) }
-            .flatMap { $0.isEmpty ? nil : $0 } ?? [ZkCircuitClient.defaultZkCircuitUrl]
         self.preferLocalReaderTrustEvaluation = defaults.bool(forKey: "siros_prefer_local_reader_trust_evaluation")
         self.readerTrustRootCertificatePem = defaults.string(forKey: "siros_reader_trust_root_certificate_pem") ?? ""
         // The mode knobs (2026-11-16): stored as the enum's rawValue; an
@@ -899,7 +883,6 @@ final class WalletViewModel: ObservableObject {
             selectedCredential = nil
         }
     }
-
 
 
     // MARK: - Proximity (ISO 18013-5 BLE) presentation dependencies
@@ -1296,7 +1279,6 @@ final class WalletViewModel: ObservableObject {
             availableKeystores: resolvedAvailableKeystores,
             defaultWscdMapping: resolvedDefaultWscdMapping,
             requestWscdChoice: resolvedRequestWscdChoice,
-            zkCircuitUrls: zkCircuitUrls,
             // The trust block (roots + modes): WalletViewModel+Trust.swift.
             readerTrustRootCertificatesPem: trustConfig.readerRootPem,
             preferLocalReaderTrustEvaluation: trustConfig.preferLocal,

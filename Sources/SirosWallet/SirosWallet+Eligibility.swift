@@ -25,17 +25,13 @@ extension SirosWallet {
     /// `CredentialConsumptionPolicy.neverConsume` forever, right up until a
     /// live presentation attempt failed deep inside key selection with no
     /// user-facing signal at all.
-    ///
-    /// - Parameter isZkPresentation: Per-candidate: will THIS presentation be
-    ///   a ZK proof? Callers that know the matched query's format (the DC API
-    ///   and engine paths) pass it so `CredentialConsumptionPolicy.consumeNonZkp`
-    ///   can tell ZK from raw; the default falls back to the stored format,
-    ///   which is never ZK - see `CredentialUtils.eligibleInstances`.
-    public func eligibleInstances(
-        from instances: [StoredCredential],
-        isZkPresentation: ((StoredCredential) -> Bool)? = nil
-    ) -> [StoredCredential] {
-        let eligible = policyEligibleInstances(from: instances, isZkPresentation: isZkPresentation)
+    public func eligibleInstances(from instances: [StoredCredential]) -> [StoredCredential] {
+        let eligible = CredentialUtils.eligibleInstances(
+            instances: instances,
+            policy: credentialConsumptionPolicy,
+            presentationHistory: presentationHistory,
+            availableKeyIds: availableKeyIds
+        )
         // A container this build must not rewrite is read-only: a consumption would
         // be recorded in memory only, and reopening would make the used instance
         // eligible again (a one-time-use credential presented twice). So an
@@ -44,30 +40,8 @@ extension SirosWallet {
         switch credentialConsumptionPolicy {
         case .neverConsume: return eligible
         case .consumeAll: return []
-        case .consumeNonZkp: return eligible.filter { isZkPresentation?($0) ?? false }
+        case .consumeNonZkp: return []
         }
-    }
-
-    private func policyEligibleInstances(
-        from instances: [StoredCredential],
-        isZkPresentation: ((StoredCredential) -> Bool)?
-    ) -> [StoredCredential] {
-        let keyIds = availableKeyIds
-        if let isZkPresentation {
-            return CredentialUtils.eligibleInstances(
-                instances: instances,
-                policy: credentialConsumptionPolicy,
-                presentationHistory: presentationHistory,
-                availableKeyIds: keyIds,
-                isZkPresentation: isZkPresentation
-            )
-        }
-        return CredentialUtils.eligibleInstances(
-            instances: instances,
-            policy: credentialConsumptionPolicy,
-            presentationHistory: presentationHistory,
-            availableKeyIds: keyIds
-        )
     }
 
     /// The `kid`s this wallet's keystore can currently sign with - exposed so

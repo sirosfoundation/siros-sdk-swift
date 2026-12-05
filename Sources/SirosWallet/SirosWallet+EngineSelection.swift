@@ -17,8 +17,6 @@ extension SirosWallet {
         let matchResults: [CredentialMatcher.MatchResult]
         let candidates: [StoredCredential]
         let selectedIds: [Int64]
-        /// Selected-or-not candidates whose first-match query is `mso_mdoc_zk`.
-        let zkRequestedIds: Set<Int64>
         /// False if the listener returned an id the active policy/keystore
         /// no longer considers usable.
         let allSelectedEligible: Bool
@@ -29,9 +27,6 @@ extension SirosWallet {
         /// which is a different answer and owes the engine a different one
         /// (see `answerForEmptySelection`).
         let couldHaveConsented: Bool
-        /// Whether presenting ANY of `selectedIds` is a ZK proof - the
-        /// recorded `PresentationRecord.zkProof`.
-        var zkProof: Bool { selectedIds.contains(where: { zkRequestedIds.contains($0) }) }
     }
 
     /// Shared credential matching + selection for the WMP `match_request`
@@ -44,13 +39,6 @@ extension SirosWallet {
     /// falls back to auto-selecting every currently-eligible candidate
     /// otherwise - mirrors Kotlin's identical fallback in each of its three
     /// equivalent collectors/handlers.
-    ///
-    /// Also resolves, once, which selected ids will be presented as a ZK
-    /// proof rather than disclosed (`zkRequestedIds` - the same first-match
-    /// rule the `sign_presentation` handler applies), so consumption
-    /// accounting (`consumeNonZkp`) and the recorded `PresentationRecord.zkProof`
-    /// agree with what is actually sent. Mirrors Kotlin's `handleDCAPIRequest`
-    /// / `matchRequests()` / `handleCredentialSelection`.
     func matchAndSelectCredentials(
         dcqlQuery: [String: Any]?,
         allCreds: [StoredCredential],
@@ -65,14 +53,11 @@ extension SirosWallet {
         }
         var seenIds = Set<Int64>()
         let candidates = matchResults.flatMap { $0.candidates }.filter { seenIds.insert($0.id).inserted }
-        let zkRequestedIds = Self.zkRequestedIds(
-            matchResultByCredentialId: Self.firstMatchByCredentialId(candidates: candidates, matchResults: matchResults)
-        )
 
         // Evaluated exactly once: it reads the keystore's live key list, and
         // both the auto-selection fallback and the defense-in-depth check
         // below must see the same answer.
-        let eligible = eligibleInstances(from: candidates, isZkPresentation: { zkRequestedIds.contains($0.id) })
+        let eligible = eligibleInstances(from: candidates)
 
         lock.lock(); let listener = eventListener; lock.unlock()
         let selectedIds: [Int64]
@@ -103,7 +88,6 @@ extension SirosWallet {
             matchResults: matchResults,
             candidates: candidates,
             selectedIds: selectedIds,
-            zkRequestedIds: zkRequestedIds,
             allSelectedEligible: selectedIds.allSatisfy { eligibleIds.contains($0) },
             couldHaveConsented: couldHaveConsented
         )
@@ -114,9 +98,7 @@ extension SirosWallet {
     /// The consent ask's per-credential record reads the stash through this
     /// (found on-device, Kotlin #456's twin: the user chose ONE of two PIDs
     /// and the consent screen still showed the requested attributes for BOTH
-    /// because the stash held every match candidate). The narrowing rides
-    /// MatchResult.narrowingCandidates so the query's ZK members carry
-    /// unchanged - the sign step reads them from the same stash.
+    /// because the stash held every match candidate).
     static func narrowedToSelection(
         _ matchResults: [CredentialMatcher.MatchResult],
         selectedIds: [Int64]
@@ -300,11 +282,10 @@ extension SirosWallet {
             // (mirrors every other call site's identical stringification).
             obj["credential_id"] = .string(String(id))
             // Each requestedClaims entry is a full DCQL claim PATH (e.g.
-            // ["eu.europa.ec.eudi.pid.1", "pairwise_pseudonym"]) - only the
+            // ["eu.europa.ec.eudi.pid.1", "family_name"]) - only the
             // last segment is the actual disclosable element id (mirrors
-            // handleDCAPIRequest's identical `compactMap(\.last)`): the
-            // native Longfellow ZK prover validates every requested claim
-            // strictly and throws on a raw, un-trimmed path.
+            // handleDCAPIRequest's identical `compactMap(\.last)`), and the
+            // signer takes element ids, never raw paths.
             var seenClaims = Set<String>()
             let disclosedClaims = (matchResult?.requestedClaims ?? [])
                 .compactMap(\.last)

@@ -86,18 +86,15 @@ extension SirosWallet {
 /// What building one credential's presentation takes from the request beyond the credential itself,
 /// whichever transport carried the request.
 struct SignPresentationContext {
-    var verifierSessionId: String?
     var responseUri: String?
     var verifierJwkThumbprint: String?
 
     init(_ params: SignRequestParams) {
-        verifierSessionId = params.verifierSessionId
         responseUri = params.responseUri
         verifierJwkThumbprint = Self.handoverThumbprint(encryption: params.responseEncryption, engine: params.verifierJwkThumbprint)
     }
 
     init(_ params: SignSubFlowParams) {
-        verifierSessionId = params.verifierSessionId
         responseUri = params.responseUri
         verifierJwkThumbprint = Self.handoverThumbprint(encryption: params.responseEncryption, engine: params.verifierJwkThumbprint)
     }

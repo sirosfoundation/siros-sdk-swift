@@ -34,20 +34,6 @@ public struct WalletConfig: Sendable {
     /// The wallet backend URL (e.g. "https://wallet.sirosid.dev").
     public var backendUrl: String
 
-    /// Ordered list of base URLs each expected to serve the same
-    /// `go-zk-circuits` `/v1` catalog (a primary hosting service plus any
-    /// mirror/fallback hosts) - see `ZkCircuitClient`'s doc comment for why
-    /// this is a list tried in order, not a single URL: unlike a
-    /// registry-aggregation setting, these are mirrors of one catalog, so
-    /// the SDK tries each in turn and stops at the first success rather
-    /// than merging results. Defaults to
-    /// `[ZkCircuitClient.defaultZkCircuitUrl]` (the real deployed service,
-    /// `https://zk-circuits.fly.dev`). Not yet wired into any active ZK
-    /// proof-generation flow - no such flow exists yet - this only makes a
-    /// configured `ZkCircuitClient` available on `SirosWallet` for future
-    /// phases of the Longfellow ZKP work.
-    public var zkCircuitUrls: [String]
-
     /// Tenant identifier. Defaults to "default".
     public var tenantId: String
 
@@ -329,28 +315,12 @@ public struct WalletConfig: Sendable {
 
     /// The blind-BBS credential types (JWP `vct` values) this deployment
     /// actually issues, if any - mirrors Kotlin's
-    /// `WalletConfig.bbsCredentialTypes`. `BbsProofSystem` has its holder
-    /// state in this wallet's own keystore (see `BbsHolderStateVault`),
-    /// unlike `LongfellowZkProofSystem`/`VegaProofSystem`, which need no
-    /// wallet-local state at all - so it is registered here, in
-    /// `SirosWallet.init`, rather than being a fixed member of the mdoc ZK
-    /// registry. Empty (the default) means this deployment issues no BBS
-    /// credentials, and `BbsProofSystem` is not registered at all: an empty
-    /// set is not "support nothing in particular", it is "this type does not
-    /// exist here" - `BbsProofSystem.supportedCredentialTypes` maps straight
-    /// from this set, and `ZkProofSystemRegistry.resolve` already requires
-    /// that set to contain the requested credential type before
-    /// `matchingSpec` is even consulted, so a verifier's `zk_system_type`
-    /// request for BBS could never actually resolve against an empty set
-    /// regardless of registration (Copilot review, PR #194: an earlier
-    /// version of this comment claimed the opposite - that registering
-    /// anyway would let such a request resolve and only fail later at
-    /// presentation time - which `resolve`'s own logic already rules out).
-    /// The real, observable reason to skip registration is narrower:
-    /// `ZkProofSystemRegistry.registeredSystemIds` is this wallet's
-    /// diagnostics/settings-UI surface for "what can I actually present" -
-    /// advertising a system id there that can never resolve a real request
-    /// would be a pointless, misleading entry.
+    /// `WalletConfig.bbsCredentialTypes`. `BbsProofSystem` keeps its holder
+    /// state in this wallet's own keystore (see `BbsHolderStateVault`); the
+    /// BBS surface is frozen until the Rust wallet-core lands its BBS-CD
+    /// system, and nothing in the wallet's own flows resolves it - a
+    /// low-level host constructs `BbsProofSystem` directly with this set.
+    /// Empty (the default) means this deployment issues no BBS credentials.
     public var bbsCredentialTypes: Set<String>
 
     public init(
@@ -378,7 +348,6 @@ public struct WalletConfig: Sendable {
         defaultWscdMapping: [String: String]? = nil,
         requestWscdChoice: RequestWscdChoice? = nil,
         registryUrl: String? = nil,
-        zkCircuitUrls: [String] = [ZkCircuitClient.defaultZkCircuitUrl],
         readerTrustRootCertificatesPem: [String] = [],
         preferLocalReaderTrustEvaluation: Bool = false,
         issuerTrustRootCertificatesPem: [String] = [],
@@ -409,7 +378,6 @@ public struct WalletConfig: Sendable {
         self.defaultWscdMapping = defaultWscdMapping
         self.requestWscdChoice = requestWscdChoice
         self.registryUrl = registryUrl
-        self.zkCircuitUrls = zkCircuitUrls
         self.readerTrustRootCertificatesPem = readerTrustRootCertificatesPem
         self.issuerTrustRootCertificatesPem = issuerTrustRootCertificatesPem
         // An explicitly chosen mode always wins; the deprecated boolean only

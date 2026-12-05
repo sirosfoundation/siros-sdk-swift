@@ -333,8 +333,7 @@ final class CredentialMatcherNarrowingTests: XCTestCase {
             queryId: queryId,
             format: "mso_mdoc",
             candidates: ids.map(credential),
-            requestedClaims: [["org.iso.18013.5.1", "age_over_18"]],
-            ppidContext: "https://rp.example/ctx"
+            requestedClaims: [["org.iso.18013.5.1", "age_over_18"]]
         )
     }
 
@@ -365,7 +364,6 @@ final class CredentialMatcherNarrowingTests: XCTestCase {
         )
         XCTAssertEqual(narrowed.single().candidates.map(\.id), [2])
         XCTAssertEqual(narrowed.single().requestedClaims, [["org.iso.18013.5.1", "age_over_18"]])
-        XCTAssertEqual(narrowed.single().ppidContext, "https://rp.example/ctx")
         XCTAssertEqual(narrowed.single().format, "mso_mdoc")
     }
 

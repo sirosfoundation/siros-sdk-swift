@@ -552,12 +552,8 @@ extension SirosWallet {
         // usable - mirrors the legacy engine path's handleMatchRequest (and
         // Kotlin's matchRequests() collector) so a credential exhausted under
         // CONSUME_ALL/CONSUME_NON_ZKP can't be matched into a new
-        // presentation via this transport either. Same first-match ZK rule
-        // as the other two selection paths (see `Self.zkRequestedIds`).
-        let zkRequestedIds = Self.zkRequestedIds(
-            matchResultByCredentialId: Self.firstMatchByCredentialId(candidates: candidates, matchResults: matchResults)
-        )
-        let eligibleCreds = eligibleInstances(from: candidates, isZkPresentation: { zkRequestedIds.contains($0.id) })
+        // presentation via this transport either.
+        let eligibleCreds = eligibleInstances(from: candidates)
 
         // Cache for the later sign_presentation step, mirroring
         // handleCredentialSelection/handleMatchRequest - see
@@ -897,7 +893,7 @@ extension SirosWallet {
                     // be unavailable or over-disclosing and the whole thing refused. No partially-signed state (and
                     // no needless hardware prompt) survives a late rejection: resolve and check everything first,
                     // sign only once every reference has passed.
-                    var validated: [(cred: StoredCredential, ref: CredentialRef, matchResult: CredentialMatcher.MatchResult?)] = []
+                    var validated: [(cred: StoredCredential, ref: CredentialRef)] = []
                     for ref in credsToInclude {
                         // A flow that ended (or a logout) while the user decided must not sign.
                         try Task.checkCancellation()
@@ -922,19 +918,15 @@ extension SirosWallet {
                         } catch let mismatch as ConsentMismatch {
                             throw SirosError.wallet(message: "sign_presentation refused: \(mismatch.detail)")
                         }
-                        let matchResult = storedMatchResults?.first(where: { result in
-                            result.queryId == ref.credentialQueryId || result.candidates.contains(where: { $0.id == cred.id })
-                        })
-                        validated.append((cred, ref, matchResult))
+                        validated.append((cred, ref))
                     }
-                    for (cred, ref, matchResult) in validated {
+                    for (cred, ref) in validated {
                         // Re-checked per signing await too (unchanged behavior): a flow that ended mid-signing
                         // must not keep signing the references validated before it did.
                         try Task.checkCancellation()
                         vpParts.append((ref.credentialQueryId, try await buildSignPresentationVpPart(
                             cred: cred,
                             ref: ref,
-                            matchResult: matchResult,
                             nonce: nonce,
                             audience: audience,
                             context: SignPresentationContext(msg.params),
@@ -1039,103 +1031,25 @@ extension SirosWallet {
         }
     }
 
-    /// Builds a single credential's VP-token part - ZK-wrapped mdoc, plain
-    /// mdoc `DeviceResponse`, or SD-JWT VP+KB-JWT - for the
-    /// `"sign_presentation"` `sign_request` action handled by
-    /// `handleSignRequest`. Factored out of that function purely to keep its
-    /// body under SwiftLint's `function_body_length` limit; behavior is
-    /// unchanged from the inline version. `matchResult` is the originating
-    /// DCQL query's cached match info (`format`/`zkSystemTypes`/`ppidContext`)
-    /// looked up by `handleSignRequest` via `pendingMatchResultsByFlow`, or
-    /// `nil` if none was cached for this credential (falls back to
-    /// `cred.format` alone to decide the branch, same as before this was
-    /// extracted).
+    /// Builds a single credential's VP-token part - plain mdoc
+    /// `DeviceResponse` or SD-JWT VP+KB-JWT - for the `"sign_presentation"`
+    /// `sign_request` action handled by `handleSignRequest`. Factored out of
+    /// that function purely to keep its body under SwiftLint's
+    /// `function_body_length` limit.
     func buildSignPresentationVpPart(
         cred: StoredCredential,
         ref: CredentialRef,
-        matchResult: CredentialMatcher.MatchResult?,
         nonce: String,
         audience: String,
         context: SignPresentationContext,
         transactionData: TransactionDataBinding? = nil,
         transactionKid: String? = nil
     ) async throws -> String {
-        if transactionData != nil, cred.format == "mso_mdoc" || matchResult?.format.map(CredentialUtils.isZkpFormat) == true {
+        if transactionData != nil, cred.format == "mso_mdoc" {
             // The pipeline refuses non-SD-JWT credentials before this point.
             throw SirosError.transactionData(TransactionDataError(.unsupportedFormat))
         }
-        if let format = matchResult?.format, CredentialUtils.isZkpFormat(format) {
-            // ZK-wrapped mDoc presentation - see handleDCAPIRequest's
-            // identical branch, which this mirrors for the WS-engine/
-            // redirect-flow transport instead of DC API.
-            guard let credBytes = Self.b64UrlDecode(cred.raw) else {
-                throw SirosError.wallet(message: "Credential \(cred.id) has malformed base64url raw data")
-            }
-            // cred.kid is commonly nil for a softkey-issued credential with
-            // no explicit per-credential key binding - see the identical
-            // fallback in handleDCAPIRequest.
-            guard let kid = cred.kid ?? keystore.listKeys().first?.keyId else {
-                throw SirosError.wallet(message: "No signing key available for credential \(cred.id) - cannot generate a ZK proof for it")
-            }
-            let mdocDocument = try MdocCbor.parseStoredCredential([UInt8](credBytes))
-            let docType = mdocDocument.docType
-            // See handleDCAPIRequest's identical comment: a circuit is
-            // compiled for a fixed attribute count, so matching must account
-            // for how many claims are actually being disclosed here.
-            guard let (system, spec) = zkProofSystemRegistry.resolve(
-                credentialType: CredentialTypeRef(format: .msoMdoc, typeId: docType),
-                requestedSpecs: matchResult?.zkSystemTypes ?? [],
-                numAttributes: ref.disclosedClaims?.count ?? 0
-            ) else {
-                throw SirosError.wallet(message: "No registered ZK proof system satisfies the verifier's zk_system_type for \(docType)")
-            }
-            // Only bind a pseudonym when actually disclosed for this query -
-            // see handleDCAPIRequest's identical comment.
-            let wantsPseudonym = ref.disclosedClaims?.contains(zkPseudonymClaim) == true
-            let verifierIdentity: VerifierIdentity? = wantsPseudonym
-                ? VerifierIdentity(
-                    clientId: audience,
-                    ppidContext: matchResult?.ppidContext,
-                    // The verifier-assigned presentation session id (see
-                    // VerifierIdentity.sessionId's doc comment) - the real
-                    // verifier_context binding input for the WS-engine
-                    // transport, where (unlike DC API) go-wallet-backend
-                    // forwards it from the original request_uri.
-                    sessionId: context.verifierSessionId
-                )
-                : nil
-            let sessionTranscript = MdocDeviceResponseBuilder.buildOpenID4VPSessionTranscript(
-                clientId: audience,
-                nonce: nonce,
-                responseUri: context.responseUri ?? "",
-                verifierJwkThumbprint: context.verifierJwkThumbprint
-            )
-            let result = try await system.generateProof(
-                spec: spec,
-                document: .mdoc([UInt8](credBytes)),
-                sessionTranscript: sessionTranscript,
-                requestedClaims: ref.disclosedClaims ?? [],
-                verifierIdentity: verifierIdentity,
-                signer: { algorithm, data in
-                    // The signer carries an algorithm so a system needing a
-                    // key this keystore cannot produce fails here rather
-                    // than getting a signature over the wrong curve.
-                    guard algorithm == coseAlgES256 else {
-                        throw SirosError.wallet(message: "This keystore signs ES256 only, proof system asked for COSE alg \(algorithm)")
-                    }
-                    return [UInt8](try await self.keystore.sign(keyId: kid, payload: Data(data), algorithm: "ES256"))
-                },
-                priorState: nil
-            )
-            let zkDeviceResponse = try buildZkPresentationToken(
-                credBytes: [UInt8](credBytes),
-                docType: docType,
-                spec: spec,
-                disclosedClaimNames: ref.disclosedClaims ?? [],
-                result: result
-            )
-            return Self.b64UrlEncode(zkDeviceResponse)
-        } else if cred.format == "mso_mdoc" {
+        if cred.format == "mso_mdoc" {
             // mDoc DeviceResponse (ISO 18013-5)
             guard let credBytes = Self.b64UrlDecode(cred.raw) else {
                 throw SirosError.wallet(message: "Credential \(cred.id) has malformed base64url raw data")

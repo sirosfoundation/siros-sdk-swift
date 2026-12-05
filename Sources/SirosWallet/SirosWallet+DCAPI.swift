@@ -149,8 +149,7 @@ extension SirosWallet {
             credentialIds: selectedIds,
             credentialNames: selectedIds.compactMap { id in allCreds.first(where: { $0.id == id })?.metadata?.name },
             requestedClaims: requestedClaims,
-            timestamp: Int64(Date().timeIntervalSince1970 * 1000),
-            zkProof: selectedIds.contains(where: { selection.zkRequestedIds.contains($0) })
+            timestamp: Int64(Date().timeIntervalSince1970 * 1000)
         ), token: teardownToken)
         guard recorded else { throw SirosError.wallet(message: "The account was deleted while the presentation was being signed") }
 
@@ -204,37 +203,11 @@ extension SirosWallet {
         /// Which query result actually governs each candidate - the same
         /// first-match selection `dcapiSignTokens` uses when building
         /// tokens (a credential id can appear as a candidate under more than
-        /// one query, e.g. one plain and one "mso_mdoc_zk", so this must be
-        /// resolved once and reused everywhere rather than re-derived with
-        /// different semantics in different places).
+        /// one query, so this must be resolved once and reused everywhere
+        /// rather than re-derived with different semantics in different
+        /// places).
         let matchResultByCredentialId: [Int64: CredentialMatcher.MatchResult]
-        /// Candidates that will actually be presented as a ZK proof (vs a
-        /// raw disclosure) for THIS request - see `zkRequestedIds(...)`.
-        let zkRequestedIds: Set<Int64>
         let selectedIds: [Int64]
-    }
-
-    /// Which candidates will be presented as a ZK proof rather than
-    /// disclosed, given the first-match query per credential id - a
-    /// credential's stored format is always plain "mso_mdoc" even under a
-    /// ZK query (see `CredentialMatcher.matchesFormat`), so this must come
-    /// from the MATCHED query's format, not the candidate's own. Derived from
-    /// the first-match query per id, not from "is this id a candidate under
-    /// ANY zk query" - a credential that also matches some other, non-zk
-    /// query first would otherwise be wrongly marked zk here even though the
-    /// token-building/consent step (which also uses first-match) will
-    /// actually raw-disclose it. Feeds `eligibleInstances(from:isZkPresentation:)`
-    /// so `CredentialConsumptionPolicy.consumeNonZkp` actually distinguishes
-    /// the two, per that policy's own doc comment, and the recorded
-    /// `PresentationRecord.zkProof`. Shared by the DC API and both engine
-    /// selection paths so the three never disagree.
-    static func zkRequestedIds(
-        matchResultByCredentialId: [Int64: CredentialMatcher.MatchResult]
-    ) -> Set<Int64> {
-        Set(matchResultByCredentialId.compactMap { id, result in
-            guard let format = result.format, CredentialUtils.isZkpFormat(format) else { return nil }
-            return id
-        })
     }
 
     /// First-match query per candidate id, in `matchResults` order (the same
@@ -286,7 +259,6 @@ extension SirosWallet {
         }
 
         let matchResultByCredentialId = Self.firstMatchByCredentialId(candidates: candidates, matchResults: matchResults)
-        let zkRequestedIds = Self.zkRequestedIds(matchResultByCredentialId: matchResultByCredentialId)
 
         // Unlike the QR/redirect flow, credential selection and consent
         // already happened natively - the OS's own credential picker showed
@@ -295,7 +267,7 @@ extension SirosWallet {
         // interactive onCredentialSelectionRequired here would suspend
         // waiting for an in-app consent screen that this headless flow
         // never shows.
-        let eligible = eligibleInstances(from: candidates, isZkPresentation: { zkRequestedIds.contains($0.id) })
+        let eligible = eligibleInstances(from: candidates)
         let selectedIds = eligible.map(\.id)
 
         if selectedIds.isEmpty {
@@ -307,7 +279,6 @@ extension SirosWallet {
         return DCAPISelection(
             matchResults: matchResults,
             matchResultByCredentialId: matchResultByCredentialId,
-            zkRequestedIds: zkRequestedIds,
             selectedIds: selectedIds
         )
     }
@@ -391,8 +362,8 @@ extension SirosWallet {
     }
 
     /// Sign one credential's VP token for the DC API response - the
-    /// mso_mdoc_zk/mso_mdoc/default three-way branch factored out of
-    /// `dcapiSignTokens`'s loop body.
+    /// mso_mdoc/default two-way branch factored out of `dcapiSignTokens`'s
+    /// loop body.
     private func dcapiSignSingleToken(
         cred: StoredCredential,
         matchResult: CredentialMatcher.MatchResult?,
@@ -404,74 +375,11 @@ extension SirosWallet {
         transactionData: TransactionDataBinding? = nil,
         transactionKid: String? = nil
     ) async throws -> String {
-        if transactionData != nil, cred.format == "mso_mdoc" || matchResult?.format.map(CredentialUtils.isZkpFormat) == true {
+        if transactionData != nil, cred.format == "mso_mdoc" {
             // The pipeline refuses non-SD-JWT credentials before this point.
             throw SirosError.transactionData(TransactionDataError(.unsupportedFormat))
         }
-        if let format = matchResult?.format, CredentialUtils.isZkpFormat(format) {
-            // ZK-wrapped mDoc presentation - see the shared
-            // `buildZkPresentationToken` helper's doc comment.
-            guard let credBytes = Self.b64UrlDecode(cred.raw) else {
-                throw SirosError.wallet(message: "Credential \(cred.id) has malformed base64url raw data")
-            }
-            // cred.kid is commonly nil for a softkey-issued credential
-            // with no explicit per-credential key binding (the plain,
-            // non-ZK signing paths tolerate this via a similar
-            // fallback) - keystore.sign() below needs an explicit key
-            // id, so resolve the same default here rather than
-            // treating a nil kid as "no key exists".
-            guard let kid = cred.kid ?? keystore.listKeys().first?.keyId else {
-                throw SirosError.wallet(message: "No signing key available for credential \(cred.id) - cannot generate a ZK proof for it")
-            }
-            let mdocDocument = try MdocCbor.parseStoredCredential([UInt8](credBytes))
-            let docType = mdocDocument.docType
-            // A circuit is compiled for a fixed attribute count, so the
-            // verifier's zk_system_type list must be matched against how
-            // many claims are actually being disclosed here.
-            guard let (system, spec) = zkProofSystemRegistry.resolve(
-                credentialType: CredentialTypeRef(format: .msoMdoc, typeId: docType),
-                requestedSpecs: matchResult?.zkSystemTypes ?? [],
-                numAttributes: disclosedClaims?.count ?? 0
-            ) else {
-                throw SirosError.wallet(message: "No registered ZK proof system satisfies the verifier's zk_system_type for \(docType)")
-            }
-            // Only bind a pseudonym when actually disclosed for this
-            // query.
-            let wantsPseudonym = disclosedClaims?.contains(zkPseudonymClaim) == true
-            let verifierIdentity: VerifierIdentity? = wantsPseudonym
-                ? VerifierIdentity(clientId: audience, ppidContext: matchResult?.ppidContext)
-                : nil
-            let sessionTranscript = MdocDeviceResponseBuilder.buildDCAPISessionTranscript(
-                origin: origin,
-                nonce: request.nonce,
-                encryptionPublicJwkThumbprint: encryptionThumbprint
-            )
-            let result = try await system.generateProof(
-                spec: spec,
-                document: .mdoc([UInt8](credBytes)),
-                sessionTranscript: sessionTranscript,
-                requestedClaims: disclosedClaims ?? [],
-                verifierIdentity: verifierIdentity,
-                signer: { algorithm, data in
-                    // The signer carries an algorithm so a system needing a
-                    // key this keystore cannot produce fails here rather
-                    // than getting a signature over the wrong curve.
-                    guard algorithm == coseAlgES256 else {
-                        throw SirosError.wallet(message: "This keystore signs ES256 only, proof system asked for COSE alg \(algorithm)")
-                    }
-                    return [UInt8](try await self.keystore.sign(keyId: kid, payload: Data(data), algorithm: "ES256"))
-                },
-                priorState: nil
-            )
-            let zkDeviceResponse = try buildZkPresentationToken(
-                credBytes: [UInt8](credBytes),
-                docType: docType,
-                spec: spec,
-                disclosedClaimNames: disclosedClaims ?? [],
-                result: result
-            )
-            return Self.b64UrlEncode(zkDeviceResponse)
-        } else if cred.format == "mso_mdoc" {
+        if cred.format == "mso_mdoc" {
             guard let credBytes = Self.b64UrlDecode(cred.raw) else {
                 throw SirosError.wallet(message: "Credential \(cred.id) has malformed base64url raw data")
             }
@@ -605,97 +513,6 @@ extension SirosWallet {
             throw SirosError.wallet(message: "Failed to serialize DC API response envelope")
         }
         return finalResponseJson
-    }
-
-    /// Wraps a raw ZK proof result into the full `{version, status,
-    /// zkDocuments: [...]}` DeviceResponse-shaped CBOR structure multipaz's
-    /// own `DeviceResponseParser` requires (see
-    /// `MdocDeviceResponseBuilder.buildZkDeviceResponse`'s doc comment). Bare
-    /// proof bytes alone are not a valid `vp_token` entry - a verifier that
-    /// understands this format silently shows nothing for one, since its
-    /// parser never finds a `documents` or `zkDocuments` key at all. Shared
-    /// by both ZK call sites (`handleDCAPIRequest` and the `sign_presentation`
-    /// handler) since the wrapping logic is identical regardless of transport.
-    // Not `private`: `SirosWallet+Engine.swift` needs it too - same
-    // cross-file-extension-access reason as `keystore` above.
-    func buildZkPresentationToken(
-        credBytes: [UInt8],
-        docType: String,
-        spec: ZkSystemSpec,
-        disclosedClaimNames: [String],
-        result: ZkProofResult
-    ) throws -> Data {
-        let document = try MdocCbor.parseStoredCredential(credBytes)
-        // The SAME docType-keyed, deterministic namespace lookup every mdoc
-        // ZK proof system resolves a presentation's namespace through (see
-        // `zkMdocNamespaceByDocType`'s own doc comment) - NOT
-        // `nameSpaces.keys.first` (unspecified iteration order; a real mDL
-        // can carry a second, jurisdiction-specific namespace alongside the
-        // primary one). Using anything else here risks collecting THIS
-        // function's digestIds/issuerSignedItemBytes/claimSlotDigestIds wire
-        // metadata from a different namespace than the one the proof was
-        // actually built from - confirmed as a real bug via Copilot review
-        // on PR #182.
-        guard let namespace = zkMdocNamespaceByDocType[docType] else {
-            throw MdocError.malformed("mdoc credential has unsupported docType '\(docType)'")
-        }
-        guard let storedItems = document.issuerSigned.nameSpaces[namespace] else {
-            throw MdocError.malformed("mdoc credential '\(docType)' has no disclosed '\(namespace)' namespace")
-        }
-
-        var disclosedClaims: [(String, CBOR)] = []
-        // Vega-only wire metadata (see `buildZkDeviceResponse`'s own doc
-        // comment on `digestIds`/`issuerSignedItemBytes`): harmless/unused
-        // for a Longfellow presentation (positional matching, no slot
-        // concept), so these two are populated for every disclosed claim
-        // regardless of which system produced `result`.
-        var digestIds: [String: UInt32] = [:]
-        var issuerSignedItemBytes: [String: [UInt8]] = [:]
-        for claimName in disclosedClaimNames {
-            if claimName == zkPseudonymClaim {
-                if let pseudonym = result.pseudonym {
-                    disclosedClaims.append((claimName, .byteString(pseudonym)))
-                }
-            } else if let match = storedItems.first(where: { $0.item.elementIdentifier == claimName }) {
-                disclosedClaims.append((claimName, match.item.elementValue))
-                if let digestId = UInt32(exactly: match.item.digestId) {
-                    digestIds[claimName] = digestId
-                }
-                issuerSignedItemBytes[claimName] = [UInt8](match.original.encode())
-            }
-        }
-
-        // The Vega verifier needs the credential's FULL, fixed-shape
-        // claim-slot digestID list (document order) to map proof slots back
-        // to digestIDs, regardless of which claims THIS presentation
-        // discloses - `VegaProofSystem.buildWitness` assigns slots in this
-        // same document order. Unlike `digestIds`/`issuerSignedItemBytes`
-        // above, this field is NOT harmless for a Longfellow presentation
-        // (positional matching, no slot concept at all) - the builder's own
-        // wire contract requires `nil` there, so this is gated on
-        // `spec.system` rather than populated unconditionally (confirmed as
-        // a real bug via Copilot review on PR #182). A malformed
-        // out-of-`UInt32`-range digestID here is the same issuer-data
-        // problem `VegaProofSystem` itself already rejects before proving
-        // even starts, so a Vega proof only reaches this point with every
-        // digestID convertible - `compactMap` is defensive, not expected to
-        // actually drop anything.
-        let claimSlotDigestIds: [UInt32]? = spec.system == vegaZkSystemId
-            ? storedItems.compactMap { UInt32(exactly: $0.item.digestId) }
-            : nil
-
-        return MdocDeviceResponseBuilder.buildZkDeviceResponse(
-            proofBytes: result.proofBytes,
-            zkSystemId: spec.id,
-            docType: docType,
-            timestamp: result.timestamp,
-            namespace: namespace,
-            disclosedClaims: disclosedClaims,
-            issuerAuth: document.issuerSigned.issuerAuth,
-            digestIds: digestIds,
-            issuerSignedItemBytes: issuerSignedItemBytes,
-            claimSlotDigestIds: claimSlotDigestIds
-        )
     }
 
     /// Direct (non-engine-relayed) trust evaluation, for flows like

@@ -33,9 +33,9 @@ On Android, `sdk/wallet/dcapi/SirosCredentialRegistry.kt` and
 Manager as a blob, together with a **swappable WebAssembly matcher** that the
 platform runs inside the picker to decide which credentials to offer. We ship
 our own matcher rather than the one AndroidX's `OpenId4VpRegistry` supplies,
-because Google's build understands `mso_mdoc` and `dc+sd-jwt` and nothing
-else — without the swap, a verifier asking for `mso_mdoc_zk` gets no entry at
-all and the ZK presentation path is unreachable from a browser.
+because Google's build understands only a fixed set of formats — without the
+swap, the picker's offers would drift from what the wallet's own matcher
+actually answers.
 
 None of that has an iOS counterpart. Apple queries a provider extension live,
 so there is nothing to pre-register and no matcher to swap. The Swift SDK
@@ -146,8 +146,9 @@ differs:
 - **Swift: iOS 16+ and macOS 13+ first-class, plus partial Linux.** On Linux
   there is no CryptoKit, so the wallet's failable initialiser returns `nil`
   unless the host supplies a custom `KeystoreManager`; `swift-crypto` covers
-  SHA-256 for circuit-artifact hash verification and `FoundationNetworking`
-  covers URLSession. The Kotlin SDK has no analogous degraded mode.
+  the SHA-256 the digest and thumbprint checks need and
+  `FoundationNetworking` covers URLSession. The Kotlin SDK has no analogous
+  degraded mode.
 
 ## 8. Minor API-shape differences
 
@@ -166,9 +167,11 @@ differs:
 The following are Kotlin-first sequencing, not iOS limits, and are expected
 to close:
 
-- **ZK proof systems.** Kotlin carries `zk_cred_vega` and `zk_cred_bbs`
-  bindings (plus `VegaProofSystem`, `BbsProofSystem`,
-  `BbsIssuanceParticipant`); Swift currently has `zk_cred_longfellow` only.
+- **The frozen blind-BBS surface.** Both SDKs retired their pre-core
+  mdoc-ZK proof-system stacks with the wallet-core migration; the frozen
+  BBS surface (`BbsProofSystem`, `BbsIssuanceParticipant`, the
+  `zk_cred_bbs` bindings) stays on both until the core lands its BBS-CD
+  system.
 - **DC matcher FFI.** Kotlin has the `siros_dc_matcher_ffi` binding and
   `SharedDcqlMatcher`; the Swift side is pending. (Note that the *registry +
   WASM matcher architecture* in §1 is genuinely Android-specific — this entry

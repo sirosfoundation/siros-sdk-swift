@@ -165,8 +165,8 @@ public enum MdocCbor {
     /// Decode the MSO (MobileSecurityObject) map from a document's
     /// `issuerAuth` COSE_Sign1 - the full map rather than just `docType`, for
     /// callers that need real MSO fields (`validityInfo`, `status`,
-    /// `deviceKeyInfo` - e.g. `VegaProofSystem`'s MSO-body witness
-    /// extraction). Mirrors the Kotlin SDK's `MdocCbor.decodeMso`.
+    /// `deviceKeyInfo` - e.g. the credential-validity checks). Mirrors the
+    /// Kotlin SDK's `MdocCbor.decodeMso`.
     /// `decodeMso(fromPayload:)` below does the real work once the payload
     /// slot (index 2) is picked out.
     public static func decodeMso(issuerAuth: CBOR) throws -> CBOR {

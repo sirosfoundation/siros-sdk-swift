@@ -19,11 +19,13 @@ public struct PresentationRecord: Codable, Sendable, Equatable, Identifiable {
     public let timestamp: Int64
     public let success: Bool
     /// True if presenting ANY of `credentialIds` this time was a
-    /// zero-knowledge proof (`"mso_mdoc_zk"`) rather than a raw claim
-    /// disclosure - lets history/UX distinguish the two, and lets
-    /// ``CredentialConsumptionPolicy/consumeNonZkp`` be understood after the
-    /// fact. Defaults to false so an older reloaded record (or a format that
-    /// never involves ZK) doesn't need updating.
+    /// zero-knowledge proof rather than a raw claim disclosure - lets
+    /// history/UX distinguish the two. The SDK's own ZK presentation path
+    /// is retired, so no new record sets this; it stays (always `false` for
+    /// new records) because older records in an existing container carry
+    /// it and the history UI still reads it. Defaults to false so an older
+    /// reloaded record (or a format that never involved ZK) doesn't need
+    /// updating.
     public let zkProof: Bool
 
     public init(

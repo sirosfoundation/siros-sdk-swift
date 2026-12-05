@@ -115,8 +115,6 @@
     "credentialConsumptionNeverConsume": "Förbruka aldrig (standard)",
     "connectionSection": "Anslutning",
     "connectionSettingsTitle": "Anslutningsinställningar",
-    "zkCircuitHostingSection": "ZK-kretsvärdar",
-    "zkCircuitHostingDescription": "Speglade/reserv-värdtjänster för ZK-bevisens kretsartefakter, en URL per rad. Provas i ordning; den första som svarar används.",
     "transportProtocolSection": "Transportprotokoll",
     "wmpProtocolToggle": "WMP-protokoll",
     "wmpProtocolOn": "JSON-RPC 2.0 (WMP)",

@@ -1028,13 +1028,6 @@ public struct SignRequestParams: Codable, Sendable {
     /// `generate_proof` response with this existing kid instead of a fresh
     /// key - see `FlowStartMessage.reissuanceKid`'s doc comment.
     public var reissuanceKid: String?
-    /// The verifier-assigned session id for this specific presentation -
-    /// go-wallet-backend parses this from the `request_uri`'s `?sessionId=`
-    /// query parameter (the only hop that ever sees the raw request_uri) and
-    /// forwards it here so a ZK/PPID proof's `verifier_context` can bind to
-    /// the actual presentation SESSION, not just the verifier's static
-    /// identity - see `VerifierIdentity.sessionId`'s doc comment.
-    public var verifierSessionId: String?
     /// `sign_client_auth` parameters (go-wallet-backend#317). `htm` and `htu`,
     /// when set, ask for an RFC 9449 DPoP proof over that HTTP method and
     /// URL, with `dpopNonce` as the server-provided `nonce` claim and `ath`
@@ -1080,7 +1073,6 @@ public struct SignRequestParams: Codable, Sendable {
         case transactionDataMember = "transaction_data"
         case responseMode = "response_mode"
         case reissuanceKid = "reissuance_kid"
-        case verifierSessionId = "verifier_session_id"
         case dpopNonce = "dpop_nonce"
         case keyId = "key_id"
     }

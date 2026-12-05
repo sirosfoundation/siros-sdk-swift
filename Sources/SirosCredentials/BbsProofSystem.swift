@@ -43,7 +43,7 @@ public struct BbsHolderState: Sendable, Equatable {
 
 // Everything from here on is iOS-only because the native library is: the
 // zk-cred-bbs XCFramework ships iOS slices only, and the generated bindings
-// carry the same gate. Same arrangement as LongfellowZkProofSystem.
+// carry the same gate.
 // `BbsHolderState` above sits OUTSIDE the gate on purpose: it is plain data
 // with no native dependency, and SirosKeystore's `BbsHolderStateVault`
 // persists it on every platform the container format is shared across -
@@ -56,9 +56,7 @@ public struct BbsHolderState: Sendable, Equatable {
 // `#if` compiles on every platform regardless of what it guards, so it
 // fails the Linux build even though nothing that uses it is reachable.
 // swift-crypto's `Crypto` is not the answer either: Package.swift scopes
-// that product to Linux only, so it is unavailable here. ZkProofSystem.swift
-// needs the `#if canImport(CryptoKit)` dance because its code really does
-// run on both; this file's does not.
+// that product to Linux only, so it is unavailable here.
 import CryptoKit
 
 /// Where `BbsProofSystem` looks up a credential's ``BbsHolderState``.
@@ -99,13 +97,21 @@ public enum BbsProofError: Error, CustomStringConvertible {
 
 /// Blind BBS presentation, backed by the `zk-cred-bbs` native crate.
 ///
-/// # How this differs from the other proof systems
+/// **A frozen surface.** This is not a nym_auth flow and the Rust wallet-core
+/// has no BBS-CD system yet, so the ZKP retirement (see CHANGELOG) keeps it
+/// exactly as it is; it retires when the core lands BBS-CD. The mdoc-ZK
+/// proof-system stack it once sat beside (`ZkProofSystem`, the registry, the
+/// Longfellow/Vega systems) is gone, so this type stands alone: no registry
+/// registers it and no wallet flow resolves it - a low-level host constructs
+/// it directly.
 ///
-/// Longfellow and Vega prove a statement *about* a credential to a circuit
-/// compiled in advance. BBS is not a circuit at all: the signature scheme
-/// itself supports revealing a chosen subset of the signed messages, and
-/// the "proof" is a re-randomised signature. Three consequences show up
-/// here, each noted where it lands:
+/// # How this differs from a circuit-based system
+///
+/// Longfellow and Vega (both retired with the mdoc-ZK path) proved a
+/// statement *about* a credential to a circuit compiled in advance. BBS is
+/// not a circuit at all: the signature scheme itself supports revealing a
+/// chosen subset of the signed messages, and the "proof" is a re-randomised
+/// signature. Three consequences show up here, each noted where it lands:
 ///
 /// - ``matchingSpec(_:numAttributes:)`` ignores `numAttributes`, because
 ///   there is no fixed attribute count to match.
@@ -120,12 +126,13 @@ public enum BbsProofError: Error, CustomStringConvertible {
 /// # What the verifier receives
 ///
 /// `ZkProofResult.proofBytes` is the UTF-8 of a presented JWP - four
-/// dot-separated parts, self-contained. Unlike the other systems' opaque
-/// proof blobs it carries the disclosed claims and both headers, so a
-/// verifier needs nothing from this SDK but the issuer's public key.
-public struct BbsProofSystem: ZkProofSystem {
+/// dot-separated parts, self-contained. It carries the disclosed claims and
+/// both headers, so a verifier needs nothing from this SDK but the issuer's
+/// public key.
+public struct BbsProofSystem: Sendable {
 
-    /// This system's identifier in a verifier's `zk_system_type` list.
+    /// This system's identifier, the string a verifier names this cipher
+    /// suite by.
     ///
     /// Names the cipher suite rather than a version, because unlike a
     /// circuit there is no artifact to version - two wallets agreeing on
@@ -155,8 +162,7 @@ public struct BbsProofSystem: ZkProofSystem {
     ///   - supportedVcts: the credential types this wallet actually holds
     ///     BBS credentials for. Unlike a circuit-based system, BBS
     ///     constrains no type whatsoever - the honest answer to "what can
-    ///     you prove over" is "anything issued this way", which the
-    ///     registry's fixed-set matching cannot express, so the wallet
+    ///     you prove over" is "anything issued this way", so the wallet
     ///     supplies the set it has.
     ///   - suiteId: which key binding construction these credentials use.
     ///     Must match what they were issued under; it selects the domain
@@ -176,8 +182,8 @@ public struct BbsProofSystem: ZkProofSystem {
     /// Matches on the system identifier alone.
     ///
     /// **`numAttributes` is deliberately ignored**, which is the opposite of
-    /// what `ZkProofSystem.matchingSpec` requires of a circuit-based system,
-    /// so it is worth being explicit about why. That requirement exists
+    /// what a circuit-based system requires, so it is worth being explicit
+    /// about why. That requirement exists
     /// because a real ZK circuit is compiled for a fixed attribute count and
     /// proving against the wrong one yields a structurally invalid proof. A
     /// BBS presentation has no circuit and no compiled-in count: the
@@ -191,9 +197,8 @@ public struct BbsProofSystem: ZkProofSystem {
 
     /// BBS is the one system here that needs the wallet at issuance.
     ///
-    /// Longfellow and Vega prove things about a credential someone else
-    /// already signed; a blind BBS credential does not exist unless the
-    /// wallet committed first. See `BbsIssuanceParticipant`.
+    /// A blind BBS credential does not exist unless the wallet committed
+    /// first. See `BbsIssuanceParticipant`.
     public var issuanceParticipant: ZkIssuanceParticipant? {
         BbsIssuanceParticipant(systemId: BbsProofSystem.systemIdentifier, suiteId: suiteId)
     }
@@ -207,7 +212,7 @@ public struct BbsProofSystem: ZkProofSystem {
         signer: @escaping ZkWitnessSigner,
         priorState: [UInt8]?
     ) async throws -> ZkProofResult {
-        // A caller that bypassed the registry could hand over any case.
+        // The document must be a JWP - anything else is a caller error.
         guard let jwp = document.jwpCompact else {
             throw BbsProofError.wrongDocumentFormat(document.formatName)
         }

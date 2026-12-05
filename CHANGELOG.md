@@ -5,6 +5,22 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- **The pre-core ZKP implementation is retired — the Rust wallet-core becomes the only implementation (siros-wallet-core#198, step 1: the SDK retirement)**: every piece of Swift source that implemented the `nym_auth`/mdoc-ZK flows before the core existed is deleted, and ZKP presentations now run exclusively through the core path (the wallet-core engine — its XCFramework, its HTTP_SSE remote transport, the `MatchParams.clientMetadata` circuit lists — plus the `NymAuthNativeProver` host seam a future native prover binding loads through, and the vendored `zk_cred_bbs`/`siros_dc_matcher_ffi`/`engine_adapter_sdk` bindings that remain its delivery vehicles). Deleted with this change:
+  - the `ZkpReq/` port (the nym_auth rulebook v0.4 planner, response validator, proof time, verifier id, CBOR, presentation builder — already drifted from the core's catalogue),
+  - the `CircuitZk` port (`CircuitZkMatching` over the superseded `zkpReqPlan` FFI, the predicate-function registry, the pseudonym derivation, the seed/commitment witnesses, the consent model),
+  - the `ZkCircuitClient` circuit-catalog client (N5: circuits are pinned data in the core, not a catalogued service),
+  - the `mso_mdoc_zk` presentation path end to end: `ZkProofSystem`, `ZkProofSystemRegistry`, the PPID pseudonym deriver, `LongfellowZkProofSystem`, `VegaProofSystem`, `buildZkDeviceResponse`/`buildZkPresentationToken`, the `zk_system_type`/`ppid_context` request parsing, the ZK sign branches of the DC-API and engine flows, the `verifier_session_id` PPID plumbing, and the `zk_cred_longfellow`/`zk_cred_vega` XCFrameworks and generated bindings that served only them (the `zstd` and `BigInt` dependencies go with Vega).
+- **`mso_mdoc_zk` matches nothing now**: a verifier query for the retired format finds no candidate and fails closed at matching, never at signing.
+
+### Changed
+
+- **The deliberate API breaks of the retirement**: `WalletConfig.zkCircuitUrls` is gone (and the sample app's circuit-hosting settings with it); `SirosWallet.zkCircuitClient`/`zkProofSystemRegistry` are gone; `CredentialMatcher.MatchResult` no longer carries `zkSystemTypes`/`ppidContext`; `CredentialUtils.isZkpFormat` is gone; `CredentialUtils.eligibleInstances` lost its `isZkPresentation` parameter and `CredentialConsumptionPolicy.consumeNonZkp` now consumes like `consumeAll` (every presentation is a raw disclosure); `EngineSelection`/`DCAPISelection` lost their `zkRequestedIds`/`zkProof` derivations. `PresentationRecord.zkProof` stays (always `false` for new records) so history written before the retirement still renders.
+- **The blind-BBS surface is frozen, not retired**: `BbsProofSystem`/`BbsIssuanceParticipant` keep working (holder state vault, `zk_cred_bbs` bindings, `WalletConfig.bbsCredentialTypes`) but stand alone — the registry that once discovered them is gone, and nothing in the wallet's own flows resolves them until the core lands its BBS-CD system.
+
 ## [0.19.4] - 2026-12-04
 
 ### Changed

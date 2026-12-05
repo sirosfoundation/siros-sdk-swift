@@ -224,7 +224,6 @@ public struct EngineVpParams: Codable, Sendable {
     public var selections: [EngineVpSelection] = []
     public var responseUri: String?
     public var verifierJwkThumbprint: String?
-    public var verifierSessionId: String?
     public var transactionData: [String] = []
     public var selectionHandle: String?
     /// The request as the engine verified it (wallet-core #33, v0.2.4): the wallet's
@@ -243,7 +242,7 @@ public struct EngineVpParams: Codable, Sendable {
     public init(
         flowId: String? = nil, audience: String? = nil, nonce: String? = nil,
         selections: [EngineVpSelection] = [], responseUri: String? = nil,
-        verifierJwkThumbprint: String? = nil, verifierSessionId: String? = nil,
+        verifierJwkThumbprint: String? = nil,
         transactionData: [String] = [], selectionHandle: String? = nil,
         verifiedRequest: VerifiedRequest? = nil, responseEncryption: ResponseEncryptionRequest? = nil
     ) {
@@ -253,7 +252,6 @@ public struct EngineVpParams: Codable, Sendable {
         self.selections = selections
         self.responseUri = responseUri
         self.verifierJwkThumbprint = verifierJwkThumbprint
-        self.verifierSessionId = verifierSessionId
         self.transactionData = transactionData
         self.selectionHandle = selectionHandle
         self.verifiedRequest = verifiedRequest
@@ -265,7 +263,6 @@ public struct EngineVpParams: Codable, Sendable {
         case audience, nonce, selections
         case responseUri = "response_uri"
         case verifierJwkThumbprint = "verifier_jwk_thumbprint"
-        case verifierSessionId = "verifier_session_id"
         case transactionData = "transaction_data"
         case selectionHandle = "selection_handle"
         case verifiedRequest = "verified_request"

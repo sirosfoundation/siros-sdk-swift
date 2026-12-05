@@ -433,8 +433,7 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
         w.credentialConsumptionPolicy = .consumeAll
         XCTAssertTrue(w.eligibleInstances(from: instances).isEmpty)
         w.credentialConsumptionPolicy = .consumeNonZkp
-        XCTAssertTrue(w.eligibleInstances(from: instances).isEmpty, "raw disclosure consumes")
-        XCTAssertEqual(w.eligibleInstances(from: instances, isZkPresentation: { _ in true }).count, 1, "a ZK proof does not consume")
+        XCTAssertTrue(w.eligibleInstances(from: instances).isEmpty, "consumeNonZkp exhausts like consumeAll with no ZK path")
         w.credentialConsumptionPolicy = .neverConsume
         XCTAssertEqual(w.eligibleInstances(from: instances).count, 1)
     }

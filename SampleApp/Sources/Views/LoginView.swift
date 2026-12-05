@@ -221,12 +221,6 @@ struct LoginView: View {
 struct PreLoginSettingsView: View {
     @EnvironmentObject var viewModel: WalletViewModel
     @Environment(\.dismiss) private var dismiss
-    /// Editable, newline-joined form of `viewModel.zkCircuitUrls` - SwiftUI
-    /// has no stock list-of-strings editor, so a plain multi-line
-    /// `TextEditor` stands in for one, one URL per line. Split back into
-    /// the array (trimmed, blank lines dropped) on every edit.
-    @State private var zkCircuitUrlsText: String = ""
-
     var body: some View {
         NavigationStack {
             Form {
@@ -237,23 +231,6 @@ struct PreLoginSettingsView: View {
                     TextField(L10n.string("settings.tenantId"), text: $viewModel.tenantId)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                }
-
-                Section(L10n.string("settings.zkCircuitHostingSection")) {
-                    Text(L10n.string("settings.zkCircuitHostingDescription"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    TextEditor(text: $zkCircuitUrlsText)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .frame(minHeight: 80)
-                        .onAppear { zkCircuitUrlsText = viewModel.zkCircuitUrls.joined(separator: "\n") }
-                        .onChange(of: zkCircuitUrlsText) { _, newValue in
-                            viewModel.zkCircuitUrls = newValue
-                                .split(separator: "\n", omittingEmptySubsequences: false)
-                                .map { $0.trimmingCharacters(in: .whitespaces) }
-                                .filter { !$0.isEmpty }
-                        }
                 }
 
                 Section(L10n.string("settings.transportProtocolSection")) {

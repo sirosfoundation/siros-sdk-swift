@@ -33,8 +33,8 @@ Use the **orchestrated API** when your app *is* the wallet. Start from the
 SampleApp.
 
 Use the **low-level API** when your app hosts the SIROS web wallet (or another
-page) that already runs the flows and native is there for keys, proving and
-proximity; when you have your own OID4VCI/OID4VP client; or when you need one
+page) that already runs the flows and native is there for keys and proximity;
+when you have your own OID4VCI/OID4VP client; or when you need one
 capability - a reader over BLE, issuer-trust evaluation - without a wallet.
 
 Do not mix the two for the same container in the same process: the facade
@@ -47,11 +47,10 @@ assumes it is the only writer of the container it unlocked.
 | SirosKeystore | `JweKeystore` | nothing | the PRF-sealed container: `unlock(prfOutput:encryptedContainer:hkdfSalt:hkdfInfo:)`, `exportEncryptedContainer()`, `generateKey`, `sign`, SD-JWT KB-JWT / mdoc device auth |
 | SirosKeystore | `UniFFISigner(config:authProvider:)` + `WscdKeystoreAdapter(signer:)` | a `WscdAuthProvider` for PIN prompts if a plugin needs one | the same `KeystoreManager` surface with keys held by a WSCD plugin (software, FIDO2 security key over CTAP2, R2PS) |
 | SirosKeystore | `MdocProximitySession` | callbacks for credentials, consent, device signature, reader trust | a complete ISO 18013-5 session over BLE (`BleCentralClient` / `BlePeripheralServer`), NFC static handover |
-| SirosKeystore | `LongfellowZkProofSystem(zkCircuitClient:)`, `MdocDeviceResponseBuilder.buildZkDeviceResponse` | a `ZkCircuitClient` | ZK proof generation and the ZK mdoc device response |
 | SirosVerifier | `MdocProximityVerifier` + `HttpAuthZenPdp` | a go-trust evaluation endpoint and tenant ID; no wallet login | standalone mdoc request, proximity response verification, request policy, and fail-closed issuer authorization |
 | SirosAuth | `ASAuthorizationAuthProvider` | a presentation anchor | passkey registration/assertion with PRF (iOS 18+); security keys over the SDK's CTAP2 transports |
 | SirosAuth | `AuthServerClient(baseUrl:tenantId:)` | nothing | the passkey challenge/response conversation with SIROS's auth server, if you use it |
-| SirosCredentials | `CredentialMatcher`, `MdocCbor`, `SdJwtParts`, `VctmFetcher`, `ZkCircuitClient` | nothing | parsing, DCQL matching, display metadata, circuit catalog |
+| SirosCredentials | `CredentialMatcher`, `MdocCbor`, `SdJwtParts`, `VctmFetcher` | nothing | parsing, DCQL matching, display metadata |
 | SirosTransport | `BridgeDescriptorBuilder` | nothing | the capability descriptor a wrapper advertises to its page |
 
 Container round trip for a host that owns the keys (stage B of the bridge
@@ -76,19 +75,15 @@ container was sealed with.
 Tracked as Swift parity work for the bridge plan; until they land, a
 low-level host on iOS does these itself:
 
-- **No facade-free ZK presentation entry point yet.** Android has
-  `ZkMdocPresentation` (registry + `present(request, signer)` +
-  `systemIds()`); on iOS the equivalent assembly is still a private helper of
-  `SirosWallet`. A low-level host composes `LongfellowZkProofSystem`/
-  `VegaProofSystem` and `MdocDeviceResponseBuilder.buildZkDeviceResponse`
-  directly.
-- **Vega** ships in the Swift SDK (`VegaProofSystem`, iOS-only like
-  Longfellow), sharing a `ZkProverResidency` with `LongfellowZkProofSystem`
-  so the process holds at most one resident prover at a time (ported from
-  Android's `ZkProverResidency` - see that type's doc comment for why this
-  exists). `SirosWallet.init` wires both in automatically; a low-level host
-  constructing either directly must supply the same `ZkProverResidency`
-  instance to both to get that guarantee itself.
+- **No in-SDK ZK presentation path anymore.** The SDK's own pre-core ZK
+  stack (the Longfellow/Vega proof systems, the circuit catalog client, the
+  `zkp_req` port) is retired: `zkp_req` presentations are planned, matched
+  and assembled by the Rust wallet-core engine the orchestrated API talks
+  to, and the SDK keeps only the native prover host surface
+  (`NymAuthNativeProver`, `ZkProverResidency`) a future prover binding
+  loads through. The frozen blind-BBS surface (`BbsProofSystem`,
+  `BbsIssuanceParticipant`) stays for low-level hosts until the core lands
+  its BBS-CD system.
 - **Issuer identity for trust evaluation** (`MdocIssuerIdentity`) lives in the
   `SirosWallet` module on both platforms; a low-level host that evaluates
   issuer trust re-derives the issuer URL from the IACA certificate's SAN

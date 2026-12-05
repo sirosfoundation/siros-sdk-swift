@@ -109,10 +109,6 @@ jobs:
           -skip-testing:SirosCredentialsTests/CredentialMatcherTests/testMatchedCredentialIdsAreDistinct
           -skip-testing:SirosCredentialsTests/CredentialMatcherTests/testMatchFiltersByFormatAndVct
           -skip-testing:SirosWalletTests/SirosWalletCredentialSelectionDcqlIntegrationTests/testDcqlQueryFromPayload_filtersByDoctype
-          -skip-testing:SirosWalletTests/SirosWalletCredentialSelectionDcqlIntegrationTests/testDcqlQueryFromPayload_zkFormat_matchesOrdinaryMdocAndParsesZkMeta
-          -skip-testing:SirosWalletTests/SirosWalletCredentialSelectionDcqlIntegrationTests/testZkRequestedIds_plainQueryFirst_isNotZk
-          -skip-testing:SirosWalletTests/SirosWalletCredentialSelectionDcqlIntegrationTests/testZkRequestedIds_zkQueryFirst_isZk
-          -skip-testing:SirosWalletTests/SirosWalletDCAPITests/testHandleDCAPIRequestCredentialMatchingBothZkAndPlainQueryUsesFirstMatchForZkFlag
 
   bridge-vocabulary:
     name: Bridge capability vocabulary matches siros-sdk-kotlin
@@ -197,16 +193,14 @@ jobs:
           # runner image).
           #
           # The generic destination used to suffice for `build` (it doesn't
-          # need a bootable simulator), but zk_cred_vegaFFI's XCFramework
-          # (siros-sdk-swift#182) only ships arm64 iOS Simulator slices -
-          # zk-cred-vega's halo2curves dependency can't cross-compile for
-          # legacy x86_64 iOS Simulator at all (see that crate's Makefile) -
-          # and a *generic* iOS Simulator destination builds every
-          # architecture the platform considers valid for distribution,
-          # x86_64 included, which this runner (Apple Silicon, like every
-          # GitHub-hosted macos-26 image) never actually needs. A concrete
-          # destination builds only the architecture that destination's
-          # simulator actually runs.
+          # need a bootable simulator), but a *generic* iOS Simulator
+          # destination builds every architecture the platform considers
+          # valid for distribution, x86_64 included, which this runner
+          # (Apple Silicon, like every GitHub-hosted macos-26 image) never
+          # actually needs - and the binary targets that once shipped
+          # arm64-only simulator slices (zk_cred_vegaFFI, siros-sdk-swift#182)
+          # made that a hard failure. A concrete destination builds only
+          # the architecture that destination's simulator actually runs.
           DEVICE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+( Pro( Max)?| Air|e)?' | sed -E 's/[[:space:]]+$//')
           echo "DEVICE=${DEVICE}" >> "$GITHUB_ENV"
       - name: Build for iOS Simulator

@@ -245,18 +245,13 @@ final class SirosWalletDCAPITests: XCTestCase {
         XCTAssertEqual(wallet.presentationHistory.first?.zkProof, false, "a raw mdoc disclosure is not a ZK proof")
     }
 
-    /// Regression test (ported from Kotlin): a single stored mso_mdoc
-    /// credential can legitimately appear as a candidate under BOTH a plain
-    /// "mso_mdoc" query and an "mso_mdoc_zk" query in the same request
-    /// (`CredentialMatcher.matchesFormat`'s own zk-matches-plain rule). Which
-    /// one actually governs the presentation - and thus whether a ZK proof or
-    /// a raw disclosure happens - is decided by first-match over
-    /// `queryResults`, same order as the request's own `credentials` array.
-    /// Here the plain query comes first, so this MUST be a raw disclosure:
-    /// `signMdocPresentationForDCAPI` is called (never the ZK branch) and
-    /// `PresentationRecord.zkProof` is false, even though the same id is
-    /// also a candidate under the zk query.
-    func testHandleDCAPIRequestCredentialMatchingBothZkAndPlainQueryUsesFirstMatchForZkFlag() async throws {
+    /// A single stored mso_mdoc credential may be a candidate under a plain
+    /// `"mso_mdoc"` query while the same request also carries an
+    /// `"mso_mdoc_zk"` query. Since the SDK's own ZK presentation path was
+    /// retired, the retired format matches no stored credential at all, so
+    /// the presentation happens under the plain query alone: one raw
+    /// disclosure, one signature, and `PresentationRecord.zkProof` false.
+    func testHandleDCAPIRequestMixedPlainAndRetiredZkQueryPresentsUnderThePlainQuery() async throws {
         let store = InMemoryCredentialStore()
         let rawMdoc = Data("fake-cbor".utf8).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
