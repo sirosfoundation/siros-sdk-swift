@@ -242,13 +242,28 @@ final class SirosWalletCredentialSelectionDcqlIntegrationTests: XCTestCase {
         XCTAssertEqual(results[0].candidates.map(\.id), [1])
     }
 
-    /// A `"mso_mdoc_zk"` query must parse `meta.zk_system_type` /
-    /// `meta.ppid_context` and still match ordinary `"mso_mdoc"`-stored
-    /// credentials - producing a ZK proof is a presentation-time transform,
-    /// not a distinct storage format (see `CredentialMatcher`'s own doc
-    /// comment on this). This is exactly what `handleSignRequest`'s new ZK
-    /// branch depends on `pendingMatchResultsByFlow` having captured.
-    func testDcqlQueryFromPayload_zkFormat_matchesOrdinaryMdocAndParsesZkMeta() throws {
+    // MARK: - firstMatchByCredentialId
+    // The first-match rule behind `DCAPISelection.matchResultByCredentialId`:
+    // a credential id can appear as a candidate under more than one query
+    // (e.g. one doctype-specific and one open query), and the request's own
+    // query order decides which query governs it - resolved once, reused by
+    // the consent ask and the token building alike.
+
+    func testFirstMatchByCredentialId_followsRequestOrder() {
+        let pid = makeCredential(id: 1, format: "mso_mdoc", doctype: "eu.europa.ec.eudi.pid.1")
+        let open = CredentialMatcher.MatchResult(queryId: "default", format: nil, candidates: [pid], requestedClaims: [])
+        let specific = CredentialMatcher.MatchResult(queryId: "pid_query", format: "mso_mdoc", candidates: [pid], requestedClaims: [])
+
+        XCTAssertEqual(SirosWallet.firstMatchByCredentialId(candidates: [pid], matchResults: [open, specific])[1]?.queryId, "default")
+        XCTAssertEqual(SirosWallet.firstMatchByCredentialId(candidates: [pid], matchResults: [specific, open])[1]?.queryId, "pid_query",
+                       "the request's own query order decides, not the caller's")
+    }
+
+    /// A `"mso_mdoc_zk"` query matches nothing since the SDK's own ZK
+    /// presentation path was retired: the format has no presentation-time
+    /// transform anymore, so a stored mdoc is not a candidate under it and
+    /// the query fails closed at matching (never at signing).
+    func testDcqlQueryFromPayload_zkFormat_matchesNothing() throws {
         let payloadJson = """
         {
             "credentials": [
@@ -256,11 +271,9 @@ final class SirosWalletCredentialSelectionDcqlIntegrationTests: XCTestCase {
                     "id": "zk-query",
                     "format": "mso_mdoc_zk",
                     "meta": {
-                        "doctype_value": "eu.europa.ec.eudi.pid.1",
-                        "zk_system_type": [{ "id": "longfellow-libzk-v1-c1", "system": "longfellow-libzk-v1", "circuit_id": "c1" }],
-                        "ppid_context": "some-context"
+                        "doctype_value": "eu.europa.ec.eudi.pid.1"
                     },
-                    "claims": [{ "path": ["eu.europa.ec.eudi.pid.1", "pairwise_pseudonym"] }]
+                    "claims": [{ "path": ["eu.europa.ec.eudi.pid.1", "family_name"] }]
                 }
             ]
         }
@@ -270,89 +283,9 @@ final class SirosWalletCredentialSelectionDcqlIntegrationTests: XCTestCase {
 
         let results = CredentialMatcher.match(dcqlQuery: dcqlQuery, credentials: [pid])
         XCTAssertEqual(results.count, 1)
-        let result = results[0]
-        XCTAssertEqual(result.queryId, "zk-query")
-        XCTAssertEqual(result.format, "mso_mdoc_zk")
-        XCTAssertTrue(result.candidates.contains(where: { $0.id == 5 }))
-        XCTAssertEqual(result.ppidContext, "some-context")
-        XCTAssertNotNil(result.zkSystemTypes)
-        XCTAssertEqual(result.zkSystemTypes?.count, 1)
-
-        // What buildConsentPayload/handleSignRequest's ZK branch actually
-        // consume from this MatchResult.
-        let consentPayload = SirosWallet.buildConsentPayload(matchResults: results, selectedIds: [5], allCreds: [pid])
-        guard case .array(let entries)? = consentPayload["selected_credentials"],
-              case .object_(let entry) = entries.first else {
-            return XCTFail("Expected one consent entry")
-        }
-        guard case .array(let disclosed)? = entry["disclosed_claims"] else {
-            return XCTFail("Expected disclosed_claims array")
-        }
-        XCTAssertEqual(disclosed.compactMap(\.stringValue), ["pairwise_pseudonym"])
+        XCTAssertTrue(results[0].candidates.isEmpty, "the retired ZK format matches no stored credential")
     }
 
-    // MARK: - zkRequestedIds / firstMatchByCredentialId
-    // The shared first-match derivation behind `PresentationRecord.zkProof`
-    // and the `consumeNonZkp` resolver on the DC API and both engine
-    // selection paths. Mirrors the Kotlin regression test
-    // `handleDCAPIRequest_credentialMatchesBothZkAndPlainQuery_usesFirstMatchForZkFlag`.
-
-    /// A single stored mso_mdoc credential is a candidate under BOTH a plain
-    /// and a zk query (`CredentialMatcher.matchesFormat`'s zk-matches-plain
-    /// rule). First-match over the request's own `credentials` order decides
-    /// - plain first means a raw disclosure, so the id must NOT be zk here,
-    /// even though it is a candidate under the zk query too.
-    func testZkRequestedIds_plainQueryFirst_isNotZk() throws {
-        let dcqlQuery = try JSONSerialization.jsonObject(with: Data("""
-        {"credentials": [
-            {"id": "mdl_plain", "format": "mso_mdoc", "meta": {"doctype_value": "org.iso.18013.5.1.mDL"}},
-            {"id": "mdl_zk", "format": "mso_mdoc_zk", "meta": {"doctype_value": "org.iso.18013.5.1.mDL"}}
-        ]}
-        """.utf8)) as! [String: Any]
-        let mdl = makeCredential(id: 1, format: "mso_mdoc", doctype: "org.iso.18013.5.1.mDL")
-
-        let matchResults = CredentialMatcher.match(dcqlQuery: dcqlQuery, credentials: [mdl])
-        XCTAssertEqual(matchResults.map(\.queryId), ["mdl_plain", "mdl_zk"], "both queries must match the one credential")
-
-        let byId = SirosWallet.firstMatchByCredentialId(candidates: [mdl], matchResults: matchResults)
-        XCTAssertEqual(byId[1]?.queryId, "mdl_plain")
-        XCTAssertEqual(SirosWallet.zkRequestedIds(matchResultByCredentialId: byId), [])
-    }
-
-    /// Same request with the zk query first: the same credential now IS
-    /// presented as a ZK proof.
-    func testZkRequestedIds_zkQueryFirst_isZk() throws {
-        let dcqlQuery = try JSONSerialization.jsonObject(with: Data("""
-        {"credentials": [
-            {"id": "mdl_zk", "format": "mso_mdoc_zk", "meta": {"doctype_value": "org.iso.18013.5.1.mDL"}},
-            {"id": "mdl_plain", "format": "mso_mdoc", "meta": {"doctype_value": "org.iso.18013.5.1.mDL"}}
-        ]}
-        """.utf8)) as! [String: Any]
-        let mdl = makeCredential(id: 1, format: "mso_mdoc", doctype: "org.iso.18013.5.1.mDL")
-
-        let matchResults = CredentialMatcher.match(dcqlQuery: dcqlQuery, credentials: [mdl])
-        let byId = SirosWallet.firstMatchByCredentialId(candidates: [mdl], matchResults: matchResults)
-
-        XCTAssertEqual(byId[1]?.queryId, "mdl_zk")
-        XCTAssertEqual(SirosWallet.zkRequestedIds(matchResultByCredentialId: byId), [1])
-    }
-
-    /// Two credentials, each governed by a different query - the zk flag is
-    /// per credential id, never "any zk query anywhere in the request".
-    func testZkRequestedIds_isPerCredential() {
-        let pid = makeCredential(id: 1, format: "mso_mdoc", doctype: "eu.europa.ec.eudi.pid.1")
-        let mdl = makeCredential(id: 2, format: "mso_mdoc", doctype: "org.iso.18013.5.1.mDL")
-        let matchResults = [
-            CredentialMatcher.MatchResult(queryId: "pid_zk", format: "MSO_MDOC_ZK", candidates: [pid], requestedClaims: []),
-            CredentialMatcher.MatchResult(queryId: "mdl_plain", format: "mso_mdoc", candidates: [mdl], requestedClaims: []),
-            CredentialMatcher.MatchResult(queryId: "default", format: nil, candidates: [pid, mdl], requestedClaims: []),
-        ]
-
-        let byId = SirosWallet.firstMatchByCredentialId(candidates: [pid, mdl], matchResults: matchResults)
-
-        XCTAssertEqual(SirosWallet.zkRequestedIds(matchResultByCredentialId: byId), [1], "case-insensitive, and only the pid")
-        XCTAssertEqual(byId[2]?.queryId, "mdl_plain")
-    }
 
 }
 
@@ -465,7 +398,6 @@ final class SirosWalletNoMatchingCredentialTests: XCTestCase {
             matchResults: [],
             candidates: candidates,
             selectedIds: selectedIds,
-            zkRequestedIds: [],
             allSelectedEligible: allSelectedEligible,
             couldHaveConsented: couldHaveConsented
         )

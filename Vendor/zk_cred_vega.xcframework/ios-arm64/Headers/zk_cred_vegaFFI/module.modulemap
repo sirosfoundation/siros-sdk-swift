@@ -1,1 +1,0 @@
-module zk_cred_vegaFFI { header "zk_cred_vegaFFI.h" export * }

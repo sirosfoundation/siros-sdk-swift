@@ -169,7 +169,6 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
                 },
                 responseUri: params.responseUri,
                 verifierJwkThumbprint: params.verifierJwkThumbprint,
-                verifierSessionId: params.verifierSessionId,
                 transactionData: params.transactionData,
                 selectionHandle: params.selectionHandle
             )

@@ -378,31 +378,6 @@ final class BbsProofSystemTests: XCTestCase {
         }
     }
 
-    /// The registry resolves through the same path a wallet would use, so
-    /// this checks the two ends actually meet.
-    func testTheRegistryResolvesAJwpRequestToThisSystem() throws {
-        let f = try fixture("plain")
-        let registry = ZkProofSystemRegistry(systems: [system(f, .plain)])
-        let requested = [ZkSystemSpec(id: "b", system: BbsProofSystem.systemIdentifier)]
-
-        let resolved = registry.resolve(
-            credentialType: CredentialTypeRef(format: .jwp, typeId: f.vct),
-            requestedSpecs: requested, numAttributes: 2
-        )
-        XCTAssertEqual(resolved?.0.systemId, BbsProofSystem.systemIdentifier)
-
-        XCTAssertNil(registry.resolve(
-            credentialType: CredentialTypeRef(format: .jwp, typeId: "https://other.test/x"),
-            requestedSpecs: requested, numAttributes: 2), "a vct this wallet holds no BBS credential for")
-        XCTAssertNil(registry.resolve(
-            credentialType: CredentialTypeRef(format: .msoMdoc, typeId: f.vct),
-            requestedSpecs: requested, numAttributes: 2), "the right type in the wrong format")
-        XCTAssertNil(registry.resolve(
-            credentialType: CredentialTypeRef(format: .jwp, typeId: f.vct),
-            requestedSpecs: [ZkSystemSpec(id: "x", system: "something-else")],
-            numAttributes: 2), "a system this wallet does not have")
-    }
-
     func testTheJwpDocumentCaseRoundTrips() {
         let compact = "aGVhZGVy.cGF5bG9hZA.c2ln"
         let doc = CredentialDocument.jwp(compact)

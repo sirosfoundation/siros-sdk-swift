@@ -263,27 +263,24 @@ final class BbsIssuanceParticipantTests: XCTestCase {
         }
     }
 
-    /// A wallet finds the participant through the registry, without naming
-    /// a proof system - and gets nothing for the credential types where no
-    /// system takes part in issuance, which is most of them.
-    func testTheRegistryRoutesIssuanceWithoutNamingASystem() throws {
+    /// The system exposes its own issuance participant, and only for the
+    /// credential types it was constructed with - the credential types where
+    /// no system takes part in issuance get nothing, which is most of them.
+    func testIssuanceIsOfferedOnlyForTheConstructedTypes() throws {
         let vct = try XCTUnwrap(try fixture()["vct"] as? String)
         let bbs = BbsProofSystem(holderState: { _ in nil }, supportedVcts: [vct], suiteId: .plain)
-        let registry = ZkProofSystemRegistry(systems: [bbs])
 
         XCTAssertEqual(
-            registry.issuanceParticipant(credentialType: CredentialTypeRef(format: .jwp, typeId: vct))?.systemId,
+            bbs.issuanceParticipant?.systemId,
             BbsProofSystem.systemIdentifier
         )
-        XCTAssertNil(
-            registry.issuanceParticipant(
-                credentialType: CredentialTypeRef(format: .msoMdoc, typeId: "org.iso.18013.5.1.mDL")),
-            "an mdoc needs no wallet contribution at issuance"
+        XCTAssertFalse(
+            bbs.supportedCredentialTypes.contains(CredentialTypeRef(format: .msoMdoc, typeId: "org.iso.18013.5.1.mDL")),
+            "an mdoc is not a BBS credential type"
         )
-        XCTAssertNil(
-            registry.issuanceParticipant(
-                credentialType: CredentialTypeRef(format: .jwp, typeId: "https://other.test/x")),
-            "nor does a vct this wallet holds no BBS credentials for"
+        XCTAssertFalse(
+            bbs.supportedCredentialTypes.contains(CredentialTypeRef(format: .jwp, typeId: "https://other.test/x")),
+            "nor is a vct this wallet holds no BBS credentials for"
         )
     }
 }

@@ -5,8 +5,8 @@ import Foundation
 import CryptoKit
 #else
 // swift-crypto's `Crypto` mirrors CryptoKit 1:1, including the `SHA256` used
-// to match a disclosure to its digest - the same arrangement ZkCircuitClient
-// uses so this file compiles and behaves identically off Apple platforms.
+// to match a disclosure to its digest, so this file compiles and behaves
+// identically off Apple platforms.
 import Crypto
 #endif
 #if canImport(os)
@@ -110,10 +110,6 @@ public enum SharedDcqlMatcher {
     /// *bytes* decide a credential's docType rather than its declared format,
     /// at the cost of a full base64 decode of every credential on every DCQL
     /// evaluation.
-    ///
-    /// `"mso_mdoc"` is the whole test: a stored credential's own format is
-    /// never `"mso_mdoc_zk"` (see ``CredentialUtils``'s `isZkpFormat` note) -
-    /// that is a presentation-time transform of an ordinarily-stored mdoc.
     ///
     /// Platform-neutral on purpose, like ``splitClaimKey(format:key:)``: its
     /// only caller is `#if os(iOS)`, so this is the part that can be tested

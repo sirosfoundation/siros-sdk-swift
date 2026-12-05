@@ -298,8 +298,6 @@ public struct SignSubFlowParams: Codable, Sendable {
     public var responseMode: String?
     /// Which credential answers which DCQL query id (go-wmp v0.6.0).
     public var credentialsToInclude: [CredentialRef]?
-    /// The verifier-assigned session id (go-wmp v0.6.0).
-    public var verifierSessionId: String?
     /// PoP/proof `iss` (the flow's OAuth client_id) for `request_attestation`
     /// and `sign_client_auth`.
     public var issuer: String?
@@ -342,7 +340,6 @@ public struct SignSubFlowParams: Codable, Sendable {
         case transactionDataMember = "transaction_data"
         case responseMode = "response_mode"
         case credentialsToInclude = "credentials_to_include"
-        case verifierSessionId = "verifier_session_id"
         case dpopNonce = "dpop_nonce"
         case keyId = "key_id"
     }
@@ -357,7 +354,6 @@ public struct SignSubFlowParams: Codable, Sendable {
         transactionData: [TransactionData]? = nil,
         responseMode: String? = nil,
         credentialsToInclude: [CredentialRef]? = nil,
-        verifierSessionId: String? = nil,
         issuer: String? = nil,
         htm: String? = nil,
         htu: String? = nil,
@@ -392,7 +388,6 @@ public struct SignSubFlowParams: Codable, Sendable {
         self.transactionDataMember = TransactionDataMember(entries: transactionData)
         self.responseMode = responseMode
         self.credentialsToInclude = credentialsToInclude
-        self.verifierSessionId = verifierSessionId
         self.issuer = issuer
         self.htm = htm
         self.htu = htu
@@ -418,7 +413,6 @@ public struct SignSubFlowParams: Codable, Sendable {
         transactionDataMember = try c.decode(TransactionDataMember.self, forKey: .transactionDataMember)
         responseMode = try c.decodeIfPresent(String.self, forKey: .responseMode)
         credentialsToInclude = try c.decodeIfPresent([CredentialRef].self, forKey: .credentialsToInclude)
-        verifierSessionId = try c.decodeIfPresent(String.self, forKey: .verifierSessionId)
         issuer = try c.decodeIfPresent(String.self, forKey: .issuer)
         htm = try c.decodeIfPresent(String.self, forKey: .htm)
         htu = try c.decodeIfPresent(String.self, forKey: .htu)

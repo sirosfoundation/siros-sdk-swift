@@ -245,18 +245,14 @@ final class SirosWalletDCAPITests: XCTestCase {
         XCTAssertEqual(wallet.presentationHistory.first?.zkProof, false, "a raw mdoc disclosure is not a ZK proof")
     }
 
-    /// Regression test (ported from Kotlin): a single stored mso_mdoc
-    /// credential can legitimately appear as a candidate under BOTH a plain
-    /// "mso_mdoc" query and an "mso_mdoc_zk" query in the same request
-    /// (`CredentialMatcher.matchesFormat`'s own zk-matches-plain rule). Which
-    /// one actually governs the presentation - and thus whether a ZK proof or
-    /// a raw disclosure happens - is decided by first-match over
-    /// `queryResults`, same order as the request's own `credentials` array.
-    /// Here the plain query comes first, so this MUST be a raw disclosure:
-    /// `signMdocPresentationForDCAPI` is called (never the ZK branch) and
-    /// `PresentationRecord.zkProof` is false, even though the same id is
-    /// also a candidate under the zk query.
-    func testHandleDCAPIRequestCredentialMatchingBothZkAndPlainQueryUsesFirstMatchForZkFlag() async throws {
+    /// A request carrying only the retired `"mso_mdoc_zk"` format is
+    /// refused outright: the format matches no stored credential anymore,
+    /// so the request is unsatisfiable and nothing is presented or signed.
+    /// On the shared-engine path this is the §6.4 rule (a request whose
+    /// part cannot be answered may offer none of it); on the built-in
+    /// matcher's path the single query simply finds no candidate. Both end
+    /// in the same refusal, before any signing.
+    func testHandleDCAPIRequestForOnlyTheRetiredZkFormatIsRefused() async throws {
         let store = InMemoryCredentialStore()
         let rawMdoc = Data("fake-cbor".utf8).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
@@ -267,23 +263,23 @@ final class SirosWalletDCAPITests: XCTestCase {
         let wallet = makeWallet(store: store, keystore: keystore)
 
         let requestJson = wrapDCAPIRequest(protocolIdentifier: "openid4vp-v1-unsigned", data: [
-            "nonce": "dc-nonce-mixed",
+            "nonce": "dc-nonce-zk",
             "response_mode": "dc_api",
             "dcql_query": [
                 "credentials": [
-                    ["id": "mdl_plain", "format": "mso_mdoc", "meta": ["doctype_value": "org.iso.18013.5.1.mDL"]],
                     ["id": "mdl_zk", "format": "mso_mdoc_zk", "meta": ["doctype_value": "org.iso.18013.5.1.mDL"]],
                 ],
             ],
         ])
 
-        let result = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
-
-        XCTAssertEqual(keystore.signMdocCalls.count, 1)
-        XCTAssertEqual(keystore.signMdocCalls.first?.nonce, "dc-nonce-mixed")
-        XCTAssertEqual(result.credentialIds, [1])
-        XCTAssertEqual(wallet.presentationHistory.count, 1)
-        XCTAssertEqual(wallet.presentationHistory.first?.zkProof, false)
+        do {
+            _ = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+            XCTFail("a request for the retired ZK format must be refused")
+        } catch {
+            // The refusal itself, before anything is signed or recorded.
+        }
+        XCTAssertTrue(keystore.signMdocCalls.isEmpty, "nothing may be signed for an unsatisfiable request")
+        XCTAssertTrue(wallet.presentationHistory.isEmpty)
     }
 
     /// The key-availability gate (`CredentialUtils.eligibleInstances`): a

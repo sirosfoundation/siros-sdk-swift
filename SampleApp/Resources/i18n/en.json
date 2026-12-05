@@ -115,8 +115,6 @@
     "credentialConsumptionNeverConsume": "Never consume (default)",
     "connectionSection": "Connection",
     "connectionSettingsTitle": "Connection Settings",
-    "zkCircuitHostingSection": "ZK Circuit Hosting",
-    "zkCircuitHostingDescription": "Mirror/fallback hosting services for ZK-proof circuit artifacts, one URL per line. Tried in order; the first that responds is used.",
     "transportProtocolSection": "Transport Protocol",
     "wmpProtocolToggle": "WMP Protocol",
     "wmpProtocolOn": "JSON-RPC 2.0 (WMP)",

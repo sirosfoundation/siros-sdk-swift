@@ -445,23 +445,14 @@ public final class SirosWallet: @unchecked Sendable {
     // candidates - same cross-file-extension-access reason as `keystore`.
     let accountRegistry: AccountRegistry
 
-    /// Client for go-zk-circuits' `/v1` REST API, built from
-    /// `config.zkCircuitUrls`. Feeds `zkProofSystemRegistry` below.
-    public let zkCircuitClient: ZkCircuitClient
-
-    /// Registered ZK proof systems, resolved against a verifier's
-    /// `zk_system_type` request in `handleDCAPIRequest`/`handleSignRequest`'s
-    /// ZK branches. Empty on non-iOS platforms - `LongfellowZkProofSystem`
-    /// wraps the `zk-cred-longfellow` native XCFramework, which only ships
-    /// iOS slices (see that type's own `#if os(iOS)` gating) - so a ZK
-    /// request simply finds no matching system there, the same "unsupported"
-    /// outcome as any other unregistered proof system.
-    public let zkProofSystemRegistry: ZkProofSystemRegistry
-
     #if os(iOS)
-    /// Retained here (not just handed to `zkProofSystemRegistry`'s systems'
-    /// initializers and otherwise forgotten) so `releaseZkProvers()` has
-    /// something to reach - see `ZkProverResidency`'s own doc comment.
+    /// The process-wide resident native ZK prover slot - the prover host a
+    /// future `NymAuthNativeProver` binding loads through, and the thing
+    /// `releaseZkProvers()` empties on background/logout - see
+    /// `ZkProverResidency`'s own doc comment. The SDK's own pre-core ZK
+    /// proof systems, which this slot once served, are retired (see
+    /// CHANGELOG); the slot stays as the native prover host's memory
+    /// management.
     let zkProverResidency: ZkProverResidency
     #endif
 
@@ -557,11 +548,9 @@ public final class SirosWallet: @unchecked Sendable {
     /// matching step actually ran for that flow (`handleCredentialSelection`'s
     /// `"credential_selection"` flow_progress step - the real, live path for
     /// redirect-flow/haip-vp:// presentations - or the legacy engine's own
-    /// `handleMatchRequest`). The later `sign_presentation` sign_request step
-    /// (`handleSignRequest`) needs this to know the originating query's
-    /// `format`/`zkSystemTypes`/`ppidContext` per credential, since its own
-    /// `credentials_to_include` wire shape doesn't carry that back. Mirrors
-    /// Kotlin's `pendingMatchResultsByFlow` exactly. Entries are removed once
+    /// `handleMatchRequest`). The consent ask reads the per-credential
+    /// record from it, narrowed to the user's pick. Mirrors Kotlin's
+    /// `pendingMatchResultsByFlow` exactly. Entries are removed once
     /// consumed by `handleSignRequest`, or when the flow terminates (see
     /// `handleFlowComplete`/`handleFlowError`/`reportSignFailure`).
     ///
@@ -891,24 +880,8 @@ public final class SirosWallet: @unchecked Sendable {
         self.vctmFetcher = VctmFetcher(httpGet: typeMetadataGet)
         self.typeMetadataHttpGet = typeMetadataGet
         self.mddlSchemaFetcher = MddlSchemaFetcher(httpGet: typeMetadataGet)
-        self.zkCircuitClient = ZkCircuitClient(sources: config.zkCircuitUrls)
-
         #if os(iOS)
-        // See `makeIOSZkProofSystemRegistry`'s own doc comment for how the
-        // registry and residency are assembled.
-        let (zkProofSystemRegistry, zkProverResidency) = Self.makeIOSZkProofSystemRegistry(
-            config: config,
-            credentialStore: self.credentialStore,
-            zkCircuitClient: self.zkCircuitClient,
-            bbsHolderStateVault: self.bbsHolderStateVault
-        )
-        self.zkProverResidency = zkProverResidency
-        self.zkProofSystemRegistry = zkProofSystemRegistry
-        #else
-        // Longfellow/Vega/BBS are all iOS-only (each one's native
-        // XCFramework ships no macOS/Linux slice - see Package.swift), so
-        // there is nothing to register on this platform.
-        self.zkProofSystemRegistry = ZkProofSystemRegistry(systems: [])
+        self.zkProverResidency = ZkProverResidency()
         #endif
 
         tokens.onSessionRejected = { [weak self] in

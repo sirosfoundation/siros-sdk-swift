@@ -503,12 +503,11 @@ final class CredentialUtilsTests: XCTestCase {
         XCTAssertEqual(result, [])
     }
 
-    func testEligibleInstancesConsumeNonZkpWithDefaultResolverConsumesStoredMdocLikeConsumeAll() {
-        // A stored credential's own format is never "mso_mdoc_zk" - ZK-ness
-        // lives in the matched query's format (see CredentialUtils.isZkpFormat's
-        // doc comment) - so the default resolver treats every stored
-        // instance as a raw disclosure and consumeNonZkp behaves like
-        // consumeAll. Callers that know better pass isZkPresentation (below).
+    func testEligibleInstancesConsumeNonZkpConsumesStoredInstancesLikeConsumeAll() {
+        // The SDK's own ZK presentation path is retired, so every
+        // presentation is a raw disclosure and consumeNonZkp behaves like
+        // consumeAll - the case stays for persisted-configuration
+        // compatibility (see CredentialConsumptionPolicy.consumeNonZkp).
         let used = consumptionCredential(id: 1, instanceId: 0, format: "mso_mdoc")
         let unused = consumptionCredential(id: 2, instanceId: 1, format: "mso_mdoc")
         let history = [presentationRecord(1)]
@@ -516,85 +515,6 @@ final class CredentialUtilsTests: XCTestCase {
         let result = CredentialUtils.eligibleInstances(instances: [used, unused], policy: .consumeNonZkp, presentationHistory: history, availableKeyIds: ["irrelevant-kid"])
 
         XCTAssertEqual(result, [unused])
-    }
-
-    func testIsZkpFormatRecognisesMsoMdocZkCaseInsensitively() {
-        XCTAssertTrue(CredentialUtils.isZkpFormat("mso_mdoc_zk"))
-        XCTAssertTrue(CredentialUtils.isZkpFormat("MSO_MDOC_ZK"))
-        XCTAssertFalse(CredentialUtils.isZkpFormat("mso_mdoc"))
-        XCTAssertFalse(CredentialUtils.isZkpFormat("dc+sd-jwt"))
-    }
-
-    func testEligibleInstancesConsumeNonZkpWithResolverReturningTrueKeepsUsedInstanceEligible() {
-        // A real ZK presentation (per the caller's own resolver - see
-        // eligibleInstances' isZkPresentation doc comment) is never
-        // consumed under consumeNonZkp, even if it was already presented.
-        let used = consumptionCredential(id: 1, instanceId: 0, format: "mso_mdoc")
-        let history = [presentationRecord(1)]
-
-        let result = CredentialUtils.eligibleInstances(
-            instances: [used],
-            policy: .consumeNonZkp,
-            presentationHistory: history,
-            availableKeyIds: ["irrelevant-kid"],
-            isZkPresentation: { _ in true }
-        )
-
-        XCTAssertEqual(result, [used])
-    }
-
-    func testEligibleInstancesConsumeNonZkpWithResolverReturningFalseExcludesUsedInstance() {
-        // A raw disclosure (per the caller's resolver) is consumed under
-        // consumeNonZkp just like under consumeAll.
-        let used = consumptionCredential(id: 1, instanceId: 0, format: "mso_mdoc")
-        let unused = consumptionCredential(id: 2, instanceId: 1, format: "mso_mdoc")
-        let history = [presentationRecord(1)]
-
-        let result = CredentialUtils.eligibleInstances(
-            instances: [used, unused],
-            policy: .consumeNonZkp,
-            presentationHistory: history,
-            availableKeyIds: ["irrelevant-kid"],
-            isZkPresentation: { _ in false }
-        )
-
-        XCTAssertEqual(result, [unused])
-    }
-
-    func testEligibleInstancesConsumeNonZkpResolverIsEvaluatedPerInstance() {
-        // The resolver is evaluated per-instance, not once for the whole
-        // batch - a zk instance and a raw instance already presented in the
-        // same batch must be judged independently of each other.
-        let zkUsed = consumptionCredential(id: 1, instanceId: 0, format: "mso_mdoc")
-        let rawUsed = consumptionCredential(id: 2, instanceId: 1, format: "mso_mdoc")
-        let history = [presentationRecord(1), presentationRecord(2)]
-
-        let result = CredentialUtils.eligibleInstances(
-            instances: [zkUsed, rawUsed],
-            policy: .consumeNonZkp,
-            presentationHistory: history,
-            availableKeyIds: ["irrelevant-kid"],
-            isZkPresentation: { $0.id == zkUsed.id }
-        )
-
-        XCTAssertEqual(result, [zkUsed])
-    }
-
-    func testEligibleInstancesConsumeAllIgnoresTheResolver() {
-        // consumeAll consumes regardless of ZK-ness: a resolver claiming
-        // every presentation is ZK must not resurrect a used instance.
-        let used = consumptionCredential(id: 1, instanceId: 0, format: "mso_mdoc")
-        let history = [presentationRecord(1)]
-
-        let result = CredentialUtils.eligibleInstances(
-            instances: [used],
-            policy: .consumeAll,
-            presentationHistory: history,
-            availableKeyIds: ["irrelevant-kid"],
-            isZkPresentation: { _ in true }
-        )
-
-        XCTAssertEqual(result, [])
     }
 
     // MARK: - eligibleInstances key-availability checks

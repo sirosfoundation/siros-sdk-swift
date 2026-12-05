@@ -936,31 +936,6 @@ public enum CredentialUtils {
         return results.sorted(by: { ($0.credential.issuedAt ?? 0) > ($1.credential.issuedAt ?? 0) })
     }
 
-    /// True for `"mso_mdoc_zk"` - a real ZKP predicate-proof format now exists
-    /// (`LongfellowZkProofSystem`, wired into `SirosWallet.handleDCAPIRequest`
-    /// and the engine's `sign_presentation` ZK branch), unlike every other
-    /// format this SDK supports, which discloses via salted-hash element
-    /// digests (mdoc's MSO, SD-JWT's `_sd` array).
-    ///
-    /// Note this checks a *requested/presented* format, not necessarily
-    /// `StoredCredential.format` - a ZK presentation is a presentation-time
-    /// transform of an ordinarily-stored `"mso_mdoc"` credential (see
-    /// `CredentialMatcher.matchesFormat`'s doc comment), so the stored
-    /// instance's own format is never `"mso_mdoc_zk"`. Callers that know
-    /// which *query* format matched a given instance for the presentation in
-    /// progress should pass that via ``eligibleInstances(instances:policy:presentationHistory:availableKeyIds:isZkPresentation:)``'s
-    /// `isZkPresentation` parameter rather than relying on that function's
-    /// default fallback of checking `StoredCredential.format` directly
-    /// (which - for exactly the reason above - never returns true).
-    ///
-    /// Public (Kotlin keeps it private) only because a public function's
-    /// default argument can't reference a less-visible symbol in Swift, and
-    /// so the wallet's own "which matched queries are ZK" derivation shares
-    /// this one string comparison instead of repeating it.
-    public static func isZkpFormat(_ format: String) -> Bool {
-        format.caseInsensitiveCompare("mso_mdoc_zk") == .orderedSame
-    }
-
     /// Instances from `instances` (all copies of one batch - see
     /// `StoredCredential.batchId`) that are still allowed to be used for a
     /// NEW presentation under `policy`, given what `presentationHistory`
@@ -988,22 +963,11 @@ public enum CredentialUtils {
     /// by a reused key/signature; reusing an already-presented instance would
     /// throw that guarantee away.
     ///
-    /// - Parameter isZkPresentation: Whether presenting `instances`' given
-    ///   member THIS time will be a ZK proof rather than a raw disclosure -
-    ///   defaults to checking `StoredCredential.format` via `isZkpFormat`
-    ///   (which, per that function's own doc comment, is never true, since
-    ///   ZK-ness lives in the matched DCQL query's format, not the stored
-    ///   credential's). Callers that know the matched query format for each
-    ///   candidate (e.g. `SirosWallet.handleDCAPIRequest`) should pass a real
-    ///   resolver so ``CredentialConsumptionPolicy/consumeNonZkp`` actually
-    ///   distinguishes ZK presentations (never consumed) from raw ones
-    ///   (consumed).
     public static func eligibleInstances(
         instances: [StoredCredential],
         policy: CredentialConsumptionPolicy,
         presentationHistory: [PresentationRecord],
-        availableKeyIds: Set<String>,
-        isZkPresentation: (StoredCredential) -> Bool = { isZkpFormat($0.format) }
+        availableKeyIds: Set<String>
     ) -> [StoredCredential] {
         // A single pass building this set, rather than rescanning all of
         // presentationHistory per instance (O(instances x history) before),
@@ -1018,8 +982,10 @@ public enum CredentialUtils {
             if policy == .neverConsume {
                 consumptionEligible = true
             } else {
-                let consumes = policy == .consumeAll || !isZkPresentation(instance)
-                consumptionEligible = !consumes || !usedCredentialIds.contains(instance.id)
+                // Since the SDK's own ZK presentation path was retired, every
+                // presentation is a raw disclosure, so `consumeAll` and
+                // `consumeNonZkp` exhaust alike.
+                consumptionEligible = !usedCredentialIds.contains(instance.id)
             }
             return keyAvailable && consumptionEligible
         }
@@ -1123,10 +1089,12 @@ public enum CredentialConsumptionPolicy: String, Sendable, CaseIterable {
     /// Every successful presentation exhausts the instance it used, regardless of format.
     case consumeAll
 
-    /// A raw disclosure exhausts the instance; a ZK proof of it does not, since
-    /// the verifier learns nothing that links two proofs. Which of the two a
-    /// presentation is comes from the matched query's format - see the
-    /// `isZkPresentation` parameter of `CredentialUtils.eligibleInstances`.
+    /// A raw disclosure exhausts the instance; a ZK proof of it would not,
+    /// since the verifier learns nothing that links two proofs. The SDK's
+    /// own ZK presentation path is retired, so every presentation this SDK
+    /// makes is a raw disclosure and this case behaves like `consumeAll`;
+    /// it stays for persisted-configuration compatibility - a wallet that
+    /// pinned it gets the one behavior still possible.
     case consumeNonZkp
 
     /// Instances are never exhausted - a presentation may reuse any matching instance.

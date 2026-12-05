@@ -186,7 +186,6 @@ extension SirosWallet {
             return AnyCodable.object_(dict)
         })
         if let thumbprint = params.verifierJwkThumbprint { members["verifier_jwk_thumbprint"] = .string(thumbprint) }
-        if let sessionId = params.verifierSessionId { members["verifier_session_id"] = .string(sessionId) }
         if !params.transactionData.isEmpty {
             // The raw base64url entry is the only trustworthy member - the TS12 pipeline
             // decodes it itself.

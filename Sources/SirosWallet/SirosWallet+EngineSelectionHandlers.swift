@@ -77,12 +77,11 @@ extension SirosWallet {
             // code path actually exercised by the redirect-flow/haip-vp://
             // protocol this backend uses for the "credential_selection"
             // progress step - confirmed live in the Kotlin SDK: matchRequests()
-            // never fires for this flow type. sign_presentation's ZK branch
-            // needs this cached so it knows the originating query's
-            // format/zkSystemTypes/ppidContext. NARROWED to the user's pick
-            // (found on-device, Kotlin #456's twin: the user chose ONE of
-            // two PIDs and the consent screen still showed the requested
-            // attributes for BOTH - the stash held every match candidate).
+            // never fires for this flow type. The consent ask reads the
+            // stash, NARROWED to the user's pick (found on-device, Kotlin
+            // #456's twin: the user chose ONE of two PIDs and the consent
+            // screen still showed the requested attributes for BOTH - the
+            // stash held every match candidate).
             lock.lock()
             guard isCurrentLocked(token) else { lock.unlock(); return }
             pendingMatchResultsByFlow[flowId] = Self.narrowedToSelection(matchResults, selectedIds: selectedIds)
@@ -116,8 +115,7 @@ extension SirosWallet {
                 credentialIds: selectedIds,
                 credentialNames: selectedIds.compactMap { id in allCreds.first(where: { $0.id == id })?.metadata?.name },
                 requestedClaims: requestedClaims,
-                timestamp: Int64(Date().timeIntervalSince1970 * 1000),
-                zkProof: selection.zkProof
+                timestamp: Int64(Date().timeIntervalSince1970 * 1000)
             ), token: token)
             guard recorded else { return }
 
@@ -223,8 +221,7 @@ extension SirosWallet {
                 candidates.first(where: { $0.id == id })?.metadata?.name
             },
             requestedClaims: requestedClaims,
-            timestamp: Int64(Date().timeIntervalSince1970 * 1000),
-            zkProof: selection.zkProof
+            timestamp: Int64(Date().timeIntervalSince1970 * 1000)
         ), token: token)
         guard recorded else { return }
 

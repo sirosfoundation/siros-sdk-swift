@@ -9,15 +9,12 @@ import XCTest
 /// PIDs and the consent screen still showed the requested attributes for
 /// BOTH because the consent ask's stash held every match candidate). The
 /// narrowing must do exactly two things: drop the unpicked candidates, and
-/// carry EVERY other member unchanged - the sign step reads the ZK members
-/// (`zkSystemTypes`, `ppidContext`) from the same stash, so a narrowing
-/// that silently drops them breaks a ZK presentation whose consent ran
-/// through an ambiguous match.
+/// carry every other member unchanged.
 final class MatchNarrowingTests: XCTestCase {
 
     private func credential(_ id: Int64) -> StoredCredential {
         StoredCredential(
-            id: id, format: "mso_mdoc_zk", raw: "raw-\(id)",
+            id: id, format: "mso_mdoc", raw: "raw-\(id)",
             metadata: CredentialMetadata(name: "Pid \(id)", vct: "urn:eu.europa.ec.eudi:pid:1"),
             batchId: 1, instanceId: 0
         )
@@ -26,22 +23,17 @@ final class MatchNarrowingTests: XCTestCase {
     func testNarrowingDropsTheUnpickedCandidatesAndCarriesEverythingElse() {
         let result = CredentialMatcher.MatchResult(
             queryId: "pid_1_8",
-            format: "mso_mdoc_zk",
+            format: "mso_mdoc",
             candidates: [credential(1), credential(2)],
-            requestedClaims: [["given_name"], ["family_name"]],
-            zkSystemTypes: [ZkSystemSpec(id: "urn:circuits:longfellow:nym_auth:v1", system: "longfellow")],
-            ppidContext: "ctx-1"
+            requestedClaims: [["given_name"], ["family_name"]]
         )
 
         let narrowed = result.narrowingCandidates(to: [2])
 
         XCTAssertEqual(narrowed.queryId, "pid_1_8")
-        XCTAssertEqual(narrowed.format, "mso_mdoc_zk")
+        XCTAssertEqual(narrowed.format, "mso_mdoc")
         XCTAssertEqual(narrowed.candidates.map(\.id), [2], "the unpicked candidate is out of focus, off the screen")
         XCTAssertEqual(narrowed.requestedClaims, [["given_name"], ["family_name"]])
-        XCTAssertEqual(narrowed.zkSystemTypes?.map(\.id), ["urn:circuits:longfellow:nym_auth:v1"],
-                       "the ZK member carries - the sign step reads it from the same stash")
-        XCTAssertEqual(narrowed.ppidContext, "ctx-1")
     }
 
     func testNarrowedToSelectionDropsResultsWithNoPickedCandidate() {

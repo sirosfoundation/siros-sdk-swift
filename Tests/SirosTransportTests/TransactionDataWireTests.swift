@@ -44,14 +44,12 @@ final class TransactionDataWireTests: XCTestCase {
     func testWmpSignSubFlowParamsCarryTheSameMembers() throws {
         let json = """
         {"action":"sign_presentation","nonce":"n","audience":"a","response_mode":"dc_api",
-         "verifier_session_id":"vs-1",
          "credentials_to_include":[{"credential_query_id":"pay","credential_id":"7"}],
          "transaction_data":[{"raw":"\(raw)","type":"urn:eudi:sca:payment:1",
             "transaction_data_hashes_alg":["sha-512"]}]}
         """
         let p = try JSONDecoder().decode(SignSubFlowParams.self, from: Data(json.utf8))
         XCTAssertEqual(p.responseMode, "dc_api")
-        XCTAssertEqual(p.verifierSessionId, "vs-1")
         XCTAssertEqual(p.credentialsToInclude?.first?.credentialId, "7")
         XCTAssertEqual(p.transactionData?.first?.raw, raw)
         XCTAssertEqual(p.transactionData?.first?.hashesAlg, ["sha-512"])
