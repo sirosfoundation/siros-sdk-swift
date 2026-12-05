@@ -5,7 +5,7 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.20.0] - 2026-12-05
 
 ### Removed
 
@@ -161,7 +161,7 @@ The leave-group UX and the SSE keepalive — the Kotlin v0.26.0 parity.
   surface's other 0.2.18–0.2.20 drift.
 
 
-## [Unreleased]
+## [0.20.0] - 2026-12-05
 
 ## [0.17.0] - 2026-11-12
 
