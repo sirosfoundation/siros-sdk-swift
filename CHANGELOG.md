@@ -5,6 +5,18 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0] - 2026-12-07
+
+### Changed
+
+- **The wallet core is bumped to 0.16.0 — the #198 generalization's follow-up order complete, and the TS12 wallet's W2 surface in the bindings**:
+  - **G1 — the feature library**: the core's claims grammar is rulebook-declared (a `FEATURES` table per rulebook: per function its `fn_id`, claim rows, parameters, result rule) where the constants were hardcoded; a second rulebook can express its own claims.
+  - **G8 — the seed-path binding**: the issuance contract is bound. The receipt-time commitment check (the store seam's stale-seed refusal) reads the rulebook's declared seed-path — derived from the rulebook's own claims table, never a handwired claim name; the wasm surface exports `seedCommits`.
+  - **G9 — the UX descriptors**: the ZK ask wording moves to the one source — the rulebook's `VOCABULARY` (per feature, locale-keyed, the item's parameters as slots); the ask rows carry the declared wording with RFC 4647 locale lookup, and the renderers show what the ask carries.
+  - **The TS12 wallet's W2 surface**: `VpParams` gains `dcqlQuery` — the raw DCQL query the presenter's transaction-data binding validates the entries' `credential_ids` against (wmp-openid4x §3.2.5). The vendored UniFFI bindings are regenerated from the release's `bindings.zip`.
+  - Under it, v0.15.0's TS12 wallet fixes W1-W3: the type gate admitting EC TS12 §4.3's four transaction-data types, the KB's §3.6 claims (`jti`, `amr`, `response_mode`, `transaction_data_hashes`), and the headless presenter binding.
+  - The XCFramework pin: v0.7.8 → v0.16.0 (the url and the checksum; the #396-twin rule — the binary and the bindings move together).
+
 ## [0.20.0] - 2026-12-05
 
 ### Removed
