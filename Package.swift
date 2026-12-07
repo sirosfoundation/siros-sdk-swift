@@ -153,6 +153,14 @@ let package = Package(
             // since v0.3.9 — exportGroupInfo (wallet-core #118, issue
             // #108): the vendored bindings regenerate from the release's
             // bindings.zip; everything else in the span is engine-internal.
+            // v0.16.0 (2026-12-07): the #198 generalization's order
+            // complete (G1 the feature library, G8 the seed-path binding,
+            // G9 the UX descriptors) on v0.15.0's TS12 wallet fixes
+            // (W1-W3). The FFI surface gains the TS12 W2: VpParams
+            // carries dcqlQuery (the raw DCQL query the presenter's
+            // transaction-data binding validates the entries'
+            // credential_ids against, wmp-openid4x §3.2.5) — the vendored
+            // bindings regenerate from the release's bindings.zip.
             // v0.7.8 (2026-12-01): the presenter-refusal event
             // (wallet-core #164) and the 0.7.x fix line the SDK
             // validated on-device — the expired-credential match (#162,
@@ -162,8 +170,8 @@ let package = Package(
             // v0.7.1's (the vendored bindings diff clean across the
             // span), so the bindings stay and only the pin's url and
             // checksum move.
-            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.7.8/engine_adapter_sdk.xcframework.zip",
-            checksum: "dd314b48175af8fad2441618346e6dc3d5df3835f13cd5127503f98b58ab2737"
+            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.16.0/engine_adapter_sdk.xcframework.zip",
+            checksum: "97a3a449cbdeebbc45dbb0e6dabf7c7b80cc42a38573c59c3a78f371a44f197e"
         ),
 
         // --- Credentials: data models, DCQL matcher, VCTM types ---
