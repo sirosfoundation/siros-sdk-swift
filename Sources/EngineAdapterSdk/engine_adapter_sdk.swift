@@ -5019,6 +5019,12 @@ public struct VpParams {
      */
     public var transactionData: [String]
     /**
+     * The DCQL query as raw JSON text, when the request carried one —
+     * the presenter's transaction-data binding validates the entries'
+     * credential_ids against it (wmp-openid4x §3.2.5).
+     */
+    public var dcqlQuery: String?
+    /**
      * The transport's selection handle, as the match answer carried
      * it (WMP OpenID4x 3.2.3.1): passed through unchanged.
      */
@@ -5066,6 +5072,11 @@ public struct VpParams {
          * The transaction data entries, raw — the KB-JWT hashes.
          */transactionData: [String], 
         /**
+         * The DCQL query as raw JSON text, when the request carried one —
+         * the presenter's transaction-data binding validates the entries'
+         * credential_ids against it (wmp-openid4x §3.2.5).
+         */dcqlQuery: String?, 
+        /**
          * The transport's selection handle, as the match answer carried
          * it (WMP OpenID4x 3.2.3.1): passed through unchanged.
          */selectionHandle: String?, 
@@ -5087,6 +5098,7 @@ public struct VpParams {
         self.verifierJwkThumbprint = verifierJwkThumbprint
         self.verifierSessionId = verifierSessionId
         self.transactionData = transactionData
+        self.dcqlQuery = dcqlQuery
         self.selectionHandle = selectionHandle
         self.verifiedRequest = verifiedRequest
         self.responseEncryption = responseEncryption
@@ -5121,6 +5133,9 @@ extension VpParams: Equatable, Hashable {
         if lhs.transactionData != rhs.transactionData {
             return false
         }
+        if lhs.dcqlQuery != rhs.dcqlQuery {
+            return false
+        }
         if lhs.selectionHandle != rhs.selectionHandle {
             return false
         }
@@ -5142,6 +5157,7 @@ extension VpParams: Equatable, Hashable {
         hasher.combine(verifierJwkThumbprint)
         hasher.combine(verifierSessionId)
         hasher.combine(transactionData)
+        hasher.combine(dcqlQuery)
         hasher.combine(selectionHandle)
         hasher.combine(verifiedRequest)
         hasher.combine(responseEncryption)
@@ -5164,6 +5180,7 @@ public struct FfiConverterTypeVpParams: FfiConverterRustBuffer {
                 verifierJwkThumbprint: FfiConverterString.read(from: &buf), 
                 verifierSessionId: FfiConverterString.read(from: &buf), 
                 transactionData: FfiConverterSequenceString.read(from: &buf), 
+                dcqlQuery: FfiConverterOptionString.read(from: &buf), 
                 selectionHandle: FfiConverterOptionString.read(from: &buf), 
                 verifiedRequest: FfiConverterOptionTypeVpVerifiedRequest.read(from: &buf), 
                 responseEncryption: FfiConverterOptionTypeVpResponseEncryption.read(from: &buf)
@@ -5179,6 +5196,7 @@ public struct FfiConverterTypeVpParams: FfiConverterRustBuffer {
         FfiConverterString.write(value.verifierJwkThumbprint, into: &buf)
         FfiConverterString.write(value.verifierSessionId, into: &buf)
         FfiConverterSequenceString.write(value.transactionData, into: &buf)
+        FfiConverterOptionString.write(value.dcqlQuery, into: &buf)
         FfiConverterOptionString.write(value.selectionHandle, into: &buf)
         FfiConverterOptionTypeVpVerifiedRequest.write(value.verifiedRequest, into: &buf)
         FfiConverterOptionTypeVpResponseEncryption.write(value.responseEncryption, into: &buf)
