@@ -153,6 +153,20 @@ let package = Package(
             // since v0.3.9 — exportGroupInfo (wallet-core #118, issue
             // #108): the vendored bindings regenerate from the release's
             // bindings.zip; everything else in the span is engine-internal.
+            // v0.18.0 (2026-12-09): the algorithm-agility engine wave —
+            // the generic signature/public-key types that carry their
+            // algorithm (SigningKeyParams gains `algorithm`: the JWS
+            // algorithm the key signs with, ES256/P-256 or ES384/P-384 —
+            // a host without a key of the asked algorithm refuses, never
+            // answers another); the key algorithm negotiated from what
+            // the peer advertises (never unlisted, never a silent
+            // fallback); the circuit catalog's issuerAlg/deviceAlg read
+            // as fully-specified RFC 9864 identifiers; the headless side
+            // on siros-wscd-manager 0.15.0 (keys sign in their own
+            // algorithm). A fields-only FFI change — the vendored
+            // bindings regenerate from the v0.18.0 release's
+            // bindings.zip. The pin jumps from v0.16.0 directly
+            // (v0.17.0 carried no FFI change).
             // v0.16.0 (2026-12-07): the #198 generalization's order
             // complete (G1 the feature library, G8 the seed-path binding,
             // G9 the UX descriptors) on v0.15.0's TS12 wallet fixes
@@ -170,8 +184,8 @@ let package = Package(
             // v0.7.1's (the vendored bindings diff clean across the
             // span), so the bindings stay and only the pin's url and
             // checksum move.
-            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.16.0/engine_adapter_sdk.xcframework.zip",
-            checksum: "97a3a449cbdeebbc45dbb0e6dabf7c7b80cc42a38573c59c3a78f371a44f197e"
+            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.18.0/engine_adapter_sdk.xcframework.zip",
+            checksum: "dfd1f5a6d91b597243d0fbf58a7de1eb9179acbcc9a31509a1ef4a48707ef564"
         ),
 
         // --- Credentials: data models, DCQL matcher, VCTM types ---
