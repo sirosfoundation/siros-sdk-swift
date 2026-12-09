@@ -81,7 +81,7 @@ public extension WscdAuthProvider {
 ///
 /// Usage:
 /// ```swift
-/// let config = FfiWscdConfig(defaultPlugin: "softkey")
+/// let config = FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: "")
 /// let signer = try UniFFISigner(config: config)
 /// let keystore = WscdKeystoreAdapter(signer: signer)
 /// ```
@@ -529,9 +529,10 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     private static let bls12381G1SchnorrName = "EcsdsaBls12381Bp1Sha256Sec1"
     private static let bls12381G1SchnorrNameUppercased = bls12381G1SchnorrName.uppercased()
 
-    private static func mapAlgorithm(_ s: String) throws -> FfiAlgorithm {
+    fileprivate static func mapAlgorithm(_ s: String) throws -> FfiAlgorithm {
         switch s.uppercased() {
         case "ES256": return .es256
+        case "ES384": return .es384
         case "EDDSA", "ED25519": return .edDsa
         // The manager's own name for it (`Algorithm::as_str`), since JOSE has
         // no `alg` for a BLS12-381 Schnorr key. Blind BBS key binding, COSE
@@ -544,6 +545,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     private static func algorithmToString(_ alg: FfiAlgorithm) -> String {
         switch alg {
         case .es256: return "ES256"
+        case .es384: return "ES384"
         case .edDsa: return "EdDSA"
         case .bls12381G1Schnorr: return Self.bls12381G1SchnorrName
         }
@@ -1014,7 +1016,7 @@ extension UniFFISigner: SignerLifecycleManager {
             // these Rust methods, so a rejected new PIN must re-prompt and a blocked key must surface as `WscdPinError`.
             try self.withPinRecovery { auth in
                 try self.ffi.registerLifecycle(
-                    request: request.toFfiRequest(),
+                    request: try request.toFfiRequest(),
                     auth: auth,
                     progress: NoOpProgressCallback()
                 )
@@ -1042,7 +1044,7 @@ extension UniFFISigner: SignerLifecycleManager {
             // these Rust methods, so a rejected new PIN must re-prompt and a blocked key must surface as `WscdPinError`.
             try self.withPinRecovery { auth in
                 try self.ffi.rotateLifecycle(
-                    request: request.toFfiRequest(),
+                    request: try request.toFfiRequest(),
                     auth: auth,
                     progress: NoOpProgressCallback()
                 )
@@ -1066,11 +1068,12 @@ extension UniFFISigner: SignerLifecycleManager {
 }
 
 private extension RegisterLifecycleRequest {
-    func toFfiRequest() -> FfiRegisterLifecycleRequest {
+    func toFfiRequest() throws -> FfiRegisterLifecycleRequest {
         FfiRegisterLifecycleRequest(
             pluginId: pluginId,
             contextId: contextId,
-            factorKind: factorKind.toFfiFactorKind()
+            factorKind: factorKind.toFfiFactorKind(),
+            algorithm: try UniFFISigner.mapAlgorithm(algorithm)
         )
     }
 }
@@ -1082,8 +1085,8 @@ private extension ActivateLifecycleRequest {
 }
 
 private extension RotateLifecycleRequest {
-    func toFfiRequest() -> FfiRotateLifecycleRequest {
-        FfiRotateLifecycleRequest(pluginId: pluginId, contextId: contextId)
+    func toFfiRequest() throws -> FfiRotateLifecycleRequest {
+        FfiRotateLifecycleRequest(pluginId: pluginId, contextId: contextId, algorithm: try UniFFISigner.mapAlgorithm(algorithm))
     }
 }
 

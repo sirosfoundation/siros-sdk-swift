@@ -2508,13 +2508,21 @@ public struct FfiRegisterLifecycleRequest: Equatable, Hashable {
     public var pluginId: String
     public var contextId: String
     public var factorKind: FfiFactorKind
+    /**
+     * Algorithm of the key the context is registered with.
+     */
+    public var algorithm: FfiAlgorithm
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(pluginId: String, contextId: String, factorKind: FfiFactorKind) {
+    public init(pluginId: String, contextId: String, factorKind: FfiFactorKind, 
+        /**
+         * Algorithm of the key the context is registered with.
+         */algorithm: FfiAlgorithm) {
         self.pluginId = pluginId
         self.contextId = contextId
         self.factorKind = factorKind
+        self.algorithm = algorithm
     }
 
     
@@ -2535,7 +2543,8 @@ public struct FfiConverterTypeFfiRegisterLifecycleRequest: FfiConverterRustBuffe
             try FfiRegisterLifecycleRequest(
                 pluginId: FfiConverterString.read(from: &buf), 
                 contextId: FfiConverterString.read(from: &buf), 
-                factorKind: FfiConverterTypeFfiFactorKind.read(from: &buf)
+                factorKind: FfiConverterTypeFfiFactorKind.read(from: &buf), 
+                algorithm: FfiConverterTypeFfiAlgorithm.read(from: &buf)
         )
     }
 
@@ -2543,6 +2552,7 @@ public struct FfiConverterTypeFfiRegisterLifecycleRequest: FfiConverterRustBuffe
         FfiConverterString.write(value.pluginId, into: &buf)
         FfiConverterString.write(value.contextId, into: &buf)
         FfiConverterTypeFfiFactorKind.write(value.factorKind, into: &buf)
+        FfiConverterTypeFfiAlgorithm.write(value.algorithm, into: &buf)
     }
 }
 
@@ -2619,12 +2629,20 @@ public func FfiConverterTypeFfiRegistrationOutcome_lower(_ value: FfiRegistratio
 public struct FfiRotateLifecycleRequest: Equatable, Hashable {
     public var pluginId: String
     public var contextId: String
+    /**
+     * Algorithm of the replacement key.
+     */
+    public var algorithm: FfiAlgorithm
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(pluginId: String, contextId: String) {
+    public init(pluginId: String, contextId: String, 
+        /**
+         * Algorithm of the replacement key.
+         */algorithm: FfiAlgorithm) {
         self.pluginId = pluginId
         self.contextId = contextId
+        self.algorithm = algorithm
     }
 
     
@@ -2644,13 +2662,15 @@ public struct FfiConverterTypeFfiRotateLifecycleRequest: FfiConverterRustBuffer 
         return
             try FfiRotateLifecycleRequest(
                 pluginId: FfiConverterString.read(from: &buf), 
-                contextId: FfiConverterString.read(from: &buf)
+                contextId: FfiConverterString.read(from: &buf), 
+                algorithm: FfiConverterTypeFfiAlgorithm.read(from: &buf)
         )
     }
 
     public static func write(_ value: FfiRotateLifecycleRequest, into buf: inout [UInt8]) {
         FfiConverterString.write(value.pluginId, into: &buf)
         FfiConverterString.write(value.contextId, into: &buf)
+        FfiConverterTypeFfiAlgorithm.write(value.algorithm, into: &buf)
     }
 }
 
@@ -3040,11 +3060,7 @@ public struct FfiWscdConfig: Equatable, Hashable {
     public var softkeyKeysFile: String
 
     // Default memberwise initializers are never public by default, so we
-    // declare one manually. [softkeyKeysFile] defaults to empty (the
-    // historic volatile softkey) so existing call sites - the SDK tests,
-    // app-config builders constructed before 0.14.2 - keep compiling; the
-    // hosts that want durability pass the file path explicitly (the
-    // same default the Kotlin bindings carry).
+    // declare one manually.
     public init(defaultPlugin: String, 
         /**
          * The softkey plugin's OWN durable backing file
@@ -3052,7 +3068,7 @@ public struct FfiWscdConfig: Equatable, Hashable {
          * BEFORE generate_key returns (the security invariant,
          * 2026-11-15). Empty/unset: the historic volatile softkey
          * (hosts that own durability themselves through export/import).
-         */softkeyKeysFile: String = "") {
+         */softkeyKeysFile: String) {
         self.defaultPlugin = defaultPlugin
         self.softkeyKeysFile = softkeyKeysFile
     }
@@ -3104,6 +3120,11 @@ public func FfiConverterTypeFfiWscdConfig_lower(_ value: FfiWscdConfig) -> RustB
 public enum FfiAlgorithm: Equatable, Hashable {
     
     case es256
+    /**
+     * ECDSA P-384 / SHA-384 (COSE -35). Served by `softkey` and
+     * `android-keystore` (TEE only); every other plugin refuses it.
+     */
+    case es384
     case edDsa
     /**
      * See [`InternalAlgorithm::Bls12381G1Schnorr`] — BBS key binding,
@@ -3134,9 +3155,11 @@ public struct FfiConverterTypeFfiAlgorithm: FfiConverterRustBuffer {
         
         case 1: return .es256
         
-        case 2: return .edDsa
+        case 2: return .es384
         
-        case 3: return .bls12381G1Schnorr
+        case 3: return .edDsa
+        
+        case 4: return .bls12381G1Schnorr
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -3150,12 +3173,16 @@ public struct FfiConverterTypeFfiAlgorithm: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case .edDsa:
+        case .es384:
             writeInt(&buf, Int32(2))
         
         
-        case .bls12381G1Schnorr:
+        case .edDsa:
             writeInt(&buf, Int32(3))
+        
+        
+        case .bls12381G1Schnorr:
+            writeInt(&buf, Int32(4))
         
         }
     }
@@ -4521,7 +4548,11 @@ public func FfiConverterTypeFfiWscdError_lower(_ value: FfiWscdError) -> RustBuf
  */
 public protocol FfiAndroidKeystoreCallback: AnyObject, Sendable {
     
-    func generate(alias: String, attestationChallenge: Data?, strongBox: Bool, userAuthenticationMethods: [String], unlockedDeviceRequired: Bool) throws  -> FfiAndroidKeystoreSecurityLevel
+    /**
+     * `algorithm` is `ES256` (secp256r1, SHA-256) or `ES384` (secp384r1,
+     * SHA-384); `strong_box` is never set for `ES384`.
+     */
+    func generate(alias: String, algorithm: FfiAlgorithm, attestationChallenge: Data?, strongBox: Bool, userAuthenticationMethods: [String], unlockedDeviceRequired: Bool) throws  -> FfiAndroidKeystoreSecurityLevel
     
     func certificateChain(alias: String) throws  -> [Data]
     
@@ -4534,7 +4565,11 @@ public protocol FfiAndroidKeystoreCallback: AnyObject, Sendable {
     
     func userAuthenticationMethods(alias: String) throws  -> [String]
     
-    func sign(alias: String, data: Data) throws  -> Data
+    /**
+     * Signs with `alias`'s key using `algorithm`'s digest (the algorithm
+     * the key was generated for); raw `r || s`.
+     */
+    func sign(alias: String, algorithm: FfiAlgorithm, data: Data) throws  -> Data
     
     func aliases() throws  -> [String]
     
@@ -4568,6 +4603,7 @@ fileprivate struct UniffiCallbackInterfaceFfiAndroidKeystoreCallback {
         generate: { (
             uniffiHandle: UInt64,
             alias: RustBuffer,
+            algorithm: RustBuffer,
             attestationChallenge: RustBuffer,
             strongBox: Int8,
             userAuthenticationMethods: RustBuffer,
@@ -4582,6 +4618,7 @@ fileprivate struct UniffiCallbackInterfaceFfiAndroidKeystoreCallback {
                 }
                 return try uniffiObj.generate(
                      alias: try FfiConverterString.lift(alias),
+                     algorithm: try FfiConverterTypeFfiAlgorithm_lift(algorithm),
                      attestationChallenge: try FfiConverterOptionData.lift(attestationChallenge),
                      strongBox: try FfiConverterBool.lift(strongBox),
                      userAuthenticationMethods: try FfiConverterSequenceString.lift(userAuthenticationMethods),
@@ -4701,6 +4738,7 @@ fileprivate struct UniffiCallbackInterfaceFfiAndroidKeystoreCallback {
         sign: { (
             uniffiHandle: UInt64,
             alias: RustBuffer,
+            algorithm: RustBuffer,
             data: RustBuffer,
             uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
@@ -4712,6 +4750,7 @@ fileprivate struct UniffiCallbackInterfaceFfiAndroidKeystoreCallback {
                 }
                 return try uniffiObj.sign(
                      alias: try FfiConverterString.lift(alias),
+                     algorithm: try FfiConverterTypeFfiAlgorithm_lift(algorithm),
                      data: try FfiConverterData.lift(data)
                 )
             }
@@ -6125,7 +6164,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_constructor_ffiwscdmanager_new() != 9101) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_generate() != 64646) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_generate() != 1229) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_certificate_chain() != 25141) {
@@ -6140,7 +6179,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_user_authentication_methods() != 17440) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_sign() != 31288) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_sign() != 36059) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_aliases() != 18614) {

@@ -54,11 +54,14 @@ public struct RegisterLifecycleRequest: Sendable, Equatable {
     public let pluginId: String
     public let contextId: String
     public let factorKind: FactorKind
+    /// The JWS `alg` of the key the context is registered with (`ES256`, `ES384`, ...).
+    public let algorithm: String
 
-    public init(pluginId: String, contextId: String, factorKind: FactorKind) {
+    public init(pluginId: String, contextId: String, factorKind: FactorKind, algorithm: String) {
         self.pluginId = pluginId
         self.contextId = contextId
         self.factorKind = factorKind
+        self.algorithm = algorithm
     }
 }
 
@@ -75,10 +78,13 @@ public struct ActivateLifecycleRequest: Sendable, Equatable {
 public struct RotateLifecycleRequest: Sendable, Equatable {
     public let pluginId: String
     public let contextId: String
+    /// The JWS `alg` of the replacement key.
+    public let algorithm: String
 
-    public init(pluginId: String, contextId: String) {
+    public init(pluginId: String, contextId: String, algorithm: String) {
         self.pluginId = pluginId
         self.contextId = contextId
+        self.algorithm = algorithm
     }
 }
 

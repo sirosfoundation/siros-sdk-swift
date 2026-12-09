@@ -62,7 +62,7 @@ final class UniFFIPinBridgeTests: XCTestCase {
 
     func testRunningOutOfNewPinAttemptsIsRecordedAndReplacesTheGenericCancel() throws {
         let provider = FakeProvider(["1", "1", "1"])          // the signer holds its provider weakly: keep it alive
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey"), authProvider: provider)
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: ""), authProvider: provider)
         XCTAssertThrowsError(try signer.withPinRecovery { bridge in
             try bridge.requestNewPin(pluginId: "fido2", minLength: 4)
         }) { XCTAssertEqual($0 as? WscdPinError, .tooManyAttempts) }
@@ -72,7 +72,7 @@ final class UniFFIPinBridgeTests: XCTestCase {
     /// threw: the error the bridge recorded must still win.
     func testTheRecordedPinErrorSurvivesTheLibrarysCallbackWrapper() throws {
         let provider = FakeProvider(["1", "1", "1"])
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey"), authProvider: provider)
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: ""), authProvider: provider)
         XCTAssertThrowsError(try signer.withPinRecovery { bridge -> Int in
             do { _ = try bridge.requestNewPin(pluginId: "fido2", minLength: 4) } catch {}
             throw FfiWscdError.Callback(msg: "callback failed")      // what the Rust bridge reports after the callback gave up
@@ -96,7 +96,7 @@ final class UniFFIPinBridgeTests: XCTestCase {
 
     func testAWrongPinRerunsTheOperationAndTheNextPromptSaysSo() throws {
         let provider = FakeProvider(["0000", "1234"])
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey"), authProvider: provider)
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: ""), authProvider: provider)
         var runs = 0
         let result: String = try signer.withPinRecovery { bridge in
             runs += 1
@@ -110,7 +110,7 @@ final class UniFFIPinBridgeTests: XCTestCase {
 
     func testAFormatRefusalOfTheTypedPinAsksToEnterAgainWithANotAcceptedNotice() throws {
         let provider = FakeProvider(["12", "1234"])
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey"), authProvider: provider)
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: ""), authProvider: provider)
         var runs = 0
         _ = try signer.withPinRecovery { bridge -> Int in
             runs += 1
@@ -198,7 +198,7 @@ final class UniFFIPinBridgeTests: XCTestCase {
     /// siros-wscd-manager v0.11.0 wraps even `AuthCancelled` from a callback as `Callback`.
     func testACancelledPromptStaysACancelThroughTheNativeCallbackWrapper() throws {
         let provider = FakeProvider([nil])
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey"), authProvider: provider)
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: ""), authProvider: provider)
         XCTAssertThrowsError(try signer.withPinRecovery { bridge -> Int in
             do { _ = try bridge.requestPin(pluginId: "fido2") } catch {}
             throw FfiWscdError.Callback(msg: "callback failed")
@@ -210,7 +210,7 @@ final class UniFFIPinBridgeTests: XCTestCase {
 
     func testACallbackFailureWithoutACancelIsLeftAlone() throws {
         let provider = FakeProvider(["1234"])
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey"), authProvider: provider)
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: ""), authProvider: provider)
         XCTAssertThrowsError(try signer.withPinRecovery { bridge -> Int in
             _ = try bridge.requestPin(pluginId: "fido2")
             throw FfiWscdError.Callback(msg: "something else")
@@ -221,7 +221,7 @@ final class UniFFIPinBridgeTests: XCTestCase {
 
     func testABlockedKeyEndsTheOperationWithAClearError() throws {
         let provider = FakeProvider([])
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey"), authProvider: provider)
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: ""), authProvider: provider)
         XCTAssertThrowsError(try signer.withPinRecovery { _ -> Int in
             throw FfiWscdError.Pin(reason: .blocked, msg: "")
         }) { XCTAssertEqual($0 as? WscdPinError, .keyBlocked) }
