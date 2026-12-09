@@ -161,66 +161,39 @@ on iOS hardware.
 
 ## TestFlight distribution
 
-`.github/workflows/testflight-upload.yml` builds a signed IPA and uploads it to
-TestFlight. It runs automatically on every `v*` tag push, and can be run manually
-from the Actions tab — with a `dry_run` option that builds and exports the IPA as a
-workflow artifact without uploading, which is the safe way to validate signing the
-first time.
+The sample app is built and sent to TestFlight by Xcode Cloud, set up as
+described in [xcode-cloud.md](https://github.com/sirosfoundation/wallet-ios-wrapper/blob/main/xcode-cloud.md)
+in wallet-ios-wrapper. Xcode Cloud signs with Apple-managed credentials, so the
+repository holds no certificates or API keys.
 
-The version comes from the tag (`v0.6.1` → `0.6.1`) rather than from
-`project.yml`, so a stale `MARKETING_VERSION` can't ship under the wrong number.
-The build number is the GitHub run number, which is monotonic and unique — App
-Store Connect rejects a re-used (version, build) pair, including on a re-run of
-the same tag.
+`ci_scripts/ci_post_clone.sh` prepares each Xcode Cloud build:
+
+- On a `vX.Y.Z` tag it sets `MARKETING_VERSION` from the tag, so a stale value
+  in `project.yml` cannot ship under the wrong number. Any other tag fails the
+  build. Xcode Cloud sets the build number itself.
+- It builds XcodeGen and generates `SirosSampleApp.xcodeproj`, which is not
+  committed.
 
 ### One-time setup
 
-None of this can be done from CI; it needs a Developer Program account.
-
-**1. App ID.** In the Apple Developer portal, register `org.siros.sdk.sample` and
-enable the capabilities the app's entitlements request:
+**1. App ID.** In the Apple Developer portal, register `org.siros.sdk.sample`
+with the capabilities the app's entitlements request:
 
 - **Near Field Communication Tag Reading** (`com.apple.developer.nfc.readersession.formats`)
 - **App Attest** (`com.apple.developer.devicecheck.appattest-environment`)
 
-If these aren't enabled on the App ID, provisioning-profile creation fails during
-the archive step.
-
 **2. App record.** Create the app in App Store Connect under the same bundle ID.
-TestFlight uploads are rejected until the record exists.
 
-**3. App Store Connect API key.** Users and Access → Integrations → App Store
-Connect API. Create a key with the **App Manager** role and download the `.p8`
-once — Apple won't let you download it again.
-
-**4. Distribution certificate.** Export your *Apple Distribution* certificate and
-private key from Keychain Access as a `.p12` with a password, then base64 it:
-
-```bash
-base64 -i Distribution.p12 | pbcopy
-```
-
-### Repository secrets
-
-| Secret | What it is |
-| --- | --- |
-| `APPSTORE_ISSUER_ID` | Issuer ID (a UUID) shown above the key list in App Store Connect |
-| `APPSTORE_KEY_ID` | The API key's Key ID |
-| `APPSTORE_PRIVATE_KEY` | Full contents of the `.p8`, including the BEGIN/END lines |
-| `IOS_DIST_CERT_P12_BASE64` | Base64 of the Apple Distribution `.p12` |
-| `IOS_DIST_CERT_PASSWORD` | Password set when exporting the `.p12` |
-
-The workflow checks all five up front. With none of them set it skips with a
-warning - the pipeline is simply not enabled yet, and a release tag should not
-carry a red check for that. With some set and some missing it fails immediately
-with a list of the missing ones, rather than dying inside `codesign` twenty
-minutes later.
+**3. Xcode Cloud product.** On a Mac, run `xcodegen generate` in `SampleApp/`,
+open `SirosSampleApp.xcodeproj` and follow xcode-cloud.md: connect only the
+`siros-sdk-swift` repository. Then add a workflow with a **Tag Changes** start
+condition (tags `v*`), an **Archive** action for iOS with **TestFlight
+(Internal Testing Only)** distribution, and a **TestFlight Internal Testing**
+post-action.
 
 ### App Attest environment
 
 `SampleApp.entitlements` sets `com.apple.developer.devicecheck.appattest-environment`
-to `development`. That is correct for local builds. If App Store Connect rejects a
-TestFlight build over it, change that value to `production` for distribution
-builds — but be aware this switches which App Attest environment the wallet's key
-attestation talks to, so verify attestation still works after the change rather
-than assuming it.
+to `development`, which local builds use. TestFlight and App Store builds use the
+production App Attest environment, so the backend must accept production
+attestations for `org.siros.sdk.sample`.
