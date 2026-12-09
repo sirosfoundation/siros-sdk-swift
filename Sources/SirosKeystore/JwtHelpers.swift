@@ -5,7 +5,7 @@ import Foundation
 import CryptoKit
 #endif
 
-/// Helpers for building minimal JWTs (header.payload.signature) using CryptoKit P256.
+/// Helpers for building minimal JWTs (header.payload.signature).
 enum JwtHelpers {
 
     #if canImport(CryptoKit)
@@ -19,17 +19,9 @@ enum JwtHelpers {
     }
 
     /// Export a P256.Signing.PrivateKey's public key as a JWK dictionary.
+    /// Holder keys on any curve use ``HolderKey/publicJwk``.
     static func publicKeyJwk(_ privateKey: P256.Signing.PrivateKey) -> [String: String] {
-        let publicKey = privateKey.publicKey
-        let x963 = publicKey.x963Representation
-        let x = Data(x963[1..<33])
-        let y = Data(x963[33..<65])
-        return [
-            "kty": "EC",
-            "crv": "P-256",
-            "x": EncryptedContainer.base64UrlEncode(x),
-            "y": EncryptedContainer.base64UrlEncode(y),
-        ]
+        HolderKey.p256(privateKey).publicJwk
     }
 
     /// Parse JWT claims from a compact JWT string.

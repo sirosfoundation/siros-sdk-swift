@@ -25,7 +25,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     #if canImport(CryptoKit)
 
     let mutex = NSLock()
-    private var keys: [String: P256.Signing.PrivateKey] = [:]
+    private var keys: [String: HolderKey] = [:]
     var credentials: [Int64: String] = [:]
     private var presentationRecords: [Int64: String] = [:]
     private var _mainKey: SymmetricKey?
@@ -116,12 +116,15 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         self.didKeyVersion = didKeyVersion ?? DidKeyVersion.forProfile(profile)
     }
 
-    /// Generate a key pair, name it per ``didKeyVersion``, and add it to the
-    /// in-memory state. The caller is already holding `mutex`.
-    private func registerNewKey() -> (keyId: String, key: P256.Signing.PrivateKey) {
-        let privateKey = P256.Signing.PrivateKey()
+    /// Generate a key pair on `curve`, name it per ``didKeyVersion``, and add it
+    /// to the in-memory state. The caller is already holding `mutex`.
+    ///
+    /// Paths that do not name an algorithm get P-256 until siros-wallet-core's
+    /// `SigningKeyParams.algorithm` reaches them.
+    private func registerNewKey(curve: JoseEcCurve = .p256) -> (keyId: String, key: HolderKey) {
+        let privateKey = HolderKey(curve: curve)
         let identity = HolderIdentity.derive(
-            publicJwk: JwtHelpers.publicKeyJwk(privateKey),
+            publicJwk: privateKey.publicJwk,
             version: didKeyVersion
         )
         keys[identity.kid] = privateKey
@@ -135,12 +138,12 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     /// thumbprints - see ``HolderIdentity/matches(storedKid:publicJwk:kid:)``
     /// for why a wallet naming its keys by `did:jwk` URL still has to answer
     /// to a thumbprint.
-    private func findKeypair(kid: String) -> (keyId: String, key: P256.Signing.PrivateKey)? {
+    private func findKeypair(kid: String) -> (keyId: String, key: HolderKey)? {
         if let key = keys[kid] { return (kid, key) }
         for (storedKid, key) in keys
         where HolderIdentity.matches(
             storedKid: storedKid,
-            publicJwk: JwtHelpers.publicKeyJwk(key),
+            publicJwk: key.publicJwk,
             kid: kid
         ) {
             return (storedKid, key)
@@ -153,7 +156,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     func publicKeyJwk(forKid kid: String) -> [String: String]? {
         mutex.lock()
         defer { mutex.unlock() }
-        return findKeypair(kid: kid).map { JwtHelpers.publicKeyJwk($0.key) }
+        return findKeypair(kid: kid).map { $0.key.publicJwk }
     }
 
     /// The DID a stored key pair is published under, if it has one.
@@ -293,13 +296,18 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
 
     // MARK: - Key operations
 
+    /// Generate a key for the JWS `algorithm` (`ES256` or `ES384`). Any other
+    /// algorithm is refused.
     public func generateKey(algorithm: String = "ES256") async throws -> String {
+        let curve = try Self.curve(forAlgorithm: algorithm)
         mutex.lock()
         defer { mutex.unlock() }
         try requireUnlocked()
-        return registerNewKey().keyId
+        return registerNewKey(curve: curve).keyId
     }
 
+    /// Sign `payload` into a compact JWS with the key's own `alg`. A requested
+    /// `algorithm` the key does not sign with is refused.
     public func sign(keyId: String, payload: Data, algorithm: String = "ES256") async throws -> Data {
         mutex.lock()
         defer { mutex.unlock() }
@@ -307,13 +315,56 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         guard let key = keys[keyId] else {
             throw KeystoreError.keyNotFound(keyId)
         }
-        let header = JwtHelpers.jsonBase64Url(["alg": "ES256", "kid": keyId])
+        try Self.requireAlgorithm(algorithm, of: key, keyId: keyId)
+        let header = JwtHelpers.jsonBase64Url(["alg": key.jwsAlgorithm, "kid": keyId])
         let payloadB64 = EncryptedContainer.base64UrlEncode(payload)
         let signingInput = "\(header).\(payloadB64)"
-        let signature = try key.signature(for: Data(signingInput.utf8))
-        let sigB64 = EncryptedContainer.base64UrlEncode(signature.rawRepresentation)
+        let sigB64 = EncryptedContainer.base64UrlEncode(try key.jwsSignature(for: Data(signingInput.utf8)))
         let jws = "\(signingInput).\(sigB64)"
         return Data(jws.utf8)
+    }
+
+    /// The raw JWS signature over an engine-built signing input, signed as
+    /// given. The engine's header names `algorithm`; a key that signs another
+    /// algorithm is refused rather than answering a signature that header does
+    /// not describe.
+    public func signJwsSignature(keyId: String, signingInput: Data, algorithm: String) async throws -> Data? {
+        mutex.lock()
+        defer { mutex.unlock() }
+        try requireUnlocked()
+        guard let key = keys[keyId] else {
+            throw KeystoreError.keyNotFound(keyId)
+        }
+        try Self.requireAlgorithm(algorithm, of: key, keyId: keyId)
+        return try key.jwsSignature(for: signingInput)
+    }
+
+    /// The public JWK of `keyId`, or of the default proof key when `keyId` is
+    /// nil: the key an unnamed proof is signed with (created when there is
+    /// none), so the `signing_key` and `sign` asks publish and sign one key.
+    public func publicKeyJwk(keyId: String?) async throws -> (keyId: String, jwk: [String: String])? {
+        mutex.lock()
+        defer { mutex.unlock() }
+        try requireUnlocked()
+        if let keyId {
+            return keys[keyId].map { (keyId, $0.publicJwk) }
+        }
+        let (defaultKeyId, key) = keys.first.map { ($0.key, $0.value) } ?? registerNewKey()
+        return (defaultKeyId, key.publicJwk)
+    }
+
+    /// The curve of a JWS `algorithm` a holder key can be generated for.
+    static func curve(forAlgorithm algorithm: String) throws -> JoseEcCurve {
+        guard let curve = JoseEcCurve(jwsAlgorithm: algorithm) else {
+            throw KeystoreError.invalidParameter("Unsupported holder key algorithm: \(algorithm)")
+        }
+        return curve
+    }
+
+    private static func requireAlgorithm(_ algorithm: String, of key: HolderKey, keyId: String) throws {
+        guard algorithm == key.jwsAlgorithm else {
+            throw KeystoreError.invalidParameter("Key \(keyId) signs \(key.jwsAlgorithm), not the requested \(algorithm)")
+        }
     }
 
     /// The pre-DIIP call shape: this keystore's own profile decides.
@@ -336,7 +387,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         // presenting them is linkable. Honouring it also keeps the recorded
         // per-credential `kid` meaningful.
         let keyId: String
-        let key: P256.Signing.PrivateKey
+        let key: HolderKey
         if freshKey {
             (keyId, key) = registerNewKey()
         } else if let first = keys.first {
@@ -365,9 +416,9 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         // it stored - `createDidJwk` is deterministic over the canonical
         // public JWK - so nothing changes there.
         let binding = holderBinding ?? profile.holderBinding
-        let publicJwk = JwtHelpers.publicKeyJwk(key)
+        let publicJwk = key.publicJwk
         let did = binding == .didJwk ? Did.createDidJwk(publicJwk) : nil
-        var headerFields: [String: Any] = ["alg": "ES256", "typ": "openid4vci-proof+jwt"]
+        var headerFields: [String: Any] = ["alg": key.jwsAlgorithm, "typ": "openid4vci-proof+jwt"]
         if let did {
             headerFields["kid"] = Did.didJwkKeyId(did)
         } else {
@@ -381,8 +432,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         let claims = JwtHelpers.jsonBase64Url(claimFields)
 
         let signingInput = "\(header).\(claims)"
-        let signature = try key.signature(for: Data(signingInput.utf8))
-        let sigB64 = EncryptedContainer.base64UrlEncode(signature.rawRepresentation)
+        let sigB64 = EncryptedContainer.base64UrlEncode(try key.jwsSignature(for: Data(signingInput.utf8)))
         return "\(signingInput).\(sigB64)"
     }
 
@@ -400,10 +450,10 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         guard let key = keys[keyId] else {
             throw KeystoreError.keyNotFound("Key not found: \(keyId)")
         }
-        let pubJwk = JwtHelpers.publicKeyJwk(key)
+        let pubJwk = key.publicJwk
 
         let header = JwtHelpers.jsonBase64Url([
-            "alg": "ES256",
+            "alg": key.jwsAlgorithm,
             "typ": typ,
             "jwk": pubJwk,
         ] as [String: Any])
@@ -420,8 +470,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         let claims = JwtHelpers.jsonBase64Url(claimsDict)
 
         let signingInput = "\(header).\(claims)"
-        let signature = try key.signature(for: Data(signingInput.utf8))
-        let sigB64 = EncryptedContainer.base64UrlEncode(signature.rawRepresentation)
+        let sigB64 = EncryptedContainer.base64UrlEncode(try key.jwsSignature(for: Data(signingInput.utf8)))
         return "\(signingInput).\(sigB64)"
     }
 
@@ -440,15 +489,14 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
             throw KeystoreError.keyNotFound("Key not found: \(keyId)")
         }
         let header = JwtHelpers.jsonBase64Url([
-            "alg": "ES256",
+            "alg": key.jwsAlgorithm,
             "typ": "dpop+jwt",
-            "jwk": JwtHelpers.publicKeyJwk(key),
+            "jwk": key.publicJwk,
         ] as [String: Any])
         let claims = JwtHelpers.jsonBase64Url(dpopClaims(htm: htm, htu: htu, nonce: nonce, accessTokenHash: accessTokenHash))
 
         let signingInput = "\(header).\(claims)"
-        let signature = try key.signature(for: Data(signingInput.utf8))
-        let sigB64 = EncryptedContainer.base64UrlEncode(signature.rawRepresentation)
+        let sigB64 = EncryptedContainer.base64UrlEncode(try key.jwsSignature(for: Data(signingInput.utf8)))
         return "\(signingInput).\(sigB64)"
     }
 
@@ -460,7 +508,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         let (keyId, key) = try selectSigningKey(kid: kid)
 
         let header = JwtHelpers.jsonBase64Url([
-            "alg": "ES256",
+            "alg": key.jwsAlgorithm,
             "kid": keyId,
         ])
 
@@ -473,8 +521,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         ] as [String: Any])
 
         let signingInput = "\(header).\(claims)"
-        let signature = try key.signature(for: Data(signingInput.utf8))
-        let sigB64 = EncryptedContainer.base64UrlEncode(signature.rawRepresentation)
+        let sigB64 = EncryptedContainer.base64UrlEncode(try key.jwsSignature(for: Data(signingInput.utf8)))
         return "\(signingInput).\(sigB64)"
     }
 
@@ -539,11 +586,11 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         //
         // Keys off an EXPLICIT cnf.kid, not cnfKid != nil - also non-nil for
         // a jwk-only credential (its thumbprint, for lookup, not a shape signal).
-        var kbHeaderFields: [String: Any] = ["alg": "ES256", "typ": "kb+jwt"]
+        var kbHeaderFields: [String: Any] = ["alg": key.jwsAlgorithm, "typ": "kb+jwt"]
         if let explicitCnfKid = cnf?["kid"] as? String {
             kbHeaderFields["kid"] = explicitCnfKid
         } else {
-            kbHeaderFields["jwk"] = JwtHelpers.publicKeyJwk(key)
+            kbHeaderFields["jwk"] = key.publicJwk
         }
         let kbHeader = JwtHelpers.jsonBase64Url(kbHeaderFields)
 
@@ -556,8 +603,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         ] as [String: Any])
 
         let signingInput = "\(kbHeader).\(kbClaims)"
-        let signature = try key.signature(for: Data(signingInput.utf8))
-        let sigB64 = EncryptedContainer.base64UrlEncode(signature.rawRepresentation)
+        let sigB64 = EncryptedContainer.base64UrlEncode(try key.jwsSignature(for: Data(signingInput.utf8)))
         let kbJwt = "\(signingInput).\(sigB64)"
 
         return sdJwtPresentation + kbJwt
@@ -656,7 +702,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     public func listKeys() -> [KeyInfo] {
         mutex.lock()
         defer { mutex.unlock() }
-        return keys.map { KeyInfo(keyId: $0.key, algorithm: "ES256") }
+        return keys.map { KeyInfo(keyId: $0.key, algorithm: $0.value.jwsAlgorithm) }
     }
 
     /// Every hardware-backed WSCD plugin's persisted key metadata, keyed by
@@ -889,7 +935,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         var result: [KeypairInfo] = []
         for _ in 0..<count {
             let (keyId, privateKey) = registerNewKey()
-            let jwk = JwtHelpers.publicKeyJwk(privateKey)
+            let jwk = privateKey.publicJwk
             // Convert [String: String] to [String: Any]
             var jwkAny: [String: Any] = [:]
             for (k, v) in jwk { jwkAny[k] = v }
@@ -912,22 +958,22 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
 
         // Inlined key generation (not generateKeypairs(), which also takes
         // this lock - NSLock isn't reentrant).
-        var generated: [(keyId: String, privateKey: P256.Signing.PrivateKey)] = []
+        var generated: [(keyId: String, privateKey: HolderKey)] = []
         for _ in 0..<count {
             let (keyId, privateKey) = registerNewKey()
             generated.append((keyId: keyId, privateKey: privateKey))
         }
 
         let signingKey = generated[0]
-        let signingJwk = JwtHelpers.publicKeyJwk(signingKey.privateKey)
+        let signingJwk = signingKey.privateKey.publicJwk
 
         let header = JwtHelpers.jsonBase64Url([
-            "alg": "ES256",
+            "alg": signingKey.privateKey.jwsAlgorithm,
             "typ": "key-attestation+jwt",
             "jwk": signingJwk,
         ] as [String: Any])
 
-        let attestedKeys = generated.map { JwtHelpers.publicKeyJwk($0.privateKey) }
+        let attestedKeys = generated.map { $0.privateKey.publicJwk }
         let claims = JwtHelpers.jsonBase64Url([
             "iat": Int(Date().timeIntervalSince1970),
             "nonce": nonce,
@@ -936,8 +982,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         ] as [String: Any])
 
         let signingInput = "\(header).\(claims)"
-        let signature = try signingKey.privateKey.signature(for: Data(signingInput.utf8))
-        let sigB64 = EncryptedContainer.base64UrlEncode(signature.rawRepresentation)
+        let sigB64 = EncryptedContainer.base64UrlEncode(try signingKey.privateKey.jwsSignature(for: Data(signingInput.utf8)))
         return "\(signingInput).\(sigB64)"
     }
 
@@ -975,7 +1020,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     /// missing. `kid` is nil only for genuinely credential-less call shapes,
     /// where "first available key" (generating one if none exist yet) is
     /// the only meaningful choice.
-    private func selectSigningKey(kid: String?) throws -> (keyId: String, key: P256.Signing.PrivateKey) {
+    private func selectSigningKey(kid: String?) throws -> (keyId: String, key: HolderKey) {
         if let kid {
             guard let found = findKeypair(kid: kid) else {
                 throw KeystoreError.keyNotFound("Signing key '\(kid)' not found - this credential's bound key is unavailable")
@@ -1026,17 +1071,16 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     private func loadKeypairs(from state: [String: Any]) {
         // Elements, not objects: one entry that is not an object must not hide the rest.
         guard let keypairsArray = state["keypairs"] as? [Any] else { return }
+        // privatedata-spec 3.1: a keypair is signed with only when its `alg` is
+        // supported and matches both JWKs (see `WalletStateEntries.usableKey`).
+        // Any other entry is not loaded; the export carries it verbatim.
         for case let entry as [String: Any] in keypairsArray {
             guard let keypairObj = entry["keypair"] as? [String: Any],
-                  let kid = keypairObj["kid"] as? String,
-                  let privateKeyJwk = keypairObj["privateKey"] as? [String: Any],
-                  let dStr = privateKeyJwk["d"] as? String else { continue }
-            let dData = EncryptedContainer.base64UrlDecode(dStr)
-            if let key = try? P256.Signing.PrivateKey(rawRepresentation: dData) {
-                keys[kid] = key
-                if let did = keypairObj["did"] as? String, !did.isEmpty {
-                    keyDids[kid] = did
-                }
+                  let kid = keypairObj["kid"] as? String else { continue }
+            guard let key = WalletStateEntries.usableKey(keypairObj) else { continue }
+            keys[kid] = key
+            if let did = keypairObj["did"] as? String, !did.isEmpty {
+                keyDids[kid] = did
             }
         }
     }
@@ -1211,8 +1255,9 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
                   let jwkData = jwkStr.data(using: .utf8),
                   let jwk = try? JSONSerialization.jsonObject(with: jwkData) as? [String: Any],
                   let dStr = jwk["d"] as? String else { continue }
-            let dData = EncryptedContainer.base64UrlDecode(dStr)
-            if let key = try? P256.Signing.PrivateKey(rawRepresentation: dData) {
+            // The legacy Kotlin-only format held P-256 keys only.
+            guard (jwk["crv"] as? String ?? JoseEcCurve.p256.jwkCrv) == JoseEcCurve.p256.jwkCrv else { continue }
+            if let key = HolderKey(curve: .p256, d: EncryptedContainer.base64UrlDecode(dStr)) {
                 keys[keyId] = key
             }
         }

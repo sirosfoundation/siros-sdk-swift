@@ -403,7 +403,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         let did = try holderDid(forPublicKey: pubKeyJwk, binding: holderBinding ?? profile.holderBinding)
 
         var headerFields: [String: Any] = [
-            "alg": algorithmJoseId(key.algorithm),
+            "alg": try algorithmJoseId(key.algorithm),
             "typ": "openid4vci-proof+jwt",
         ]
         if let did {
@@ -453,7 +453,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         let pubKeyJwk = try jsonDict(from: pubKeyData)
 
         let header = JwtHelpers.jsonBase64Url([
-            "alg": algorithmJoseId(key.algorithm),
+            "alg": try algorithmJoseId(key.algorithm),
             "typ": typ,
             "jwk": pubKeyJwk,
         ] as [String: Any])
@@ -490,7 +490,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         let pubKeyJwk = try jsonDict(from: try await signer.exportPublicKey(keyId: keyId))
 
         let header = JwtHelpers.jsonBase64Url([
-            "alg": algorithmJoseId(key.algorithm),
+            "alg": try algorithmJoseId(key.algorithm),
             "typ": "dpop+jwt",
             "jwk": pubKeyJwk,
         ] as [String: Any])
@@ -508,7 +508,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         let key = try selectSigningKey(keys, kid: kid)
 
         let header = JwtHelpers.jsonBase64Url([
-            "alg": algorithmJoseId(key.algorithm),
+            "alg": try algorithmJoseId(key.algorithm),
             "kid": key.keyId,
         ])
 
@@ -647,7 +647,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         // must announce `kid`, matching the key that precedence actually
         // selected, never the unrelated embedded jwk instead.
         var kbHeaderFields: [String: Any] = [
-            "alg": algorithmJoseId(key.algorithm),
+            "alg": try algorithmJoseId(key.algorithm),
             "typ": "kb+jwt",
         ]
         if let explicitCnfKid = cnf?["kid"] as? String {
@@ -927,8 +927,9 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
 
         let securityProps = try? await signer.securityProperties(keyId: signingKey.keyId)
 
+        // Signed by the first generated key, so the header names that key's algorithm.
         let header = JwtHelpers.jsonBase64Url([
-            "alg": algorithmJoseId("ES256"),
+            "alg": try algorithmJoseId(ofJwk: signingKey.publicKeyJWK),
             "typ": "key-attestation+jwt",
             "jwk": signingKey.publicKeyJWK,
         ] as [String: Any])
@@ -1087,12 +1088,20 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         return items.filter { seen.insert($0).inserted }
     }
 
-    private func algorithmJoseId(_ algorithm: String) -> String {
+    /// The JWS `alg` of a signer key algorithm (`ES256`/`P-256`, `ES384`/`P-384`,
+    /// `EdDSA`/`Ed25519`). Any other name is refused, not passed through as an `alg`.
+    private func algorithmJoseId(_ algorithm: String) throws -> String {
         switch algorithm.uppercased() {
-        case "ES256", "P-256": return "ES256"
+        case "ES256", "P-256": return JoseEcCurve.p256.jwsAlgorithm
+        case "ES384", "P-384": return JoseEcCurve.p384.jwsAlgorithm
         case "EDDSA", "ED25519": return "EdDSA"
-        default: return algorithm
+        default: throw KeystoreError.invalidParameter("Unsupported signer key algorithm: \(algorithm)")
         }
+    }
+
+    /// The JWS `alg` of a public JWK, read from its `crv`.
+    private func algorithmJoseId(ofJwk jwk: [String: Any]) throws -> String {
+        try algorithmJoseId((jwk["crv"] as? String) ?? "")
     }
 
     private func jsonDict(from data: Data) throws -> [String: Any] {

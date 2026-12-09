@@ -1,6 +1,7 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import Foundation
+import SirosCredentials
 #if canImport(CryptoKit)
 import CryptoKit
 #endif
@@ -99,8 +100,26 @@ enum WalletStateEntries {
     // MARK: - Keypairs
 
     #if canImport(CryptoKit)
+    /// The key a `S.keypairs[].keypair` may be signed with (privatedata-spec 3.1), or nil:
+    /// `alg` must name a supported curve, `publicKey` and `privateKey` must both be EC
+    /// JWKs on that curve with the same point, and `d` must be the private scalar of
+    /// that point. A reader never signs with any other keypair.
+    static func usableKey(_ keypair: [String: Any]) -> HolderKey? {
+        guard let curve = JoseEcCurve(jwsAlgorithm: keypair["alg"] as? String),
+              let publicJwk = keypair["publicKey"] as? [String: Any],
+              let privateJwk = keypair["privateKey"] as? [String: Any],
+              let point = JoseEcdsa.x963(fromJwk: publicJwk, curve: curve),
+              JoseEcdsa.x963(fromJwk: privateJwk, curve: curve) == point,
+              let d = privateJwk["d"] as? String,
+              let key = HolderKey(curve: curve, d: EncryptedContainer.base64UrlDecode(d)),
+              key.publicX963 == point else {
+            return nil
+        }
+        return key
+    }
+
     static func keypairEntries(
-        keys: [String: P256.Signing.PrivateKey],
+        keys: [String: HolderKey],
         keyDids: [String: String],
         existingS: [String: Any]?
     ) -> [Any] {
@@ -109,12 +128,13 @@ enum WalletStateEntries {
         let existing: [Any] = (existingS?["keypairs"] as? [Any]) ?? []
         func kid(_ entry: [String: Any]) -> String? { (entry["keypair"] as? [String: Any])?["kid"] as? String }
         // Existing entries stay where they were, rebuilt when this build loaded the
-        // key and carried verbatim when it could not (not a P-256 JWK, say; nothing
-        // removes keys, so such an entry is not dropped). Keys new this session
-        // follow, by kid.
+        // key and carried verbatim when it could not (an `alg` that is missing,
+        // unsupported or does not match the key, say; nothing removes keys, so such
+        // an entry is not dropped). Keys new this session follow, by kid.
         var seen = Set<String>()
         var entries: [Any] = existing.map { element in
-            guard let entry = element as? [String: Any], let k = kid(entry), let key = keys[k] else { return element }
+            guard let entry = element as? [String: Any], let k = kid(entry), let key = keys[k],
+                  let keypair = entry["keypair"] as? [String: Any], holds(keypair, key) else { return element }
             seen.insert(k)
             return keypairEntry(kid: k, key: key, did: keyDids[k], original: entry)
         }
@@ -124,12 +144,22 @@ enum WalletStateEntries {
         return entries
     }
 
+    /// Whether `keypair` is `key` under its own `alg`: the entry the key was loaded
+    /// from. Compares the material instead of validating the entry again.
+    private static func holds(_ keypair: [String: Any], _ key: HolderKey) -> Bool {
+        guard keypair["alg"] as? String == key.jwsAlgorithm,
+              let publicJwk = keypair["publicKey"] as? [String: Any],
+              let privateJwk = keypair["privateKey"] as? [String: Any],
+              JoseEcdsa.x963(fromJwk: publicJwk, curve: key.curve) == key.publicX963,
+              JoseEcdsa.x963(fromJwk: privateJwk, curve: key.curve) == key.publicX963,
+              let d = privateJwk["d"] as? String else { return false }
+        return EncryptedContainer.base64UrlDecode(d) == key.rawRepresentation
+    }
+
     private static func keypairEntry(
-        kid: String, key: P256.Signing.PrivateKey, did: String?, original: [String: Any]?
+        kid: String, key: HolderKey, did: String?, original: [String: Any]?
     ) -> [String: Any] {
-        let x963 = key.publicKey.x963Representation
-        let x = EncryptedContainer.base64UrlEncode(Data(x963[1..<33]))
-        let y = EncryptedContainer.base64UrlEncode(Data(x963[33..<65]))
+        let publicKey = key.publicJwk
         let originalKeypair = original?["keypair"] as? [String: Any]
         // A key generated this session knows its own DID; otherwise preserve
         // whatever the loaded container recorded. Never recomputed, so a wallet
@@ -137,13 +167,15 @@ enum WalletStateEntries {
         var keypair = originalKeypair ?? [:]
         keypair["kid"] = kid
         keypair["did"] = did ?? originalKeypair?["did"] as? String ?? ""
-        keypair["alg"] = "ES256"
+        keypair["alg"] = key.jwsAlgorithm
         // Each JWK starts from the original, so members this build does not know
         // (`key_ops`, `use`, peer-defined ones) survive; only the key material is set.
         var publicJwk = originalKeypair?["publicKey"] as? [String: Any] ?? [:]
-        publicJwk["kty"] = "EC"; publicJwk["crv"] = "P-256"; publicJwk["x"] = x; publicJwk["y"] = y
         var privateJwk = originalKeypair?["privateKey"] as? [String: Any] ?? [:]
-        privateJwk["kty"] = "EC"; privateJwk["crv"] = "P-256"; privateJwk["x"] = x; privateJwk["y"] = y
+        for (member, value) in publicKey {
+            publicJwk[member] = value
+            privateJwk[member] = value
+        }
         privateJwk["d"] = EncryptedContainer.base64UrlEncode(key.rawRepresentation)
         keypair["publicKey"] = publicJwk
         keypair["privateKey"] = privateJwk
