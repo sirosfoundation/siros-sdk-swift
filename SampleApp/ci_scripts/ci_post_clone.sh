@@ -3,7 +3,8 @@ set -euo pipefail
 
 cd ..
 
-git clone --depth 1 https://github.com/yonaskolb/XcodeGen.git
+# Pinned: every build otherwise compiles whatever is on the default branch.
+git clone --depth 1 --branch 2.49.0 https://github.com/yonaskolb/XcodeGen.git
 
 cd XcodeGen
 
