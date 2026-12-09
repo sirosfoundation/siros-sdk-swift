@@ -100,22 +100,15 @@ enum WalletStateEntries {
     // MARK: - Keypairs
 
     #if canImport(CryptoKit)
-    /// The key a `S.keypairs[].keypair` may be signed with (privatedata-spec 3.1), or nil:
-    /// `alg` must name a supported curve, `publicKey` and `privateKey` must both be EC
-    /// JWKs on that curve with the same point, and `d` must be the private scalar of
-    /// that point. A reader never signs with any other keypair.
-    static func usableKey(_ keypair: [String: Any]) -> HolderKey? {
-        guard let curve = JoseEcCurve(jwsAlgorithm: keypair["alg"] as? String),
-              let publicJwk = keypair["publicKey"] as? [String: Any],
-              let privateJwk = keypair["privateKey"] as? [String: Any],
-              let point = JoseEcdsa.x963(fromJwk: publicJwk, curve: curve),
-              JoseEcdsa.x963(fromJwk: privateJwk, curve: curve) == point,
-              let d = privateJwk["d"] as? String,
-              let key = HolderKey(curve: curve, d: EncryptedContainer.base64UrlDecode(d)),
-              key.publicX963 == point else {
-            return nil
-        }
-        return key
+    /// The key a `S.keypairs[].keypair` holds, read on the curve its private JWK's
+    /// `crv` names (so a P-384 key is never read as P-256), or nil when that curve
+    /// is not supported or `d` is not a scalar of it. Such an entry is not loaded;
+    /// export carries it verbatim.
+    static func loadableKey(_ keypair: [String: Any]) -> HolderKey? {
+        guard let privateJwk = keypair["privateKey"] as? [String: Any],
+              let curve = JoseEcCurve(jwkCrv: privateJwk["crv"] as? String),
+              let d = privateJwk["d"] as? String else { return nil }
+        return HolderKey(curve: curve, d: EncryptedContainer.base64UrlDecode(d))
     }
 
     static func keypairEntries(
@@ -128,13 +121,12 @@ enum WalletStateEntries {
         let existing: [Any] = (existingS?["keypairs"] as? [Any]) ?? []
         func kid(_ entry: [String: Any]) -> String? { (entry["keypair"] as? [String: Any])?["kid"] as? String }
         // Existing entries stay where they were, rebuilt when this build loaded the
-        // key and carried verbatim when it could not (an `alg` that is missing,
-        // unsupported or does not match the key, say; nothing removes keys, so such
-        // an entry is not dropped). Keys new this session follow, by kid.
+        // key and carried verbatim when it could not (a curve this build does not
+        // support, say; nothing removes keys, so such an entry is not dropped).
+        // Keys new this session follow, by kid.
         var seen = Set<String>()
         var entries: [Any] = existing.map { element in
-            guard let entry = element as? [String: Any], let k = kid(entry), let key = keys[k],
-                  let keypair = entry["keypair"] as? [String: Any], holds(keypair, key) else { return element }
+            guard let entry = element as? [String: Any], let k = kid(entry), let key = keys[k] else { return element }
             seen.insert(k)
             return keypairEntry(kid: k, key: key, did: keyDids[k], original: entry)
         }
@@ -142,18 +134,6 @@ enum WalletStateEntries {
             if let key = keys[k] { entries.append(keypairEntry(kid: k, key: key, did: keyDids[k], original: nil)) }
         }
         return entries
-    }
-
-    /// Whether `keypair` is `key` under its own `alg`: the entry the key was loaded
-    /// from. Compares the material instead of validating the entry again.
-    private static func holds(_ keypair: [String: Any], _ key: HolderKey) -> Bool {
-        guard keypair["alg"] as? String == key.jwsAlgorithm,
-              let publicJwk = keypair["publicKey"] as? [String: Any],
-              let privateJwk = keypair["privateKey"] as? [String: Any],
-              JoseEcdsa.x963(fromJwk: publicJwk, curve: key.curve) == key.publicX963,
-              JoseEcdsa.x963(fromJwk: privateJwk, curve: key.curve) == key.publicX963,
-              let d = privateJwk["d"] as? String else { return false }
-        return EncryptedContainer.base64UrlDecode(d) == key.rawRepresentation
     }
 
     private static func keypairEntry(

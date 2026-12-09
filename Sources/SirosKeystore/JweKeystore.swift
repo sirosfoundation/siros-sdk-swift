@@ -1071,13 +1071,12 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     private func loadKeypairs(from state: [String: Any]) {
         // Elements, not objects: one entry that is not an object must not hide the rest.
         guard let keypairsArray = state["keypairs"] as? [Any] else { return }
-        // privatedata-spec 3.1: a keypair is signed with only when its `alg` is
-        // supported and matches both JWKs (see `WalletStateEntries.usableKey`).
-        // Any other entry is not loaded; the export carries it verbatim.
+        // Each key is read on its own curve; an entry on a curve this build does
+        // not support is not loaded, and the export carries it verbatim.
         for case let entry as [String: Any] in keypairsArray {
             guard let keypairObj = entry["keypair"] as? [String: Any],
                   let kid = keypairObj["kid"] as? String else { continue }
-            guard let key = WalletStateEntries.usableKey(keypairObj) else { continue }
+            guard let key = WalletStateEntries.loadableKey(keypairObj) else { continue }
             keys[kid] = key
             if let did = keypairObj["did"] as? String, !did.isEmpty {
                 keyDids[kid] = did

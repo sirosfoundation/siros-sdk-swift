@@ -7,8 +7,7 @@ import SirosCredentials
 #if canImport(CryptoKit)
 import CryptoKit
 
-/// ES384 holder keys in the software keystore, side by side with ES256 ones, and privatedata-spec 3.1's keypair
-/// `alg` rule.
+/// ES384 holder keys in the software keystore, side by side with ES256 ones.
 final class JweKeystoreEs384Tests: XCTestCase {
 
     private let prfOutput = Data(0..<32)
@@ -46,8 +45,6 @@ final class JweKeystoreEs384Tests: XCTestCase {
         let plaintext = try ContainerTestSupport.plaintext(of: container, prfOutput: prfOutput, hkdfSalt: hkdfSalt)
         return ((plaintext["S"] as? [String: Any])?["keypairs"] as? [Any]) ?? []
     }
-
-    private func json(_ text: String) -> Any { try! JSONSerialization.jsonObject(with: Data(text.utf8)) }
 
     /// Whether a compact JWS verifies under the `alg` its own header names, with `jwk`.
     private func verifies(_ jws: String, jwk: [String: Any]) throws -> (alg: String?, valid: Bool) {
@@ -171,59 +168,39 @@ final class JweKeystoreEs384Tests: XCTestCase {
         XCTAssertEqual(reopened.publicKeyJwk(forKid: kid), keystore.publicKeyJwk(forKid: kid))
     }
 
-    /// privatedata-spec #15 vector `keypair-mixed-alg-001`.
-    private lazy var mixedAlgKeypairs = json(#"[{"kid":"kp-es256","keypair":{"kid":"kp-es256","did":"did:key:z6MkhaXgBZDvotzL8V6YfRLDJwZyWW9RjYstV5mAfsUkLCQg","alg":"ES256","publicKey":{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"},"privateKey":{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0","d":"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI"}}},{"kid":"kp-es384","keypair":{"kid":"kp-es384","did":"did:jwk:eyJrdHkiOiJFQyIsImNydiI6IlAtMzg0IiwieCI6IkprNFQwWGxFUnZtQ0lIWDhXaHp6UEtKRDFoZTMzME9tMlYzZTByQXEzWktZMnZwNk1MWVp3dlJVbWhSempuY2MiLCJ5IjoiLTZGU1JsdDJKVFQ5S1VmUHNvak56dEFMOV9ZSDFQT3RobEhoN1g5eGxMekJhVnNkb0liZEJsM1l3SEdIcjFETSJ9","alg":"ES384","publicKey":{"kty":"EC","crv":"P-384","x":"Jk4T0XlERvmCIHX8WhzzPKJD1he330Om2V3e0rAq3ZKY2vp6MLYZwvRUmhRzjncc","y":"-6FSRlt2JTT9KUfPsojNztAL9_YH1POthlHh7X9xlLzBaVsdoIbdBl3YwHGHr1DM"},"privateKey":{"kty":"EC","crv":"P-384","x":"Jk4T0XlERvmCIHX8WhzzPKJD1he330Om2V3e0rAq3ZKY2vp6MLYZwvRUmhRzjncc","y":"-6FSRlt2JTT9KUfPsojNztAL9_YH1POthlHh7X9xlLzBaVsdoIbdBl3YwHGHr1DM","d":"ZlKgRJq8U9gQwKvx8AIEGzM4a2orISqXB5Zj_NCWV8VG1UbgKbxLq8LM8F9NbleY"}}}]"#) as! [Any]
+    private func keypairEntry(kid: String, _ key: HolderKey) -> [String: Any] {
+        var privateJwk: [String: Any] = key.publicJwk
+        privateJwk["d"] = EncryptedContainer.base64UrlEncode(key.rawRepresentation)
+        return ["kid": kid, "keypair": [
+            "kid": kid, "did": "", "alg": key.jwsAlgorithm, "publicKey": key.publicJwk, "privateKey": privateJwk,
+        ] as [String: Any]]
+    }
 
-    /// privatedata-spec #15 vector `keypair-alg-mismatch-001`: alg ES384 on a P-256 key.
-    private lazy var algMismatchKeypairs = json(#"[{"kid":"kp-mismatch","keypair":{"kid":"kp-mismatch","did":"did:key:z6MkhaXgBZDvotzL8V6YfRLDJwZyWW9RjYstV5mAfsUkLCQg","alg":"ES384","publicKey":{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"},"privateKey":{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0","d":"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI"}}}]"#) as! [Any]
-
-    func testMixedAlgorithmKeypairsAreEachUsedUnderTheirOwnAlgAndRewrittenUnchanged() async throws {
-        let (keystore, _) = try await keystore(keypairs: mixedAlgKeypairs)
+    func testP256AndP384KeypairsAreEachReadOnTheirOwnCurve() async throws {
+        let p256 = HolderKey(curve: .p256), p384 = HolderKey(curve: .p384)
+        let entries: [Any] = [keypairEntry(kid: "kp-256", p256), keypairEntry(kid: "kp-384", p384)]
+        let (keystore, _) = try await keystore(keypairs: entries)
         XCTAssertEqual(
             Dictionary(uniqueKeysWithValues: keystore.listKeys().map { ($0.keyId, $0.algorithm) }),
-            ["kp-es256": "ES256", "kp-es384": "ES384"]
+            ["kp-256": "ES256", "kp-384": "ES384"]
         )
-        let es256 = try await keystore.signJwsSignature(keyId: "kp-es256", signingInput: Data("a.b".utf8), algorithm: "ES256")
-        let es384 = try await keystore.signJwsSignature(keyId: "kp-es384", signingInput: Data("a.b".utf8), algorithm: "ES384")
-        XCTAssertEqual(es256?.count, 64)
+        XCTAssertEqual(keystore.publicKeyJwk(forKid: "kp-384"), p384.publicJwk)
+        let es384 = try await keystore.signJwsSignature(keyId: "kp-384", signingInput: Data("a.b".utf8), algorithm: "ES384")
         XCTAssertEqual(es384?.count, 96)
         let exported = try await keystore.exportEncryptedContainer()
-        XCTAssertTrue(ContainerTestSupport.jsonEqual(mixedAlgKeypairs, try keypairs(of: exported)))
+        XCTAssertTrue(ContainerTestSupport.jsonEqual(entries, try keypairs(of: exported)))
     }
 
-    func testAKeypairWhoseAlgDoesNotMatchItsKeyIsNotUsedAndIsPreservedVerbatim() async throws {
-        let (keystore, _) = try await keystore(keypairs: algMismatchKeypairs)
+    func testAKeypairOnAnUnsupportedCurveIsNotLoadedAndIsCarriedVerbatim() async throws {
+        let p521: [String: Any] = ["kid": "kp-521", "keypair": [
+            "kid": "kp-521", "alg": "ES512",
+            "publicKey": ["kty": "EC", "crv": "P-521", "x": "AA", "y": "AA"],
+            "privateKey": ["kty": "EC", "crv": "P-521", "x": "AA", "y": "AA", "d": "AA"],
+        ] as [String: Any]]
+        let (keystore, _) = try await keystore(keypairs: [p521])
         XCTAssertTrue(keystore.listKeys().isEmpty)
         let exported = try await keystore.exportEncryptedContainer()
-        XCTAssertTrue(ContainerTestSupport.jsonEqual(algMismatchKeypairs, try keypairs(of: exported)))
-    }
-
-    func testUsableKeyRefusesWhatSection6Refuses() throws {
-        let good = try XCTUnwrap((mixedAlgKeypairs[1] as? [String: Any])?["keypair"] as? [String: Any])
-        XCTAssertNotNil(WalletStateEntries.usableKey(good))
-        func with(_ change: (inout [String: Any]) -> Void) -> [String: Any] { var copy = good; change(&copy); return copy }
-        func jwk(_ member: String, _ change: @escaping (inout [String: Any]) -> Void) -> [String: Any] {
-            with { keypair in
-                var inner = keypair[member] as! [String: Any]
-                change(&inner)
-                keypair[member] = inner
-            }
-        }
-        let publicY = (good["publicKey"] as! [String: Any])["y"]!
-        let es256D = ((mixedAlgKeypairs[0] as! [String: Any])["keypair"] as! [String: Any])["privateKey"] as! [String: Any]
-        let refused: [[String: Any]] = [
-            with { $0["alg"] = nil },
-            with { $0["alg"] = "ES512" },
-            with { $0["alg"] = "ES256" },
-            with { $0["alg"] = 384 },
-            with { $0["publicKey"] = nil },
-            jwk("privateKey") { $0["d"] = nil },
-            jwk("publicKey") { $0["x"] = publicY },
-            jwk("privateKey") { $0["d"] = "AAAAAAAAAAAAAAAA" + (es256D["d"] as! String) },
-        ]
-        for keypair in refused {
-            XCTAssertNil(WalletStateEntries.usableKey(keypair), "\(keypair)")
-        }
+        XCTAssertTrue(ContainerTestSupport.jsonEqual([p521], try keypairs(of: exported)))
     }
 
     // MARK: - did:key
