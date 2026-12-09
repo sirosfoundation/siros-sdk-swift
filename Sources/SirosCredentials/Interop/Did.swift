@@ -259,15 +259,32 @@ public actor DidResolver {
 /// DID construction, resolution and parsing that needs no I/O.
 public enum Did {
 
-    /// Build a `did:jwk` from a public JWK.
+    /// Build a `did:jwk` from a public JWK, or nil when the JWK is not a
+    /// usable public key - an unknown key type, or a known one missing the
+    /// members its own `kty` requires.
     ///
     /// The method-specific identifier is the base64url encoding of the JWK, so
     /// the same key must always serialize identically: WebCrypto bookkeeping
     /// (`ext`, `key_ops`) and any private key material are stripped, and
     /// members are emitted in a fixed order.
     ///
+    /// Minting refuses exactly what ``resolveDidJwk(_:)`` refuses - the same
+    /// ``isUsablePublicJwk(_:)`` check the parsing side applies (#339): a
+    /// `did:jwk` this method mints must resolve back to a usable key, since
+    /// the one-to-one key-to-identifier mapping is the whole method. A key
+    /// type with no defined required-member set is the case that cannot be
+    /// canonicalized at all - RFC 7638 names EC's/OKP's/RSA's members and
+    /// nothing else's - and keeping only `kty` (what
+    /// ``canonicalPublicJwk(_:)``'s default branch does for the resolving
+    /// side, where the usability check rejects the result anyway) would
+    /// collapse every key of that type into ONE identifier: every AKP
+    /// (ML-DSA) key shared a single DID. TODO: when ML-DSA support lands,
+    /// AKP gains its own required-member set - `alg`/`kty`/`pub`, RFC 9964
+    /// §6 - here and in ``canonicalPublicJwk(_:)``/``isUsablePublicJwk(_:)``.
+    ///
     /// - SeeAlso: [did:jwk](https://github.com/quartzjer/did-jwk/blob/main/spec.md)
-    public static func createDidJwk(_ publicKeyJwk: [String: String]) -> String {
+    public static func createDidJwk(_ publicKeyJwk: [String: String]) -> String? {
+        guard isUsablePublicJwk(publicKeyJwk) else { return nil }
         let canonical = canonicalPublicJwk(publicKeyJwk)
         let json = "{" + canonical.map { "\"\($0.0)\":\"\($0.1)\"" }.joined(separator: ",") + "}"
         return "did:jwk:" + EncryptedContainerBase64.urlEncode(Data(json.utf8))
@@ -411,16 +428,17 @@ public enum Did {
         case "RSA": required = ["e", "kty", "n"]
         // `oct` deliberately has NO required-member entry, unlike every
         // other recognised kty (review finding): it is symmetric SECRET
-        // material (`k` is a shared secret, not a public key), and every
-        // caller of this function - createDidJwk included - uses the result
-        // to build or compare a DID *identity*. A did:jwk minted from an
-        // `oct` JWK would otherwise embed that secret directly in the
-        // identifier string; falling to the `default` case below (just
-        // `kty`, no `k`) keeps it out, the same way isUsablePublicJwk
-        // already refuses to treat `oct` as usable on the resolving side.
-        // An unknown key type has no defined required set either; keeping
-        // only what is certainly part of every JWK is safer than guessing a
-        // wider one.
+        // material (`k` is a shared secret, not a public key), and this
+        // function's result is used to build or compare a DID *identity*.
+        // A did:jwk minted from an `oct` JWK would otherwise embed that
+        // secret directly in the identifier string; falling to the
+        // `default` case below (just `kty`, no `k`) keeps it out, the same
+        // way isUsablePublicJwk already refuses to treat `oct` as usable
+        // on the resolving side. createDidJwk no longer relies on that at
+        // all (#339): it refuses `oct` - and every other key type with no
+        // required-member set - before canonicalizing, so this default now
+        // serves only the resolving/parsing paths, where
+        // isUsablePublicJwk rejects its result immediately after.
         default: required = ["kty"]
         }
         return required.compactMap { member in jwk[member].map { (member, $0) } }

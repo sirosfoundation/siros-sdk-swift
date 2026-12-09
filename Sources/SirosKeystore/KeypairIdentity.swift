@@ -2,9 +2,6 @@
 
 import Foundation
 import SirosCredentials
-#if canImport(CryptoKit)
-import CryptoKit
-#endif
 
 /// How a holder key pair is turned into a DID and a local key id.
 ///
@@ -68,24 +65,40 @@ public struct KeypairIdentity: Sendable, Equatable {
     }
 }
 
-#if canImport(CryptoKit)
+// HolderIdentity needs no CryptoKit type of its own - only Foundation,
+// SirosCredentials and JwtHelpers - so the gate is the wider
+// "CryptoKit or swift-crypto's Crypto" one: the digest the thumbprint is
+// built from exists on both, and naming a key pair is exactly the part of
+// this module that must keep working (and stay tested) on Linux too.
+#if canImport(CryptoKit) || canImport(Crypto)
 
 enum HolderIdentity {
 
-    /// Derive a key pair's identity from its public JWK.
+    /// Derive a key pair's identity from its public JWK, or nil when the JWK
+    /// cannot name a key here.
     ///
     /// For ``DidKeyVersion/jwk`` the key id is a DID URL - DIIP binds the
     /// Holder with a `cnf.kid` naming a verification method of their DID
-    /// document, and `#0` is the only one a `did:jwk` document has. The legacy
-    /// versions keep the JWK thumbprint they have always used.
-    static func derive(publicJwk: [String: String], version: DidKeyVersion) -> KeypairIdentity {
+    /// document, and `#0` is the only one a `did:jwk` document has; a JWK
+    /// ``Did/createDidJwk(_:)`` refuses names no key. The legacy versions
+    /// keep the JWK thumbprint they have always used - their ONLY stable id:
+    /// RFC 7638 defines the thumbprint's members for EC and nothing else,
+    /// so a key of any other type has no deterministic id here at all.
+    ///
+    /// That nil is a refusal, never a cue to invent one (#339): the random
+    /// UUID this path used to fall back to named the same key pair
+    /// DIFFERENTLY on every launch, so a verifier that bound a credential
+    /// to the first launch's kid never matched the second launch's - an
+    /// identity has to be derived from the key or not exist, and a caller
+    /// that cannot name a key must fail and say so.
+    static func derive(publicJwk: [String: String], version: DidKeyVersion) -> KeypairIdentity? {
         switch version {
         case .jwk:
-            let did = Did.createDidJwk(publicJwk)
+            guard let did = Did.createDidJwk(publicJwk) else { return nil }
             return KeypairIdentity(did: did, kid: Did.didJwkKeyId(did))
         case .p256Pub, .jwkJcsPub:
             // did:key for the legacy versions; the thumbprint is the id.
-            let thumbprint = JwtHelpers.jwkThumbprint(publicJwk) ?? UUID().uuidString.lowercased()
+            guard let thumbprint = JwtHelpers.jwkThumbprint(publicJwk) else { return nil }
             return KeypairIdentity(did: didKey(publicJwk: publicJwk), kid: thumbprint)
         }
     }

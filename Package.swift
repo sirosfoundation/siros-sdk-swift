@@ -317,6 +317,15 @@ let package = Package(
                 // is correspondingly wrapped in `#if os(iOS)`.
                 .target(name: "siros_wscd_managerFFI", condition: .when(platforms: [.iOS])),
                 .product(name: "SwiftCBOR", package: "SwiftCBOR"),
+                // CryptoKit on Apple platforms; swift-crypto's API-identical
+                // `Crypto` on Linux, same as SirosCredentials/SirosWallet.
+                // The identity-naming half of this module (JwtHelpers'
+                // thumbprint, KeypairIdentity's HolderIdentity) needs only
+                // SHA-256, so it compiles and tests on Linux once the digest
+                // exists there; everything genuinely CryptoKit (the
+                // keystore itself, Secure Enclave, mdoc COSE) stays
+                // `#if canImport(CryptoKit)`-gated.
+                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
             ],
             path: "Sources/SirosKeystore"
         ),

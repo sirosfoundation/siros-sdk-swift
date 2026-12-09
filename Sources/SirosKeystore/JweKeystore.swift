@@ -124,12 +124,22 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     ///
     /// Paths that do not name an algorithm get P-256 until siros-wallet-core's
     /// `SigningKeyParams.algorithm` reaches them.
-    private func registerNewKey(curve: JoseEcCurve = .p256) -> (keyId: String, key: HolderKey) {
+    ///
+    /// Throws when the new key cannot be given a stable identity - see
+    /// ``HolderIdentity/derive(publicJwk:version:)``. A key this keystore
+    /// just generated is always EC, so in practice it always can; refusing
+    /// to fall back to a random id is still the point (#339): an unstable
+    /// kid breaks every binding made under the previous one.
+    private func registerNewKey(curve: JoseEcCurve = .p256) throws -> (keyId: String, key: HolderKey) {
         let privateKey = HolderKey(curve: curve)
-        let identity = HolderIdentity.derive(
+        guard let identity = HolderIdentity.derive(
             publicJwk: privateKey.publicJwk,
             version: didKeyVersion
-        )
+        ) else {
+            throw KeystoreError.cryptoError(
+                "Could not derive a stable identity for a new \(curve.jwsAlgorithm) key pair"
+            )
+        }
         keys[identity.kid] = privateKey
         keyDids[identity.kid] = identity.did
         return (identity.kid, privateKey)
@@ -307,7 +317,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         mutex.lock()
         defer { mutex.unlock() }
         try requireUnlocked()
-        return registerNewKey(curve: curve).keyId
+        return try registerNewKey(curve: curve).keyId
     }
 
     /// Sign `payload` into a compact JWS with the key's own `alg`. A requested
@@ -353,7 +363,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         if let keyId {
             return keys[keyId].map { (keyId, $0.publicJwk) }
         }
-        let (defaultId, key) = defaultKey()
+        let (defaultId, key) = try defaultKey()
         return (defaultId, key.publicJwk)
     }
 
@@ -393,9 +403,9 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         let keyId: String
         let key: HolderKey
         if freshKey {
-            (keyId, key) = registerNewKey()
+            (keyId, key) = try registerNewKey()
         } else {
-            (keyId, key) = defaultKey()
+            (keyId, key) = try defaultKey()
         }
 
         // DIIP requires the `jwt` proof type to carry the Holder's did:jwk as
@@ -417,9 +427,27 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         // For a keystore already on `DidKeyVersion.jwk` this is the same value
         // it stored - `createDidJwk` is deterministic over the canonical
         // public JWK - so nothing changes there.
+        //
+        // `createDidJwk` now refuses key types it cannot canonicalize
+        // (#339), so the DIIP shape can fail where it used to mint a
+        // colliding identifier. A refusal FAILS the proof rather than
+        // falling back to the embedded-jwk shape: `.didJwk` is what this
+        // issuance negotiated, and silently sending the HAIP form would
+        // hand the Issuer a proof that looks negotiated but is not - the
+        // same rule `WscdKeystoreAdapter.holderDid(forPublicKey:binding:)`
+        // already applies. In practice a HolderKey is always EC, whose
+        // did:jwk always mints.
         let binding = holderBinding ?? profile.holderBinding
         let publicJwk = key.publicJwk
-        let did = binding == .didJwk ? Did.createDidJwk(publicJwk) : nil
+        var did: String?
+        if binding == .didJwk {
+            guard let minted = Did.createDidJwk(publicJwk) else {
+                throw KeystoreError.cryptoError(
+                    "Could not derive a did:jwk for the negotiated DIIP holder binding"
+                )
+            }
+            did = minted
+        }
         var headerFields: [String: Any] = ["alg": key.jwsAlgorithm, "typ": "openid4vci-proof+jwt"]
         if let did {
             headerFields["kid"] = Did.didJwkKeyId(did)
@@ -936,7 +964,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         try requireUnlocked()
         var result: [KeypairInfo] = []
         for _ in 0..<count {
-            let (keyId, privateKey) = registerNewKey()
+            let (keyId, privateKey) = try registerNewKey()
             let jwk = privateKey.publicJwk
             // Convert [String: String] to [String: Any]
             var jwkAny: [String: Any] = [:]
@@ -962,7 +990,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         // this lock - NSLock isn't reentrant).
         var generated: [(keyId: String, privateKey: HolderKey)] = []
         for _ in 0..<count {
-            let (keyId, privateKey) = registerNewKey()
+            let (keyId, privateKey) = try registerNewKey()
             generated.append((keyId: keyId, privateKey: privateKey))
         }
 
@@ -1029,15 +1057,15 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
             }
             return found
         }
-        return defaultKey()
+        return try defaultKey()
     }
 
     /// The default key, created when there is none. Chosen once per unlocked session and then kept: a Swift
     /// `Dictionary`'s order changes as keys are added, so `keys.first` could name another key between the engine's
     /// `signing_key` and `sign` asks, and the proof would be signed by a key other than the one its header names.
-    private func defaultKey() -> (keyId: String, key: HolderKey) {
+    private func defaultKey() throws -> (keyId: String, key: HolderKey) {
         if let id = defaultKeyId, let key = keys[id] { return (id, key) }
-        let chosen = keys.keys.min().flatMap { id in keys[id].map { (keyId: id, key: $0) } } ?? registerNewKey()
+        let chosen = try keys.keys.min().flatMap { id in keys[id].map { (keyId: id, key: $0) } } ?? registerNewKey()
         defaultKeyId = chosen.keyId
         return chosen
     }
