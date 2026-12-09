@@ -36,4 +36,4 @@ cd ..
 xcodebuild -resolvePackageDependencies \
     -project SirosSampleApp.xcodeproj \
     -scheme SirosSampleApp \
-    -derivedDataPath "$CI_DERIVED_DATA_PATH"
+    -derivedDataPath "${CI_DERIVED_DATA_PATH:-/Volumes/workspace/DerivedData}"
