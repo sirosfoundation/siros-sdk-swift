@@ -173,6 +173,8 @@ repository holds no certificates or API keys.
   build. Xcode Cloud sets the build number itself.
 - It builds XcodeGen and generates `SirosSampleApp.xcodeproj`, which is not
   committed.
+- It resolves the Swift packages, because Xcode Cloud builds with automatic
+  package resolution turned off and `Package.resolved` is not committed.
 
 ### One-time setup
 
