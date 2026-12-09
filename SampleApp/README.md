@@ -173,8 +173,22 @@ repository holds no certificates or API keys.
   build. Xcode Cloud sets the build number itself.
 - It builds XcodeGen and generates `SirosSampleApp.xcodeproj`, which is not
   committed.
-- It resolves the Swift packages, because Xcode Cloud builds with automatic
-  package resolution turned off and `Package.resolved` is not committed.
+
+Xcode Cloud never resolves Swift packages itself: it uses the committed
+`SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`,
+which `xcodegen generate` leaves in place. The *Build Sample App* CI job builds
+against that file alone, so a PR that makes it stale fails there. To update it
+after a dependency change, on a Mac:
+
+```bash
+cd SampleApp
+xcodegen generate
+xcodebuild -resolvePackageDependencies -project SirosSampleApp.xcodeproj -scheme SirosSampleApp
+git add -f SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+```
+
+`-f` is needed only the first time: the file sits in a gitignored directory,
+and git keeps tracking it once added.
 
 ### One-time setup
 

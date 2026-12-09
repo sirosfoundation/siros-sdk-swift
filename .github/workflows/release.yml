@@ -86,12 +86,16 @@ jobs:
       - name: Build Sample App (iOS Simulator)
         working-directory: SampleApp
         run: |
+          # Without pipefail, `| tail` hides an xcodebuild failure.
+          set -o pipefail
           xcodebuild build \
             -project SirosSampleApp.xcodeproj \
             -scheme SirosSampleApp \
             -destination "platform=iOS Simulator,name=${DEVICE}" \
             -configuration Debug \
             -derivedDataPath build \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tail -20
 
