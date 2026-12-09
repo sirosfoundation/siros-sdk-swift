@@ -26,6 +26,9 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
 
     let mutex = NSLock()
     private var keys: [String: HolderKey] = [:]
+    /// The key unnamed proofs and the engine's unnamed `signing_key`/`sign` asks use, fixed for the unlocked session
+    /// once chosen (see `defaultKey()`).
+    private var defaultKeyId: String?
     var credentials: [Int64: String] = [:]
     private var presentationRecords: [Int64: String] = [:]
     private var _mainKey: SymmetricKey?
@@ -278,6 +281,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         mutex.lock()
         defer { mutex.unlock() }
         keys.removeAll()
+        defaultKeyId = nil
         credentials.removeAll()
         presentationRecords.removeAll()
         keyDids.removeAll()
@@ -349,8 +353,8 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         if let keyId {
             return keys[keyId].map { (keyId, $0.publicJwk) }
         }
-        let (defaultKeyId, key) = keys.first.map { ($0.key, $0.value) } ?? registerNewKey()
-        return (defaultKeyId, key.publicJwk)
+        let (defaultId, key) = defaultKey()
+        return (defaultId, key.publicJwk)
     }
 
     /// The curve of a JWS `algorithm` a holder key can be generated for.
@@ -390,10 +394,8 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         let key: HolderKey
         if freshKey {
             (keyId, key) = registerNewKey()
-        } else if let first = keys.first {
-            (keyId, key) = (first.key, first.value)
         } else {
-            (keyId, key) = registerNewKey()
+            (keyId, key) = defaultKey()
         }
 
         // DIIP requires the `jwt` proof type to carry the Holder's did:jwk as
@@ -1027,10 +1029,17 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
             }
             return found
         }
-        if let first = keys.first {
-            return (first.key, first.value)
-        }
-        return registerNewKey()
+        return defaultKey()
+    }
+
+    /// The default key, created when there is none. Chosen once per unlocked session and then kept: a Swift
+    /// `Dictionary`'s order changes as keys are added, so `keys.first` could name another key between the engine's
+    /// `signing_key` and `sign` asks, and the proof would be signed by a key other than the one its header names.
+    private func defaultKey() -> (keyId: String, key: HolderKey) {
+        if let id = defaultKeyId, let key = keys[id] { return (id, key) }
+        let chosen = keys.keys.min().flatMap { id in keys[id].map { (keyId: id, key: $0) } } ?? registerNewKey()
+        defaultKeyId = chosen.keyId
+        return chosen
     }
 
     private func filterDisclosures(_ disclosures: [String], claimNames: [String]) -> [String] {
@@ -1070,6 +1079,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
 
     private func loadKeypairs(from state: [String: Any]) {
         // Elements, not objects: one entry that is not an object must not hide the rest.
+        defaultKeyId = nil
         guard let keypairsArray = state["keypairs"] as? [Any] else { return }
         // Each key is read on its own curve; an entry on a curve this build does
         // not support is not loaded, and the export carries it verbatim.

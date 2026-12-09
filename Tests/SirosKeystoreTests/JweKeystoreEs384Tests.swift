@@ -150,6 +150,46 @@ final class JweKeystoreEs384Tests: XCTestCase {
         XCTAssertNil(unknown)
     }
 
+    func testTheUnnamedKeyStaysTheSameWhileKeysAreAdded() async throws {
+        let keystore = try await freshKeystore()
+        let first = try await keystore.publicKeyJwk(keyId: nil)
+        for _ in 0..<16 { _ = try await keystore.generateKey(algorithm: "ES384") }
+        let again = try await keystore.publicKeyJwk(keyId: nil)
+        XCTAssertEqual(again?.keyId, first?.keyId)
+        XCTAssertEqual(again?.jwk, first?.jwk)
+    }
+
+    func testProofPresentationAndKbJwtFollowTheSigningKeysAlgorithm() async throws {
+        let keystore = try await freshKeystore()
+        let p384 = try await keystore.generateKey(algorithm: "ES384")
+        _ = try await keystore.generateKey(algorithm: "ES256")
+        let jwk384 = try XCTUnwrap(keystore.publicKeyJwk(forKid: p384))
+
+        // An SD-JWT bound to the P-384 key by `cnf.jwk`, with an ES256 key also present.
+        let payload = EncryptedContainer.base64UrlEncode(try JSONSerialization.data(withJSONObject: ["cnf": ["jwk": jwk384]]))
+        let credential = "eyJhbGciOiJFUzI1NiJ9.\(payload).c2ln~"
+        let presentation = try await keystore.signVpToken(
+            credential: credential, disclosedClaims: nil, nonce: "n", audience: "https://v.example", kid: nil
+        )
+        let kbJwt = try XCTUnwrap(presentation.split(separator: "~", omittingEmptySubsequences: false).last.map(String.init))
+        let kb = try verifies(kbJwt, jwk: jwk384)
+        XCTAssertEqual(kb.alg, "ES384")
+        XCTAssertTrue(kb.valid, "the KB-JWT must be signed by the credential's cnf key")
+
+        let vp = try await keystore.signPresentation(nonce: "n", audience: "a", credentialIds: [], kid: p384)
+        let vpResult = try verifies(vp, jwk: jwk384)
+        XCTAssertEqual(vpResult.alg, "ES384")
+        XCTAssertTrue(vpResult.valid)
+
+        let proofKeystore = try await freshKeystore()
+        let proofKid = try await proofKeystore.generateKey(algorithm: "ES384")
+        let proofJwk = try XCTUnwrap(proofKeystore.publicKeyJwk(forKid: proofKid))
+        let proof = try await proofKeystore.generateProof(audience: "https://i.example", nonce: "n", freshKey: false, holderBinding: nil)
+        let proofResult = try verifies(proof, jwk: proofJwk)
+        XCTAssertEqual(proofResult.alg, "ES384")
+        XCTAssertTrue(proofResult.valid)
+    }
+
     // MARK: - privatedata
 
     func testAnEs384KeyIsWrittenWithItsRealAlgAndCrvAndReadBack() async throws {
