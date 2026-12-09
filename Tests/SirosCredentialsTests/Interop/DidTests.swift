@@ -15,7 +15,9 @@ final class DidTests: XCTestCase {
     // MARK: - did:jwk
 
     func testADidJwkRoundTripsBackToTheKeyItWasBuiltFrom() {
-        let did = Did.createDidJwk(p256Jwk)
+        guard let did = Did.createDidJwk(p256Jwk) else {
+            return XCTFail("a usable EC JWK must mint a did:jwk")
+        }
         XCTAssertTrue(did.hasPrefix("did:jwk:"))
 
         guard let document = Did.resolveDidJwk(did).document else {
@@ -27,7 +29,9 @@ final class DidTests: XCTestCase {
     }
 
     func testTheOnlyVerificationMethodOfADidJwkIsHashZero() {
-        let did = Did.createDidJwk(p256Jwk)
+        guard let did = Did.createDidJwk(p256Jwk) else {
+            return XCTFail("a usable EC JWK must mint a did:jwk")
+        }
         XCTAssertEqual(Did.didJwkKeyId(did), "\(did)#0")
         let document = Did.resolveDidJwk(did).document
         XCTAssertEqual(document?.authentication, ["\(did)#0"])
@@ -44,7 +48,10 @@ final class DidTests: XCTestCase {
         noisy["key_ops"] = "sign"
         XCTAssertEqual(Did.createDidJwk(noisy), Did.createDidJwk(p256Jwk))
 
-        let encoded = String(Did.createDidJwk(noisy).dropFirst("did:jwk:".count))
+        guard let did = Did.createDidJwk(noisy) else {
+            return XCTFail("a usable EC JWK mints a did:jwk regardless of bookkeeping members")
+        }
+        let encoded = String(did.dropFirst("did:jwk:".count))
         let decoded = String(data: EncryptedContainerBase64.urlDecode(encoded), encoding: .utf8) ?? ""
         XCTAssertFalse(decoded.contains("\"d\""), "no private key material in the DID")
         XCTAssertFalse(decoded.contains("key_ops"))
@@ -65,7 +72,10 @@ final class DidTests: XCTestCase {
         // Not arbitrary: it is RFC 7638's canonicalization and what
         // wallet-frontend emits, and the same key must yield the same DID on
         // every client reading the shared container.
-        let encoded = String(Did.createDidJwk(p256Jwk).dropFirst("did:jwk:".count))
+        guard let did = Did.createDidJwk(p256Jwk) else {
+            return XCTFail("a usable EC JWK must mint a did:jwk")
+        }
+        let encoded = String(did.dropFirst("did:jwk:".count))
         let decoded = String(data: EncryptedContainerBase64.urlDecode(encoded), encoding: .utf8)
         XCTAssertEqual(
             decoded,
@@ -110,19 +120,70 @@ final class DidTests: XCTestCase {
         XCTAssertNil(Did.resolveDidJwk(did).document)
     }
 
-    /// Regression (review finding): `createDidJwk` (MINTING, not resolving)
-    /// must not serialize an `oct` JWK's `k` secret into the identifier
-    /// string at all - `isUsablePublicJwk` rejecting `oct` on the resolving
-    /// side is too late once the secret is already embedded in a DID that
-    /// gets handed out/stored. canonicalPublicJwk's own table has no `oct`
-    /// entry, so this falls to the `kty`-only default and the secret never
-    /// reaches the output.
+    /// Regression (review finding, tightened by #339): `createDidJwk`
+    /// (MINTING, not resolving) must not serialize an `oct` JWK's `k`
+    /// secret into the identifier string at all - `isUsablePublicJwk`
+    /// rejecting `oct` on the resolving side is too late once the secret is
+    /// already embedded in a DID that gets handed out/stored. The mint used
+    /// to rely on canonicalPublicJwk's kty-only default to strip the `k`;
+    /// since #339 it refuses `oct` up front, so there is no minted
+    /// identifier to leak anything into at all.
     func testCreateDidJwkNeverEmbedsAnOctSecretInTheIdentifier() {
-        let did = Did.createDidJwk(["kty": "oct", "k": "shared-secret"])
-        let encoded = String(did.dropFirst("did:jwk:".count))
-        let decoded = String(data: EncryptedContainerBase64.urlDecode(encoded), encoding: .utf8) ?? ""
-        XCTAssertFalse(decoded.contains("shared-secret"), "the oct secret must never reach the minted identifier")
-        XCTAssertFalse(decoded.contains("\"k\""), "no k member at all, not just not this specific secret value")
+        XCTAssertNil(
+            Did.createDidJwk(["kty": "oct", "k": "shared-secret"]),
+            "oct is secret material, never a public key: no did:jwk may be minted from it"
+        )
+    }
+
+    /// Regression (#339): an unknown key type has no required-member set,
+    /// so minting used to canonicalize it down to its `kty` alone - which
+    /// collapses EVERY key of that type into one identifier: any two AKP
+    /// (ML-DSA, RFC 9964: `alg`/`kty`/`pub`) keys minted the SAME did:jwk,
+    /// `did:jwk:eyJrdHkiOiJBS1AifQ`. Minting must refuse instead. TODO when
+    /// ML-DSA lands: AKP gains its own required-member set (RFC 9964 §6) in
+    /// `canonicalPublicJwk`/`isUsablePublicJwk`, and this refusal - like the
+    /// usability check itself - starts passing it instead.
+    func testAnUnknownKeyTypeIsRefusedRatherThanCollapsedIntoOneIdentifier() {
+        let mldsa65 = ["kty": "AKP", "alg": "ML-DSA-65", "pub": "rHODQ5McAbFcdRzXhdF2h-RcgPcVwW1t7Xw2yXnLpV8B"]
+        let mldsa87 = ["kty": "AKP", "alg": "ML-DSA-87", "pub": "nbPIgXdhDP7fB7tU5w7dSYAhI1Vp7i2ufPIRRbBYwFYd"]
+        XCTAssertNil(
+            Did.createDidJwk(mldsa65),
+            "a key type with no defined required members cannot be canonicalized, so no DID may be minted"
+        )
+        XCTAssertNil(Did.createDidJwk(mldsa87))
+        XCTAssertFalse(Did.isUsablePublicJwk(mldsa65), "and the parse path refuses the same JWK")
+    }
+
+    /// Regression (#339): the mint never consulted the usability check the
+    /// parse path (`resolveDidJwk`) applies, so a JWK the parse path refuses
+    /// still minted a DID - one that resolved to nothing, since resolving it
+    /// runs that same check. Refusing exactly the same set keeps the
+    /// invariant the method exists for: every did:jwk it mints resolves back
+    /// to a usable public key.
+    func testCreateDidJwkRefusesExactlyWhatResolveDidJwkRefuses() {
+        // The JWKs the parse path refuses, each for its own reason.
+        XCTAssertNil(Did.createDidJwk(["kty": "EC", "crv": "P-256", "x": p256Jwk["x"]!]), "EC missing y")
+        XCTAssertNil(Did.createDidJwk(["kty": "EC"]), "EC missing everything")
+        XCTAssertNil(Did.createDidJwk(["kty": "oct", "k": "shared-secret"]), "oct is not a public key")
+        XCTAssertNil(Did.createDidJwk([:]), "no kty at all")
+
+        // And the invariant both directions: every DID the mint DOES
+        // produce resolves back to a usable key, for each key type with a
+        // defined required-member set.
+        let mintable: [[String: String]] = [
+            p256Jwk,
+            ["kty": "OKP", "crv": "Ed25519", "x": "atpZg0ebEKLf6H0aW0Crj_3tkKmDvb0hDgNZ7PU6EHY"],
+            ["kty": "RSA", "e": "AQAB", "n": "5tmUyTC-TOBlVyq5QPyBqrqcH2P6A9-nnDgT0EIU5rJ9"],
+        ]
+        for jwk in mintable {
+            guard let did = Did.createDidJwk(jwk) else {
+                return XCTFail("a key type with a defined required-member set mints: \(jwk["kty"] ?? "?")")
+            }
+            XCTAssertNotNil(
+                Did.resolveDidJwk(did).document,
+                "a minted did:jwk must resolve: \(did)"
+            )
+        }
     }
 
     /// Regression (review finding): private key material (`d`) embedded
@@ -206,7 +267,9 @@ final class DidTests: XCTestCase {
             await asked.record(did)
             return nil
         }
-        let did = Did.createDidJwk(p256Jwk)
+        guard let did = Did.createDidJwk(p256Jwk) else {
+            return XCTFail("a usable EC JWK must mint a did:jwk")
+        }
         let resolved = await resolver.resolve(did).document
         XCTAssertNotNil(resolved)
         let value = await asked.value
@@ -341,12 +404,16 @@ final class DidTests: XCTestCase {
     }
 
     func testASoleKeyStillResolvesWithoutAKid() {
-        let did = Did.createDidJwk(p256Jwk)
+        guard let did = Did.createDidJwk(p256Jwk) else {
+            return XCTFail("a usable EC JWK must mint a did:jwk")
+        }
         XCTAssertNotNil(Did.resolveDidJwk(did).document?.findPublicKey(kid: nil, relationship: .authentication))
     }
 
     func testAKidIsMatchedByFragmentWhenItIsNotTheFullDidUrl() {
-        let did = Did.createDidJwk(p256Jwk)
+        guard let did = Did.createDidJwk(p256Jwk) else {
+            return XCTFail("a usable EC JWK must mint a did:jwk")
+        }
         let document = Did.resolveDidJwk(did).document
         XCTAssertNotNil(document?.findPublicKey(kid: "#0", relationship: .authentication))
     }

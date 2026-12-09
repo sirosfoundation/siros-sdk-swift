@@ -227,7 +227,7 @@ final class HolderBindingTests: XCTestCase {
         let keystore = try await unlocked(.haip)
         let storedKid = try await keystore.generateKey()
         let stored = try XCTUnwrap(publicJwk(of: keystore, kid: storedKid))
-        let did = Did.createDidJwk(stored)
+        let did = try XCTUnwrap(Did.createDidJwk(stored))
 
         XCTAssertTrue(HolderIdentity.matches(storedKid: storedKid, publicJwk: stored, kid: Did.didJwkKeyId(did)))
         XCTAssertTrue(HolderIdentity.matches(storedKid: storedKid, publicJwk: stored, kid: did))
@@ -247,7 +247,7 @@ final class HolderBindingTests: XCTestCase {
         let stored = try XCTUnwrap(publicJwk(of: keystore, kid: storedKid))
 
         let otherKid = try await keystore.generateKey()
-        let otherDid = Did.createDidJwk(try XCTUnwrap(publicJwk(of: keystore, kid: otherKid)))
+        let otherDid = try XCTUnwrap(Did.createDidJwk(try XCTUnwrap(publicJwk(of: keystore, kid: otherKid))))
 
         XCTAssertFalse(
             HolderIdentity.matches(storedKid: storedKid, publicJwk: stored, kid: Did.didJwkKeyId(otherDid))

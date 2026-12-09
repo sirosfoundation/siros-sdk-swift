@@ -86,10 +86,14 @@ extension SirosWallet {
     /// Annex C) against its own embedded x5chain, then hands that chain to
     /// `evaluateIssuerTrust` for the actual trust decision - the issuance-
     /// time counterpart to `MdocProximitySession`'s presentation-time
-    /// readerAuth check. Returns nil (skip, don't block storage) if
-    /// `issuerAuth` has no x5chain or its signature doesn't verify,
-    /// mirroring that same "no badge, not untrusted" convention for a check
-    /// that can't even be attempted.
+    /// readerAuth check. Returns nil if `issuerAuth` has no x5chain or its
+    /// signature doesn't verify - a check that can't even be attempted.
+    /// Nil here does NOT mean "skip, don't block storage": the issuance
+    /// trust policy fails closed on it (`issuanceTrustRefusal` refuses the
+    /// whole issuance when mdoc trust comes back nil - see
+    /// `IssuanceTrustPolicy`), which is the correct behaviour for a
+    /// credential whose issuer badge could not be read at all (#339: the
+    /// code was already right, the doc comment was not).
     ///
     /// - Parameter issuerAuth: the credential's `issuerAuth` COSE_Sign1 4-element array.
     /// - Parameter docType: the credential's mdoc doctype, for VICAL docType enforcement.

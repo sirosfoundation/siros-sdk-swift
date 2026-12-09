@@ -1043,17 +1043,22 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         // cannot verify and report it as success.
         //
         // Checking only `kty` is not enough (review finding): a malformed
-        // WSCD export such as `{"kty": "EC"}` with no `x`/`y` would still
-        // mint a `did:jwk`, just one `Did.resolveDidJwk` itself rejects as
+        // WSCD export such as `{"kty": "EC"}` with no `x`/`y` must not
+        // mint a `did:jwk` `Did.resolveDidJwk` itself would reject as
         // unusable - sending a DIIP proof whose `iss`/`kid` cannot be
-        // resolved by anyone, including this wallet. Validating with the
-        // SAME check `resolveDidJwk` applies catches it here instead.
-        guard Did.isUsablePublicJwk(stringMembers) else {
+        // resolved by anyone, including this wallet. `createDidJwk` now
+        // enforces that SAME usability check itself and returns nil for
+        // what it refuses (#339), so the mint and the resolve cannot
+        // drift apart; the pre-check stays as the explicit statement of
+        // the rule at the boundary where untrusted WSCD output enters.
+        guard Did.isUsablePublicJwk(stringMembers),
+              let did = Did.createDidJwk(stringMembers)
+        else {
             throw KeystoreError.cryptoError(
                 "Could not derive a did:jwk for the negotiated DIIP holder binding"
             )
         }
-        return Did.createDidJwk(stringMembers)
+        return did
     }
 
     /// Translate SIROS's internal WSCD key-storage/user-authentication
