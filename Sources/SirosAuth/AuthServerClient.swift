@@ -352,7 +352,33 @@ public final class AuthServerClient: @unchecked Sendable {
         var allHeaders = headers
         allHeaders["Content-Type"] = "application/json"
         let bodyData = try JSONSerialization.data(withJSONObject: body)
-        let responseData = try await httpFn("POST", url, allHeaders, bodyData)
+        // One retry on the transport-level failure — the Kotlin twin's fix
+        // (siros-sdk-kotlin #472), the live finding of 2026-12-09: a delete
+        // flow's first token mint failed with the request never reaching
+        // the AS (the *.fly.dev DNS/TLS flake on the device's network; the
+        // AS's logs carried no request at all), the retry seconds later
+        // worked. THE INVARIANT: every POST this client makes to the AS is
+        // idempotent (the token mints issue a fresh token per call; the
+        // login steps are replayed by their callers anyway), so the retry
+        // can never duplicate a side effect. THE BOUNDARY: the AS's own HTTP
+        // error codes are NOT retried — the server answered, and the
+        // session-dead family (the 401, handleAsTokenFailure's contract)
+        // must surface immediately.
+        let responseData: Data
+        do {
+            responseData = try await httpFn("POST", url, allHeaders, bodyData)
+        } catch let error as SirosError {
+            // An HTTP-status failure is the server's answer: never retried.
+            throw error
+        } catch {
+            try await Task.sleep(nanoseconds: 250_000_000)
+            do {
+                responseData = try await httpFn("POST", url, allHeaders, bodyData)
+            } catch {
+                // The second transport failure surfaces — never swallowed.
+                throw error
+            }
+        }
         guard let json = try JSONSerialization.jsonObject(with: responseData) as? [String: Any] else {
             throw SirosError.auth(message: "Invalid JSON response")
         }
