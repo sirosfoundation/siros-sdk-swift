@@ -4633,6 +4633,11 @@ public struct SigningKeyParams {
      * SDJWT-10.1). Default false.
      */
     public var fresh: Bool
+    /**
+     * The JWS algorithm the key signs with: `ES256` (P-256) or `ES384` (P-384). A host
+     * without a key of this algorithm refuses; it never answers a key of another.
+     */
+    public var algorithm: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4652,11 +4657,16 @@ public struct SigningKeyParams {
          * Whether the host must answer with a FRESH key (the OID4VCI batch
          * rule: each credential in a batch binds to its own key —
          * SDJWT-10.1). Default false.
-         */fresh: Bool) {
+         */fresh: Bool, 
+        /**
+         * The JWS algorithm the key signs with: `ES256` (P-256) or `ES384` (P-384). A host
+         * without a key of this algorithm refuses; it never answers a key of another.
+         */algorithm: String) {
         self.flowId = flowId
         self.credentialConfigurationId = credentialConfigurationId
         self.keyId = keyId
         self.fresh = fresh
+        self.algorithm = algorithm
     }
 }
 
@@ -4676,6 +4686,9 @@ extension SigningKeyParams: Equatable, Hashable {
         if lhs.fresh != rhs.fresh {
             return false
         }
+        if lhs.algorithm != rhs.algorithm {
+            return false
+        }
         return true
     }
 
@@ -4684,6 +4697,7 @@ extension SigningKeyParams: Equatable, Hashable {
         hasher.combine(credentialConfigurationId)
         hasher.combine(keyId)
         hasher.combine(fresh)
+        hasher.combine(algorithm)
     }
 }
 
@@ -4698,7 +4712,8 @@ public struct FfiConverterTypeSigningKeyParams: FfiConverterRustBuffer {
                 flowId: FfiConverterString.read(from: &buf), 
                 credentialConfigurationId: FfiConverterOptionString.read(from: &buf), 
                 keyId: FfiConverterOptionString.read(from: &buf), 
-                fresh: FfiConverterBool.read(from: &buf)
+                fresh: FfiConverterBool.read(from: &buf), 
+                algorithm: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -4707,6 +4722,7 @@ public struct FfiConverterTypeSigningKeyParams: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.credentialConfigurationId, into: &buf)
         FfiConverterOptionString.write(value.keyId, into: &buf)
         FfiConverterBool.write(value.fresh, into: &buf)
+        FfiConverterString.write(value.algorithm, into: &buf)
     }
 }
 
