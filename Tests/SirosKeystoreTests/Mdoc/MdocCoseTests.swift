@@ -17,6 +17,44 @@ import CryptoKit
 /// already matches the COSE/JOSE wire format directly.
 final class MdocCoseTests: XCTestCase {
 
+    /// sirosfoundation/siros-sdk-swift#331: an unknown algorithm used to be
+    /// written as ES256 (-7). It must be refused before anything is signed.
+    func testSign1Detached_refusesAnUnknownAlgorithm_withoutSigning() async {
+        for algorithm in ["RS256", "ML-DSA-44", "", "ES256K"] {
+            let signed = SignCounter()
+            do {
+                _ = try await MdocCose.sign1Detached(algorithm: algorithm, payload: [1, 2, 3]) { _ in
+                    await signed.increment()
+                    return [UInt8](repeating: 0, count: 64)
+                }
+                XCTFail("\(algorithm) was mapped to a COSE alg")
+            } catch KeystoreError.invalidParameter(let message) {
+                XCTAssertTrue(message.hasSuffix(": \(algorithm)"), message)
+            } catch {
+                XCTFail("unexpected error \(error)")
+            }
+            let count = await signed.count
+            XCTAssertEqual(count, 0, "\(algorithm) reached the signer")
+        }
+    }
+
+    func testSign1Detached_writesTheCoseAlgOfEachKnownAlgorithm() async throws {
+        let expected: [(String, CBOR)] = [
+            ("ES256", .negativeInt(6)), // -7
+            ("ES384", .negativeInt(34)), // -35
+            ("ES512", .negativeInt(35)), // -36
+            ("EdDSA", .negativeInt(7)), // -8
+        ]
+        for (algorithm, alg) in expected {
+            let sign1 = try await MdocCose.sign1Detached(algorithm: algorithm, payload: [1]) { _ in [0] }
+            guard case .array(let arr) = sign1, case .byteString(let protectedBytes) = arr[0],
+                  let protected = try CBOR.decode(protectedBytes) else {
+                return XCTFail("not a COSE_Sign1")
+            }
+            XCTAssertEqual(protected[.unsignedInt(1)], alg, algorithm)
+        }
+    }
+
     #if canImport(CryptoKit)
     func testVerify1_acceptsASignatureProducedBySign1Detached() async throws {
         let keyPair = P256.Signing.PrivateKey()
@@ -60,3 +98,9 @@ final class MdocCoseTests: XCTestCase {
     }
     #endif
 }
+
+private actor SignCounter {
+    private(set) var count = 0
+    func increment() { count += 1 }
+}
+
