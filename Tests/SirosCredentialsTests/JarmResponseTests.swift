@@ -124,6 +124,28 @@ final class JarmResponseTests: XCTestCase {
         XCTAssertThrowsError(try encrypt(jwk(), enc: "A128CBC-HS256")) { XCTAssertEqual($0 as? JarmResponseError, .unsupportedEncryption("A128CBC-HS256")) }
     }
 
+    /// A P-384 verifier key: the ephemeral key is on P-384, and the verifier opens the response with its own key.
+    func testAP384VerifierKeyIsEncryptedToOnItsOwnCurve() throws {
+        let p384 = P384.KeyAgreement.PrivateKey()
+        var key = JoseEcdh.publicJwk(x963: p384.publicKey.x963Representation, curve: .p384)
+        key["kid"] = "verifier-p384"
+        for enc in ["A128GCM", "A256GCM"] {
+            let jwe = try JarmResponse.encrypt(vpToken: .string("tok"), state: nil, audience: "a", recipientJwk: key, alg: "ECDH-ES", enc: enc)
+            let epk = try XCTUnwrap(try header(of: jwe)["epk"] as? [String: Any])
+            XCTAssertEqual(epk["crv"] as? String, "P-384")
+            XCTAssertEqual(JoseEcdsa.base64UrlDecode(try XCTUnwrap(epk["x"] as? String))?.count, 48)
+            let plaintext = try CredentialResponseJwe.decrypt(
+                jwe, recipient: .p384(p384), expected: CredentialResponseEncryptionParams(alg: "ECDH-ES", enc: enc)
+            )
+            let claims = try XCTUnwrap(JSONSerialization.jsonObject(with: plaintext) as? [String: Any])
+            XCTAssertEqual(claims["vp_token"] as? String, "tok")
+        }
+        XCTAssertThrowsError(try JarmResponse.encrypt(
+            vpToken: .string("t"), state: nil, audience: "a", recipientJwk: ["kty": "EC", "crv": "P-521", "x": "AA", "y": "AA"],
+            alg: "ECDH-ES", enc: "A128GCM"
+        ))
+    }
+
     func testTheSelfCheckRefusesWhatTheEngineWouldRefuse() {
         func check(_ jwe: String, kid: String? = nil) throws { try JarmResponse.selfCheck(jwe, alg: "ECDH-ES", enc: "A128GCM", kid: kid) }
         let header = CredentialResponseJwe.encode(Data(#"{"alg":"ECDH-ES","enc":"A128GCM"}"#.utf8))

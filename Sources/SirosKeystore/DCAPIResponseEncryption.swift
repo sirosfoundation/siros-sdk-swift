@@ -4,6 +4,7 @@ import Foundation
 #if canImport(CryptoKit)
 import CryptoKit
 #endif
+import SirosCredentials
 
 /// Encrypts an OpenID4VP response for the `dc_api.jwt` response mode
 /// (OpenID4VP 1.0 Appendix A.3.2, "Response Encryption").
@@ -19,7 +20,8 @@ import CryptoKit
 /// Mirrors the Kotlin SDK's `DCAPIResponseEncryption` (Nimbus's
 /// `ECDHEncrypter`): ECDH-ES key agreement (RFC 7518 §4.6, "Direct Key
 /// Agreement" - no key-wrapping, the derived key IS the CEK) against the
-/// verifier's EC P-256 public key, A128GCM content encryption by default.
+/// verifier's EC P-256 or P-384 public key (the ephemeral key is on the
+/// verifier key's curve), A128GCM content encryption by default.
 /// This SDK has no JOSE library dependency, so both the Concat KDF (RFC 7518
 /// §4.6.2 / NIST SP 800-56A) and the JWE compact serialization are
 /// implemented directly here on top of CryptoKit, following the same
@@ -50,7 +52,7 @@ public enum DCAPIResponseEncryption {
     /// - Parameters:
     ///   - responseJson: the full response payload to encrypt, e.g. `{"vp_token": {...}}`.
     ///   - verifierJwk: the verifier's response-encryption public key (from
-    ///     `client_metadata.jwks`, the entry with `use: "enc"`) - MUST be an EC P-256 key.
+    ///     `client_metadata.jwks`, the entry with `use: "enc"`) - an EC P-256 or P-384 key.
     ///   - enc: the JWE content-encryption algorithm identifier. Defaults to `"A128GCM"`.
     /// - Returns: the compact-serialized JWE string.
     public static func encryptResponse(
@@ -58,16 +60,16 @@ public enum DCAPIResponseEncryption {
         verifierJwk: [String: Any],
         enc: String = "A128GCM"
     ) throws -> String {
-        guard (verifierJwk["kty"] as? String) == "EC",
-              (verifierJwk["crv"] as? String) == "P-256",
-              let xStr = verifierJwk["x"] as? String,
-              let yStr = verifierJwk["y"] as? String else {
+        let agreement: JoseEcdh.Agreement
+        do {
+            agreement = try JoseEcdh.agree(withRecipient: verifierJwk)
+        } catch {
             let kty = verifierJwk["kty"] as? String ?? "unknown"
-            throw KeystoreError.invalidParameter("DC API response encryption requires an EC P-256 verifier key, got \(kty)")
+            let crv = verifierJwk["crv"] as? String ?? "unknown"
+            throw KeystoreError.invalidParameter(
+                "DC API response encryption requires an EC P-256 or P-384 verifier key, got \(kty) \(crv)"
+            )
         }
-        let x = EncryptedContainer.base64UrlDecode(xStr)
-        let y = EncryptedContainer.base64UrlDecode(yStr)
-        let verifierPublicKey = try P256.KeyAgreement.PublicKey(x963Representation: Data([0x04]) + x + y)
 
         let keyDataLenBits: Int
         switch enc {
@@ -76,16 +78,9 @@ public enum DCAPIResponseEncryption {
         default: keyDataLenBits = 128
         }
 
-        // Ephemeral keypair for this single ECDH-ES key-agreement operation
-        // (RFC 7518 §4.6) - never reused across calls.
-        let ephemeralPrivate = P256.KeyAgreement.PrivateKey()
-        let ephemeralX963 = ephemeralPrivate.publicKey.x963Representation
-        let epk: [String: Any] = [
-            "kty": "EC",
-            "crv": "P-256",
-            "x": EncryptedContainer.base64UrlEncode(Data(ephemeralX963[1..<33])),
-            "y": EncryptedContainer.base64UrlEncode(Data(ephemeralX963[33..<65])),
-        ]
+        // The ephemeral key (RFC 7518 §4.6) is on the verifier key's curve and
+        // never reused across calls.
+        let epk: [String: Any] = agreement.epk
 
         var header: [String: Any] = [
             "alg": "ECDH-ES",
@@ -108,8 +103,7 @@ public enum DCAPIResponseEncryption {
         let headerB64 = EncryptedContainer.base64UrlEncode(headerData)
         let aad = Data(headerB64.utf8)
 
-        let sharedSecret = try ephemeralPrivate.sharedSecretFromKeyAgreement(with: verifierPublicKey)
-        let z = sharedSecret.withUnsafeBytes { Data($0) }
+        let z = Data(agreement.sharedSecret)
         let cek = SymmetricKey(data: concatKDF(z: z, algorithmId: enc, keyDataLenBits: keyDataLenBits))
 
         let nonce = AES.GCM.Nonce()

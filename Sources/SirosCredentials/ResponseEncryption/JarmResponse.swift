@@ -9,7 +9,7 @@ import Crypto
 
 /// Why a presentation response could not be encrypted. Carries no token and no key material.
 public enum JarmResponseError: Error, Sendable, Equatable {
-    /// The verifier key is not a public P-256 EC key usable for encryption.
+    /// The verifier key is not a public EC key on a supported curve (P-256, P-384) usable for encryption.
     case unusableKey(String)
     case unsupportedAlgorithm(String)
     case unsupportedEncryption(String)
@@ -66,7 +66,7 @@ public enum VpTokenValue: Sendable, Equatable {
 /// ever relays ciphertext: a JWE (compact) to the verifier's key whose payload is the JARM claims
 /// (`iss`, `aud`, `iat`, `exp`, `vp_token`, `state`).
 ///
-/// ECDH-ES (direct key agreement, RFC 7518 4.6) to a P-256 key with A128GCM or A256GCM. The protected
+/// ECDH-ES (direct key agreement, RFC 7518 4.6) to a P-256 or P-384 key with A128GCM or A256GCM. The protected
 /// header carries exactly the requested `alg` and `enc`, the verifier JWK's `kid` when it has one (a
 /// verifier finds its ephemeral decryption key by it), and the ephemeral `epk` (no `cty`: the plaintext is a JSON claims set, which JWE does not mark). The engine
 /// refuses a JWE whose header differs, so none of these is optional.
@@ -99,24 +99,22 @@ public enum JarmResponse {
         guard let audience, !audience.isEmpty else { throw JarmResponseError.missingAudience }
         guard alg == "ECDH-ES" else { throw JarmResponseError.unsupportedAlgorithm(alg) }
         guard supportedEncs.contains(enc) else { throw JarmResponseError.unsupportedEncryption(enc) }
-        let recipient = try publicKey(from: recipientJwk)
+        try checkRecipient(recipientJwk)
+        let agreement: JoseEcdh.Agreement
+        do {
+            agreement = try JoseEcdh.agree(withRecipient: recipientJwk)
+        } catch let JoseEcError.unsupportedKey(reason) {
+            throw JarmResponseError.unusableKey(reason)
+        }
         let plaintext = claims(vpToken: vpToken, state: state, audience: audience, issuedAt: issuedAt)
 
-        let ephemeral = P256.KeyAgreement.PrivateKey()
-        let point = ephemeral.publicKey.x963Representation
-        var header: [String: Any] = [
-            "alg": alg, "enc": enc,
-            "epk": [
-                "kty": "EC", "crv": "P-256",
-                "x": CredentialResponseJwe.encode(point.subdata(in: 1..<33)),
-                "y": CredentialResponseJwe.encode(point.subdata(in: 33..<65)),
-            ],
-        ]
+        // The ephemeral key is on the verifier key's own curve.
+        var header: [String: Any] = ["alg": alg, "enc": enc, "epk": agreement.epk]
         if let kid = recipientJwk["kid"] { header["kid"] = kid }
         let headerData = try JSONSerialization.data(withJSONObject: header, options: [.sortedKeys, .withoutEscapingSlashes])
         let protected = CredentialResponseJwe.encode(headerData)
 
-        let z = try ephemeral.sharedSecretFromKeyAgreement(with: recipient).withUnsafeBytes { Array($0) }
+        let z = agreement.sharedSecret
         let keyBytes = enc == "A256GCM" ? 32 : 16
         let cek = CredentialResponseJwe.concatKdf(z: z, algorithmId: enc, apu: Data(), apv: Data(), keyBits: keyBytes * 8)
         let box = try AES.GCM.seal(plaintext, using: SymmetricKey(data: cek), nonce: AES.GCM.Nonce(), authenticating: Data(protected.utf8))
@@ -146,17 +144,13 @@ public enum JarmResponse {
         }
     }
 
-    private static func publicKey(from jwk: [String: String]) throws -> P256.KeyAgreement.PublicKey {
-        guard jwk["kty"] == "EC", jwk["crv"] == "P-256" else { throw JarmResponseError.unusableKey("not an EC P-256 key") }
+    private static func checkRecipient(_ jwk: [String: String]) throws {
+        guard jwk["kty"] == "EC", JoseEcCurve(jwkCrv: jwk["crv"]) != nil else {
+            throw JarmResponseError.unusableKey("not an EC key on a supported curve")
+        }
         // A private key is never an encryption target; the engine refuses it too.
         guard jwk["d"] == nil else { throw JarmResponseError.unusableKey("a private key") }
         if let use = jwk["use"], use != "enc" { throw JarmResponseError.unusableKey("not for encryption") }
-        guard let x = jwk["x"].flatMap({ CredentialResponseJwe.decode($0) }), let y = jwk["y"].flatMap({ CredentialResponseJwe.decode($0) }),
-              x.count == 32, y.count == 32,
-              let key = try? P256.KeyAgreement.PublicKey(x963Representation: Data([4]) + x + y) else {
-            throw JarmResponseError.unusableKey("not a point on P-256")
-        }
-        return key
     }
 }
 

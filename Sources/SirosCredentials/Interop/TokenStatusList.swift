@@ -440,16 +440,17 @@ public actor TokenStatusListClient {
 
     /// Verify the token's signature with the issuer's published key.
     ///
-    /// Only ES256 is verified, which is the only algorithm DIIP admits. A
-    /// token signed with anything else - or by a key this wallet cannot
-    /// resolve - is reported as an unavailable status, never as a valid one.
+    /// ES256 and ES384 are verified: the token's own `alg` picks the curve and the issuer key must be on it. A token
+    /// signed with anything else - or by a key this wallet cannot resolve - is reported as an unavailable status,
+    /// never as a valid one.
     private func verifySignature(
         segments: [String],
         header: [String: Any],
         issuer: String?
     ) async -> VerificationOutcome {
-        guard header["alg"] as? String == "ES256" else {
-            return .failure("Unsupported Status List Token algorithm: \(header["alg"] as? String ?? "none")")
+        let alg = header["alg"] as? String
+        guard let curve = JoseEcCurve(jwsAlgorithm: alg) else {
+            return .failure("Unsupported Status List Token algorithm: \(alg ?? "none")")
         }
         guard let issuer, let resolveIssuerKey else {
             return .failure("No signing key available for the Status List Token")
@@ -459,33 +460,15 @@ public actor TokenStatusListClient {
         }
         // kty/crv checked explicitly, not inferred from x/y merely being
         // present (review finding): a JWKS entry for a different key type or
-        // purpose - an RSA key, or an EC key on a different curve - that
-        // happens to also carry members named `x`/`y` would otherwise still
-        // be imported and treated as valid ES256/P-256 material.
-        guard jwk["kty"] == "EC", jwk["crv"] == "P-256" else {
-            return .failure("Status List Token signing key is not an EC P-256 public key")
-        }
-        guard let x = jwk["x"], let y = jwk["y"] else {
-            return .failure("Status List Token signing key is not an EC public key")
-        }
-
-        let xData = EncryptedContainerBase64.urlDecode(x)
-        let yData = EncryptedContainerBase64.urlDecode(y)
-        guard xData.count == 32, yData.count == 32 else {
-            return .failure("Status List Token signing key is not a P-256 public key")
-        }
-        guard let publicKey = try? P256.Signing.PublicKey(
-            x963Representation: Data([0x04]) + xData + yData
-        ) else {
-            return .failure("Status List Token signing key could not be imported")
+        // purpose - an RSA key, or an EC key on a different curve than the
+        // token's `alg` names - is never imported as signing material.
+        guard let publicKey = JoseEcdsa.x963(fromJwk: jwk, curve: curve) else {
+            return .failure("Status List Token signing key is not an EC \(curve.jwkCrv) public key")
         }
 
         let signature = EncryptedContainerBase64.urlDecode(segments[2])
-        guard let parsed = try? P256.Signing.ECDSASignature(rawRepresentation: signature) else {
-            return .failure("Status List Token signature is malformed")
-        }
         let signingInput = Data("\(segments[0]).\(segments[1])".utf8)
-        guard publicKey.isValidSignature(parsed, for: signingInput) else {
+        guard (try? JoseEcdsa.verify(alg: alg, publicKeyX963: publicKey, signature: signature, signingInput: signingInput)) == true else {
             return .failure("Status List Token signature is not valid")
         }
         return .success

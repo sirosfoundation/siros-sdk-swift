@@ -7,6 +7,7 @@ import CryptoKit
 #if canImport(Security)
 import Security
 #endif
+import SirosCredentials
 
 /// Thrown when a W3C Digital Credentials API request cannot be parsed, or
 /// (for the signed/multisigned protocol variant) its JWS signature fails
@@ -110,8 +111,9 @@ public struct DCAPIRequest: @unchecked Sendable {
 /// legitimate relying party) is a separate, later step - the existing AuthZEN
 /// trust-evaluation call, unchanged from the redirect-flow presentation path.
 ///
-/// Only ES256 (P-256) signing keys are supported for the signed variant, for
-/// both the `x5c` and bare `jwk` header shapes - the Kotlin SDK's Nimbus-based
+/// ES256 (P-256) and ES384 (P-384) signing keys are supported for the signed
+/// variant, for both the `x5c` and bare `jwk` header shapes; the JWS's own
+/// `alg` picks the curve and the key must be on it - the Kotlin SDK's Nimbus-based
 /// port also supports RS256/RSA, but this SDK has no JOSE/RSA library
 /// dependency anywhere and CryptoKit itself has no RSA signature-verification
 /// API, so adding one purely for this rarely-used JWS variant was judged
@@ -227,27 +229,31 @@ public enum DCAPIRequestParser {
         signingInput: Data
     ) throws {
         #if canImport(CryptoKit) && canImport(Security)
+        // A compact JWS always names its `alg` (RFC 7515 §4.1.1); a missing
+        // one is refused, never read as ES256.
         let alg = header["alg"] as? String
-        guard alg == nil || alg == "ES256" else {
-            throw DCAPIRequestException("Unsupported DC API request signing algorithm: \(alg ?? "")")
+        guard let curve = JoseEcCurve(jwsAlgorithm: alg) else {
+            throw DCAPIRequestException("Unsupported DC API request signing algorithm: \(alg ?? "<missing>")")
         }
 
         let publicKeyBytes: Data
         if let x5cChain, let leaf = x5cChain.first {
             publicKeyBytes = try ecPublicKeyBytes(fromCertBase64: leaf)
         } else if let headerJwk {
-            publicKeyBytes = try ecPublicKeyBytes(fromJwk: headerJwk)
+            guard let point = JoseEcdsa.x963(fromJwk: headerJwk, curve: curve) else {
+                throw DCAPIRequestException("DC API request signing JWK is not an EC \(curve.jwkCrv) key")
+            }
+            publicKeyBytes = point
         } else {
             throw DCAPIRequestException(
                 "DC API signed request header has neither x5c nor jwk - cannot verify signature"
             )
         }
 
-        guard let publicKey = try? P256.Signing.PublicKey(x963Representation: publicKeyBytes) else {
-            throw DCAPIRequestException("Failed to parse DC API request's signing public key")
+        guard JoseEcCurve(x963PointLength: publicKeyBytes.count) == curve else {
+            throw DCAPIRequestException("DC API request's signing key is not a \(curve.jwkCrv) key")
         }
-        guard let ecdsaSignature = try? P256.Signing.ECDSASignature(rawRepresentation: signature),
-              publicKey.isValidSignature(ecdsaSignature, for: signingInput) else {
+        guard (try? JoseEcdsa.verify(alg: alg, publicKeyX963: publicKeyBytes, signature: signature, signingInput: signingInput)) == true else {
             throw DCAPIRequestException("DC API signed request JWS signature verification failed")
         }
         #else
@@ -275,17 +281,6 @@ public enum DCAPIRequestParser {
         return rep
     }
     #endif
-
-    private static func ecPublicKeyBytes(fromJwk jwk: [String: Any]) throws -> Data {
-        guard (jwk["kty"] as? String) == "EC",
-              let xStr = jwk["x"] as? String,
-              let yStr = jwk["y"] as? String,
-              let x = base64UrlDecode(xStr),
-              let y = base64UrlDecode(yStr) else {
-            throw DCAPIRequestException("Unsupported DC API request signing JWK type")
-        }
-        return Data([0x04]) + x + y
-    }
 
     // MARK: - Base64 helpers (deliberately self-contained rather than
     // depending on `SirosKeystore`'s internal `EncryptedContainer`
