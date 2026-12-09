@@ -35,7 +35,7 @@ public struct CredentialResponseEncryptionParams: Sendable, Equatable {
     public var isSupported: Bool { Self.supportedAlgs.contains(alg) && Self.supportedEncs.contains(enc) }
 }
 
-/// A Credential Response JWE (compact serialization) opened with a recipient P-256 key:
+/// A Credential Response JWE (compact serialization) opened with a recipient P-256 or P-384 key:
 /// ECDH-ES (RFC 7518 section 4.6) with the content encryptions A128GCM, A256GCM,
 /// A128CBC-HS256 and A256CBC-HS512, directly or with AES Key Wrap (`ECDH-ES+A128KW`,
 /// `ECDH-ES+A192KW`, `ECDH-ES+A256KW`, RFC 3394).
@@ -47,6 +47,16 @@ public enum CredentialResponseJwe {
     public static func decrypt(
         _ compact: String,
         recipient: P256.KeyAgreement.PrivateKey,
+        expected: CredentialResponseEncryptionParams? = nil
+    ) throws -> Data {
+        try decrypt(compact, recipient: .p256(recipient), expected: expected)
+    }
+
+    /// Decrypt `compact` with `recipient` on any supported curve. The sender's ephemeral key must be on the
+    /// recipient's curve.
+    public static func decrypt(
+        _ compact: String,
+        recipient: JoseEcdhPrivateKey,
         expected: CredentialResponseEncryptionParams? = nil
     ) throws -> Data {
         let parts = compact.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
@@ -78,22 +88,15 @@ public enum CredentialResponseJwe {
         guard let epk = header["epk"] as? [String: Any], epk["kty"] as? String == "EC" else {
             throw CredentialResponseJweError.malformed("epk is missing")
         }
-        guard epk["crv"] as? String == "P-256" else { throw CredentialResponseJweError.unsupportedCurve }
-        guard let x = (epk["x"] as? String).flatMap(decode), let y = (epk["y"] as? String).flatMap(decode),
-              x.count == 32, y.count == 32 else {
-            throw CredentialResponseJweError.malformed("epk is not a P-256 point")
+        let curve = recipient.curve
+        guard epk["crv"] as? String == curve.jwkCrv else { throw CredentialResponseJweError.unsupportedCurve }
+        guard let point = JoseEcdsa.x963(fromJwk: epk, curve: curve) else {
+            throw CredentialResponseJweError.malformed("epk is not a \(curve.jwkCrv) point")
         }
-        let ephemeral: P256.KeyAgreement.PublicKey
-        do {
-            ephemeral = try P256.KeyAgreement.PublicKey(x963Representation: Data([4] + x + y))
-        } catch {
+        let z: [UInt8]
+        do { z = try recipient.sharedSecret(withEphemeralX963: point) } catch {
             throw CredentialResponseJweError.malformed("epk is not on the curve")
         }
-        let secret: SharedSecret
-        do { secret = try recipient.sharedSecretFromKeyAgreement(with: ephemeral) } catch {
-            throw CredentialResponseJweError.authenticationFailed
-        }
-        let z = secret.withUnsafeBytes { Array($0) }
 
         let apu = (header["apu"] as? String).flatMap(decode) ?? Data()
         let apv = (header["apv"] as? String).flatMap(decode) ?? Data()

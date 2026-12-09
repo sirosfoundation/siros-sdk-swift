@@ -134,6 +134,20 @@ final class CredentialResponseJweTests: XCTestCase {
         )) { XCTAssertEqual($0 as? CredentialResponseJweError, .unsupportedCurve) }
     }
 
+    /// A P-384 recipient: a JWE whose ephemeral key is on P-384 opens; one on P-256 is refused as the wrong curve.
+    func testAP384RecipientOpensP384AndRefusesP256() throws {
+        let recipient = JoseEcdhPrivateKey(curve: .p384)
+        var jwk: [String: String] = recipient.publicJwk
+        jwk["kid"] = "r"
+        let jwe = try JarmResponse.encrypt(vpToken: .string("tok"), state: nil, audience: "a", recipientJwk: jwk, alg: "ECDH-ES", enc: "A256GCM")
+        XCTAssertNoThrow(try CredentialResponseJwe.decrypt(jwe, recipient: recipient))
+
+        let p256Recipient = JoseEcdhPrivateKey(curve: .p256)
+        XCTAssertThrowsError(try CredentialResponseJwe.decrypt(jwe, recipient: p256Recipient)) {
+            XCTAssertEqual($0 as? CredentialResponseJweError, .unsupportedCurve)
+        }
+    }
+
     /// RFC 7518 section 4.6.1.1: the ephemeral key is public. A header whose `epk` carries `d` exposes its private half to
     /// the relay, so the response is refused before any key agreement.
     func testAnEphemeralKeyWithAPrivateMemberIsRefused() throws {

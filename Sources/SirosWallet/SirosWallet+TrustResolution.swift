@@ -185,8 +185,8 @@ extension SirosWallet {
     /// verifies under some OTHER method than the one the kid names fails
     /// closed rather than being accepted.
     ///
-    /// ES256 (P-256, `alg: "ES256"`) and EdDSA (Ed25519, `alg: "EdDSA"`)
-    /// signing keys are supported - RSA is not, matching
+    /// ES256 (P-256, `alg: "ES256"`), ES384 (P-384, `alg: "ES384"`) and
+    /// EdDSA (Ed25519, `alg: "EdDSA"`) signing keys are supported - RSA is not, matching
     /// `DCAPIRequestParser`'s existing JWS-verification precedent: this SDK
     /// has no JOSE/RSA library dependency and CryptoKit itself has no RSA
     /// signature-verification API (the Kotlin SDK's Nimbus-based port also
@@ -232,7 +232,7 @@ extension SirosWallet {
         // finding), which would accept a malformed/non-conformant
         // request_jwt this method's contract explicitly rejects.
         let alg = header["alg"] as? String
-        guard alg == "ES256" || alg == "EdDSA" else {
+        guard JoseEcCurve(jwsAlgorithm: alg) != nil || alg == "EdDSA" else {
             throw SirosError.wallet(message: "Unsupported request_jwt signing algorithm: \(alg ?? "<missing>")")
         }
         let signingInput = Data((parts[0] + "." + parts[1]).utf8)
@@ -305,18 +305,16 @@ extension SirosWallet {
         // The verification primitive is selected by the JWS's OWN declared
         // `alg`, not merely by the candidate key's `kty` - a JWK's kty alone
         // must never pick the algorithm (classic JOSE algorithm-confusion
-        // class), so an EC key is only tried for `alg: "ES256"` and an
-        // OKP/Ed25519 key only for `alg: "EdDSA"`, matching the exact
+        // class), so an EC key is only tried for an ECDSA `alg` and only on
+        // the curve that `alg` names (a P-256 key never verifies ES384), and
+        // an OKP/Ed25519 key only for `alg: "EdDSA"`, matching the exact
         // non-nil `alg` already required above (review finding).
         let verified: Bool
         switch (jwk["kty"] as? String, alg) {
-        case ("EC", "ES256"):
-            verified = (try? Self.ecPublicKeyBytesForTrustResolution(fromJwk: jwk)).flatMap { publicKeyBytes in
-                (try? P256.Signing.PublicKey(x963Representation: publicKeyBytes)).flatMap { publicKey in
-                    (try? P256.Signing.ECDSASignature(rawRepresentation: signature)).map { ecdsaSignature in
-                        publicKey.isValidSignature(ecdsaSignature, for: signingInput)
-                    }
-                }
+        case ("EC", _) where JoseEcCurve(jwsAlgorithm: alg) != nil:
+            let curve = JoseEcCurve(jwsAlgorithm: alg)!
+            verified = JoseEcdsa.x963(fromJwk: jwk, curve: curve).flatMap { publicKeyBytes in
+                try? JoseEcdsa.verify(alg: alg, publicKeyX963: publicKeyBytes, signature: signature, signingInput: signingInput)
             } ?? false
         case ("OKP", "EdDSA"):
             verified = (jwk["crv"] as? String) == "Ed25519"
@@ -401,24 +399,5 @@ extension SirosWallet {
             .replacingOccurrences(of: "_", with: "/")
         while base64.count % 4 != 0 { base64 += "=" }
         return Data(base64Encoded: base64)
-    }
-
-    private static func ecPublicKeyBytesForTrustResolution(fromJwk jwk: [String: Any]) throws -> Data {
-        // crv must be checked, not just kty == "EC": P256.Signing.PublicKey
-        // only ever reconstructs a P-256 key regardless of what curve the
-        // JWK actually claims, so a malformed JWK labeled "EC" with a
-        // DIFFERENT curve (e.g. P-384/P-521) but carrying byte strings that
-        // happen to decode without erroring would otherwise be silently
-        // reinterpreted as P-256 and forwarded to the PDP as a semantically
-        // different key than the one actually named (review finding).
-        guard (jwk["kty"] as? String) == "EC",
-              (jwk["crv"] as? String) == "P-256",
-              let xStr = jwk["x"] as? String,
-              let yStr = jwk["y"] as? String,
-              let x = base64UrlDecodeForTrustResolution(xStr),
-              let y = base64UrlDecodeForTrustResolution(yStr) else {
-            throw SirosError.wallet(message: "Unsupported did: verification method JWK type")
-        }
-        return Data([0x04]) + x + y
     }
 }

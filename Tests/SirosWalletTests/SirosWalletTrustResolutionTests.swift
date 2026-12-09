@@ -822,4 +822,65 @@ final class SirosWalletTrustResolutionTests: XCTestCase {
 
         XCTAssertTrue(log.calls.isEmpty, "must not call resolve or evaluate without resolution_subject_id")
     }
+
+    // MARK: - ES384 (P-384) verifiers
+
+    private func p384Jwk(for publicKey: P384.Signing.PublicKey) -> [String: Any] {
+        let x963 = publicKey.x963Representation
+        return ["kty": "EC", "crv": "P-384", "x": base64UrlEncode(x963[1..<49]), "y": base64UrlEncode(x963[49..<97])]
+    }
+
+    private func signRequestJwtEs384(privateKey: P384.Signing.PrivateKey, kid: String, alg: String = "ES384") throws -> String {
+        let headerB64 = base64UrlEncode(try JSONSerialization.data(withJSONObject: ["alg": alg, "kid": kid]))
+        let payloadB64 = base64UrlEncode(try JSONSerialization.data(withJSONObject: ["client_id": "did:web:verifier.example.com"]))
+        let signingInput = Data("\(headerB64).\(payloadB64)".utf8)
+        let signature = try privateKey.signature(for: signingInput)
+        return "\(headerB64).\(payloadB64).\(base64UrlEncode(signature.rawRepresentation))"
+    }
+
+    private func evaluateDidVerifier(jwt: String, jwk: [String: Any], flowId: String) async -> [String] {
+        let didDocument: [String: Any] = [
+            "decision": true,
+            "context": ["trust_metadata": ["verificationMethod": [["id": "did:web:verifier.example.com#key-1", "publicKeyJwk": jwk]]]],
+        ]
+        let log = RequestLog()
+        let wallet = makeWallet(log: log, resolveResponse: didDocument)
+        let engine = WalletEngineSession(baseUrl: "https://wallet.example.com", tenantId: "t")
+        await wallet.handleTrustEvaluation(engine: engine, flowId: flowId, payload: [
+            "request": [
+                "subject_id": "did:web:verifier.example.com",
+                "subject_type": "credential_verifier",
+                "requires_resolution": true,
+                "request_jwt": jwt,
+                "resolution_subject_id": "did:web:verifier.example.com",
+            ],
+        ])
+        return log.calls.map(\.path)
+    }
+
+    func testHandleTrustEvaluationResolvesAnEs384DidVerifier() async throws {
+        let key = P384.Signing.PrivateKey()
+        let jwt = try signRequestJwtEs384(privateKey: key, kid: "did:web:verifier.example.com#key-1")
+
+        let paths = await evaluateDidVerifier(jwt: jwt, jwk: p384Jwk(for: key.publicKey), flowId: "flow-es384")
+
+        XCTAssertEqual(paths, ["/v1/resolve", "/v1/evaluate"])
+    }
+
+    func testHandleTrustEvaluationFailsClosedWhenAnEs384SignatureClaimsEs256() async throws {
+        let key = P384.Signing.PrivateKey()
+        let jwt = try signRequestJwtEs384(privateKey: key, kid: "did:web:verifier.example.com#key-1", alg: "ES256")
+
+        let paths = await evaluateDidVerifier(jwt: jwt, jwk: p384Jwk(for: key.publicKey), flowId: "flow-es384-as-es256")
+
+        XCTAssertEqual(paths, ["/v1/resolve"], "an ES256 header over a P-384 key must never reach /v1/evaluate")
+    }
+
+    func testHandleTrustEvaluationFailsClosedForEs384UnderAP256Key() async throws {
+        let jwt = try signRequestJwtEs384(privateKey: P384.Signing.PrivateKey(), kid: "did:web:verifier.example.com#key-1")
+
+        let paths = await evaluateDidVerifier(jwt: jwt, jwk: jwk(for: P256.Signing.PrivateKey().publicKey), flowId: "flow-es384-p256")
+
+        XCTAssertEqual(paths, ["/v1/resolve"])
+    }
 }
