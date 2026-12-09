@@ -32,13 +32,19 @@ public enum MdocCose {
 
     private static let headerAlgorithm: UInt64 = 1
 
-    private static func algorithmValue(_ algorithm: String) -> Int64 {
+    /// The COSE `alg` for `algorithm`. `algorithm` is the signing key's own
+    /// reported algorithm (e.g. `WscdKeystoreAdapter`'s `key.algorithm`), so
+    /// an unknown name is refused: mapping it to ES256 would put an `alg` in
+    /// the protected header that the signature does not use. Matches the
+    /// Kotlin SDK's `MdocCose.algorithmValue`.
+    private static func algorithmValue(_ algorithm: String) throws -> Int64 {
         switch algorithm.uppercased() {
         case "ES256": return algES256
         case "ES384": return algES384
         case "ES512": return algES512
         case "EDDSA", "ED25519": return algEdDSA
-        default: return algES256
+        default:
+            throw KeystoreError.invalidParameter("Unsupported mdoc COSE signing algorithm: \(algorithm)")
         }
     }
 
@@ -64,12 +70,14 @@ public enum MdocCose {
     ///
     /// - Parameter signer: signs raw bytes with the device key; must return a
     ///   raw (not DER) signature for ECDSA algorithms.
+    /// - Throws: `KeystoreError.invalidParameter` for an algorithm with no
+    ///   COSE identifier here, before `signer` is called.
     public static func sign1Detached(
         algorithm: String,
         payload: [UInt8],
         signer: (@Sendable ([UInt8]) async throws -> [UInt8])
     ) async throws -> CBOR {
-        let algValue = algorithmValue(algorithm)
+        let algValue = try algorithmValue(algorithm)
 
         let protectedHeaders: CBOR = .map([.unsignedInt(headerAlgorithm): negativeSafe(algValue)])
         let protectedBytes = protectedHeaders.encode()
