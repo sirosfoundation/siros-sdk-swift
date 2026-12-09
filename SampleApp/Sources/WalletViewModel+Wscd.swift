@@ -47,7 +47,8 @@ extension WalletViewModel {
                     request: RegisterLifecycleRequest(
                         pluginId: pluginId,
                         contextId: contextId,
-                        factorKind: factorKind
+                        factorKind: factorKind,
+                        algorithm: "ES256"
                     )
                 )
                 lifecycleState = regOutcome.state
@@ -108,7 +109,8 @@ extension WalletViewModel {
                 let outcome = try await manager.rotateLifecycle(
                     request: RotateLifecycleRequest(
                         pluginId: selectedPluginId,
-                        contextId: ctxId
+                        contextId: ctxId,
+                        algorithm: "ES256"
                     )
                 )
                 lifecycleState = outcome.state

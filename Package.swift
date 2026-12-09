@@ -282,12 +282,12 @@ let package = Package(
         // XCFramework's module.modulemap).
         .binaryTarget(
             name: "siros_wscd_managerFFI",
-            // v0.14.2 (2026-11-16): the softkey write-through security fix -
-            // KeyBackingStore + FileKeyBackingStore, every generated key
-            // durable BEFORE generate_key returns (the 2026-11-14 on-device
-            // orphaned-key class). Also the softkey_keys_file config surface.
-            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.14.2/siros_wscd_manager.xcframework.zip",
-            checksum: "82d74db009ace62495cae414457172491f41e73943fac4508693ea60fa1cd6db"
+            // v0.15.0 (2026-12-09): ES384 keys alongside ES256
+            // (`FfiAlgorithm.es384`, served by softkey and the Android
+            // Keystore TEE; the Secure Enclave stays P-256), and the lifecycle
+            // requests carry the key algorithm.
+            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.15.0/siros_wscd_manager.xcframework.zip",
+            checksum: "641bed457c9852f79e8a5fac18c7bb597300db0e94b2b57094e0c506c00aad05"
         ),
 
         // --- Keystore: JWE-encrypted key management ---

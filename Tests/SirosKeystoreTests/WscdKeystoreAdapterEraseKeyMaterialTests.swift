@@ -161,7 +161,7 @@ final class WscdKeystoreAdapterEraseKeyMaterialTests: XCTestCase {
         XCTAssertFalse(erased.value, "the erase must wait for the migration in flight")
 
         do {
-            _ = try await adapter.registerLifecycle(request: RegisterLifecycleRequest(pluginId: "p", contextId: "c", factorKind: .opaque))
+            _ = try await adapter.registerLifecycle(request: RegisterLifecycleRequest(pluginId: "p", contextId: "c", factorKind: .opaque, algorithm: "ES256"))
             XCTFail("a lifecycle operation after the erase began must be refused by the gate")
         } catch KeystoreError.locked {}
         do {
