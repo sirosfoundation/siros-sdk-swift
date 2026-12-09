@@ -210,6 +210,8 @@ jobs:
             -project SirosSampleApp.xcodeproj \
             -scheme SirosSampleApp \
             -destination "platform=iOS Simulator,name=${DEVICE}" \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
             CODE_SIGNING_ALLOWED=NO
       - name: Run Sample App unit tests
         working-directory: SampleApp
@@ -218,6 +220,8 @@ jobs:
             -project SirosSampleApp.xcodeproj \
             -scheme SirosSampleApp \
             -destination "platform=iOS Simulator,name=${DEVICE}" \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
             CODE_SIGNING_ALLOWED=NO
 
   lint:
