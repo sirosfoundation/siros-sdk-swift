@@ -17,7 +17,7 @@ public enum DidKeyVersion: String, Sendable, CaseIterable {
     /// `<did>#0`. What DIIP requires of a Holder, and the default.
     case jwk
 
-    /// `did:key` with the P-256 multicodec, key id being the JWK thumbprint.
+    /// `did:key` with the key's curve multicodec, key id being the JWK thumbprint.
     /// Predates DIIP; kept so a wallet already holding credentials bound to
     /// one keeps working.
     case p256Pub = "p256-pub"
@@ -90,17 +90,26 @@ enum HolderIdentity {
         }
     }
 
-    /// `did:key` with the P-256 multicodec (0x1200), base58btc-encoded - the
-    /// pre-DIIP identifier this SDK and wallet-frontend used.
+    /// `did:key` of an EC public JWK, base58btc-encoded - the pre-DIIP
+    /// identifier this SDK and wallet-frontend used. The multicodec follows the
+    /// JWK's `crv`: `p256-pub` (0x1200) or `p384-pub` (0x1201). Empty for any
+    /// other curve, or for coordinates that are not the curve's width.
     static func didKey(publicJwk: [String: String]) -> String {
-        guard let x = publicJwk["x"], let y = publicJwk["y"] else { return "" }
+        guard let curve = JoseEcCurve(jwkCrv: publicJwk["crv"]),
+              let x = publicJwk["x"], let y = publicJwk["y"] else { return "" }
         let xData = [UInt8](EncryptedContainer.base64UrlDecode(x))
         let yData = [UInt8](EncryptedContainer.base64UrlDecode(y))
-        guard xData.count == 32, yData.count == 32 else { return "" }
+        guard xData.count == curve.coordinateBytes, yData.count == curve.coordinateBytes,
+              let last = yData.last else { return "" }
+        // The multicodec code as an unsigned varint.
+        let codec: [UInt8]
+        switch curve {
+        case .p256: codec = [0x80, 0x24]
+        case .p384: codec = [0x81, 0x24]
+        }
         // Compressed point: 0x02/0x03 by the parity of y, then x.
-        let prefix: UInt8 = (yData[31] & 1) == 1 ? 0x03 : 0x02
-        let multicodec: [UInt8] = [0x80, 0x24] + [prefix] + xData
-        return "did:key:z" + base58btc(multicodec)
+        let prefix: UInt8 = (last & 1) == 1 ? 0x03 : 0x02
+        return "did:key:z" + base58btc(codec + [prefix] + xData)
     }
 
     private static let base58Alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
