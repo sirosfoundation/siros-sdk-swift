@@ -81,7 +81,7 @@ public extension WscdAuthProvider {
 ///
 /// Usage:
 /// ```swift
-/// let config = FfiWscdConfig(defaultPlugin: "softkey")
+/// let config = FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: "")
 /// let signer = try UniFFISigner(config: config)
 /// let keystore = WscdKeystoreAdapter(signer: signer)
 /// ```

@@ -66,7 +66,7 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
     }
 
     private func signer(_ backend: SecureEnclaveKeystoreBackend) throws -> UniFFISigner {
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "apple-se"))
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "apple-se", softkeyKeysFile: ""))
         try signer.registerAppleSecureEnclavePlugin(backend: backend)
         return signer
     }
