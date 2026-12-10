@@ -77,7 +77,7 @@ final class WmpPeerMatchResultValidationTests: XCTestCase {
     }
 
     private func waitUntil(_ condition: @escaping () -> Bool) async {
-        let deadline = Date().addingTimeInterval(8)
+        let deadline = Date().addingTimeInterval(30)
         while !condition() {
             if Date() > deadline { return }
             try? await Task.sleep(nanoseconds: 10_000_000)

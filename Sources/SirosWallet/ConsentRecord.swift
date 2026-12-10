@@ -17,12 +17,6 @@ struct ConsentedSelection: Equatable, Sendable {
     let queryId: String?
     let credentialId: String
     let claims: Set<String>?
-
-    init(queryId: String?, credentialId: String, claims: Set<String>?) {
-        self.queryId = queryId
-        self.credentialId = credentialId
-        self.claims = claims
-    }
 }
 
 /// The selection the wallet recorded for one flow: what a later
@@ -36,10 +30,6 @@ struct ConsentRecord: Equatable, Sendable {
     /// The recorded selections, in the order they were recorded: the answer's
     /// order (one presented token per selection, the first query's first).
     let selections: [ConsentedSelection]
-
-    init(selections: [ConsentedSelection]) {
-        self.selections = selections
-    }
 
     /// Whether `queryId`/`credentialId` was part of this consent at all.
     func contains(queryId: String?, credentialId: String) -> Bool {
