@@ -173,6 +173,11 @@ final class TransactionDataRefusalTests: XCTestCase {
     func testWmpAnswersAsBeforeWithoutTransactionData() async throws {
         for member in [nil, "[]"] {
             let (wallet, keystore, _) = try await makeWallet()
+            // A recorded consent to present NO credential (the empty
+            // selection) answers the bare-VP path this test exercises; a
+            // missing record would fail the sub-flow (OpenID4x §3.2.5 after
+            // spec #102).
+            wallet.recordConsent(flowId: "f1", matchResults: [], selectedIds: [])
             let result = try await wallet.handleWmpSignRequest(flowId: "f1", params: try wmpParams(transactionData: member))
             XCTAssertEqual(result.vpToken, "legacy-token")
             XCTAssertEqual(keystore.calls, ["signPresentation"])

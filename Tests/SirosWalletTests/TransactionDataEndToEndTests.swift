@@ -323,6 +323,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     func testEngineDeclineSignsNothingAndIsLogged() async throws {
         let f = try await fixture()
         f.consent.answer = false
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         let sender = Sender()
         await f.wallet.handleSignRequest(engine: sender, msg: try engineMessage())
         XCTAssertNil(sender.sent.first?.vpToken)
@@ -360,6 +361,9 @@ final class TransactionDataEndToEndTests: XCTestCase {
             batchId: 2, instanceId: 0
         ))
         let refs = #"[{"credential_query_id":"pay","credential_id":"1"},{"credential_query_id":"pay","credential_id":"2"}]"#
+        // The recorded selection names TWO credentials for the one query the
+        // transaction is bound to: refused, never a silently ambiguous pair.
+        grantConsent(f.wallet, flow: "f1", selections: [(queryId: "pay", credentialId: 1, claims: []), (queryId: "pay", credentialId: 2, claims: [])])
         let sender = Sender()
         await f.wallet.handleSignRequest(engine: sender, msg: try engineMessage(refs: refs))
         XCTAssertNil(sender.sent.first?.vpToken)
@@ -394,6 +398,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// What the user is shown and what is logged is the evaluated identity, not the protocol audience.
     func testTheShownAndLoggedVerifierIsTheEvaluatedIdentity() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         f.wallet.lock.lock()
         f.wallet.lastTrustResults["f1"] = TrustResult(trusted: true, entityName: "Shop AB (verified)", identifier: audience)
         f.wallet.lock.unlock()
@@ -489,6 +494,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testWmpSessionKeepsItsOwnSetting() async throws {
         let on = try await fixture()                      // session started enabled
+        grantConsent(on.wallet, flow: "f1", credentialIds: [1])
         on.wallet.transactionDataEnabled = false
         _ = try await on.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
         let off = try await fixture(enabled: false)       // session started disabled
@@ -522,6 +528,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     func testASignThatAppliedDifferentFactorsIsARefusalAndIsLogged() async throws {
         let f = try await fixture()
         f.keystore.signer.applied = [AuthenticationFactor(.possession, "key_in_remote_wscd"), AuthenticationFactor(.knowledge, "pin_less_than_6_digits")]
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         do { _ = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams()); XCTFail("must not produce a token") }
         catch SirosError.transactionData(let e) { XCTAssertEqual(e.reason, .insufficientAuthenticationFactors) }
         let log = await f.wallet.transactionLog()
@@ -560,6 +567,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testTheDefaultLogIsNotCarriedToTheNextAccount() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         _ = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
         let before = await f.wallet.transactionLog()
         XCTAssertEqual(before.count, 1)
@@ -570,6 +578,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testAHostSuppliedLogStoreSurvivesAnAccountBoundary() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         _ = await f.wallet.transactionLog()               // the default store is created first
         let store = InMemoryTransactionLogStore()
         f.wallet.setTransactionLogStore(store)
@@ -604,6 +613,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// The pre-consent probe asks the WSCD about the key that will sign, once per bound credential.
     func testTheCapabilityOfTheSigningKeyIsAskedBeforeConsent() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         _ = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
         XCTAssertEqual(f.keystore.capabilityQueries, ["k1"])
     }
@@ -617,6 +627,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         XCTAssertEqual(engine.events.all, ["consent", "sign"], "engine")
 
         let wmp = try await fixture()
+        grantConsent(wmp.wallet, flow: "f1", credentialIds: [1])
         _ = try await wmp.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
         XCTAssertEqual(wmp.events.all, ["consent", "sign"], "WMP")
 
@@ -640,6 +651,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testTheKeyThatWasValidatedIsTheKeyThatSigns() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         f.consent.whileDeciding = { [keystore = f.keystore] in
             // While the user decides, the first key in the keystore changes (a software key appears).
             keystore.keys = [KeyInfo(keyId: "k-software", algorithm: "ES256", pluginId: "softkey"), KeyInfo(keyId: "k1", algorithm: "ES256", pluginId: "r2ps")]
@@ -650,6 +662,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testACredentialThatChangesWhileTheUserDecidesIsRefused() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         f.consent.whileDeciding = { [store = f.store] in
             await store.save(StoredCredential(id: 1, format: "dc+sd-jwt", raw: "e30.e30.c2ln~", metadata: CredentialMetadata(name: "Other", vct: "urn:other", doctype: nil), batchId: 1, instanceId: 0))
         }
@@ -679,12 +692,14 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testConsentIsLoggedOnlyAfterSigningSucceeds() async throws {
         let ok = try await fixture()
+        grantConsent(ok.wallet, flow: "f1", credentialIds: [1])
         _ = try await ok.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
         let okLog = await ok.wallet.transactionLog()
         XCTAssertEqual(okLog.map(\.outcome), [.consented])
 
         let failing = try await fixture()
         failing.keystore.failSigning = true
+        grantConsent(failing.wallet, flow: "f1", credentialIds: [1])
         do { _ = try await failing.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams()); XCTFail() } catch {}
         let failLog = await failing.wallet.transactionLog()
         XCTAssertEqual(failLog.map(\.outcome), [.refused])
@@ -701,6 +716,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// A presentation still in flight when the account changes must not write into the next account's log.
     func testALateRecordIsNotWrittenIntoTheNextAccountsLog() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         f.consent.whileDeciding = { [wallet = f.wallet] in wallet.resetDefaultTransactionLogStore() }   // logout during the decision
         _ = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
         let next = await f.wallet.transactionLog()
@@ -718,6 +734,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// A presentation without a transaction must not leave its start record for a later flow to claim.
     func testAPlainPresentationConsumesItsOwnStartRecord() async throws {
         let f = try await fixture()                       // start record: enabled
+        grantConsent(f.wallet, flow: "plain", credentialIds: [1])
         await f.wallet.handleSignRequest(engine: Sender(), msg: try plainMessage(flow: "plain"))
         f.wallet.transactionDataEnabled = false
         f.wallet.snapshotTransactionDataEnablement()      // the next flow started disabled
@@ -834,6 +851,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         final class Holder: @unchecked Sendable { var task: Task<Void, Never>? }
         let holder = Holder()
         f.consent.whileDeciding = { holder.task?.cancel() }
+        grantConsent(f.wallet, flow: "gone", credentialIds: [1])
         let sender = Sender()
         let msg = try engineMessage(flow: "gone")
         let task = Task { await f.wallet.handleSignRequest(engine: sender, msg: msg) }
@@ -910,6 +928,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// A refusal raised before the service runs (here a malformed integrity claim) is logged exactly once.
     func testAPreServiceRefusalIsLoggedOnce() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         let badPayload = b64(#"{"vct":"\#(vct)","vct#integrity":5}"#)
         await f.store.save(StoredCredential(
             id: 1, format: "dc+sd-jwt", raw: "eyJhbGciOiJFUzI1NiJ9.\(badPayload).c2ln~", metadata: CredentialMetadata(name: "Visa card", vct: vct, doctype: nil),
@@ -976,6 +995,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     func testAUsersOwnDeclineIsNotReportedAsAnError() async throws {
         let f = try await fixture()
         f.consent.answer = false
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         let sender = Sender()
         await f.wallet.handleSignRequest(engine: sender, msg: try engineMessage())
         XCTAssertNil(sender.sent.first?.vpToken)
@@ -994,6 +1014,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
             func entries() async -> [TransactionLogEntry] { [] }
         }
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         f.wallet.setTransactionLogStore(Failing())
         _ = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
         XCTAssertEqual(f.listener.logFailures, 1)
@@ -1039,7 +1060,13 @@ final class TransactionDataEndToEndTests: XCTestCase {
             (queryId: "pay", credentialId: 1, claims: [["given_name"], ["family_name"]]),
         ])
         await f.wallet.handleSignRequest(engine: Sender(), msg: try engineMessage(refs: refs))
-        XCTAssertEqual(f.consent.requests.first?.attributes, [TransactionConsentAttributes(credentialName: "Visa card", claims: ["given_name", "family_name"])])
+        let shown = try XCTUnwrap(f.consent.requests.first?.attributes)
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertEqual(shown.first?.credentialName, "Visa card")
+        // The record's claims are a SET (the recorded-claims derivation dedupes
+        // paths): the shown attributes carry exactly those claims, in no order
+        // the wallet promises.
+        XCTAssertEqual(Set(try XCTUnwrap(shown.first?.claims)), ["given_name", "family_name"])
     }
 
     func testNonScaPresentationUsesTheUnchangedPath() async throws {
@@ -1076,6 +1103,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// token; the JWE decrypts to the query-grouped `vp_token`, and the consent is recorded as consented.
     func testAWmpTransactionPresentationInJwtModeIsEncryptedAndRecorded() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         let verifier = P256.KeyAgreement.PrivateKey()
         let point = verifier.publicKey.x963Representation
         let jwk = ["kty": "EC", "crv": "P-256", "kid": "v1",
@@ -1099,6 +1127,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// consent is NOT recorded as consented.
     func testAnEncryptionFailureAfterSigningReturnsNothingAndIsNotRecordedAsConsented() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         do {
             _ = try await f.wallet.handleWmpSignRequest(flowId: "f1", params: try jwtParams(jwk: ["kty": "EC", "crv": "P-256", "x": "AAAA"]))
             XCTFail("an unusable verifier key must not produce a presentation")
@@ -1141,6 +1170,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testWmpProducesAContractKbJwt() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         let result = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
         try assertVerifierContract(try kbClaims(try XCTUnwrap(result.vpToken)), responseMode: "direct_post", nonce: "n-1", aud: audience)
     }
@@ -1148,6 +1178,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// Through the sub-flow handler the profile calls, not just the helper.
     func testWmpSignSubFlowHandlerRoutesTransactionDataToTheScaPath() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         let result = try await f.wallet.handleWmpSignRequest(flowId: "f1", params: try wmpParams())
         try assertVerifierContract(try kbClaims(try XCTUnwrap(result.vpToken)), responseMode: "direct_post", nonce: "n-1", aud: audience)
         XCTAssertEqual(f.keystore.scaCalls, 1)
@@ -1189,6 +1220,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// `OpenID4xProfile.handleSignRequest`'s catch block).
     func testWmpAnswersCleanlyWhenTheUserCancelsThePin() async throws {
         let f = try await fixture()
+        grantConsent(f.wallet, flow: "f1", credentialIds: [1])
         f.keystore.signer.scaError = TransactionDataError(.declined, detail: "the user cancelled the authentication")
         do {
             _ = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
