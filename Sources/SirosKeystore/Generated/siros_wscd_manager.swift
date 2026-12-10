@@ -884,6 +884,19 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
      */
     func signWithFactors(kid: String, data: Data, algorithm: FfiAlgorithm, options: FfiSignOptions, auth: FfiAuthCallback, progress: FfiProgressCallback) throws  -> FfiSignOutcome
     
+    /**
+     * Which key forms the named registered plugin can generate and hold —
+     * the plugin's own side-effect-free report, for a host SDK's
+     * selection policy (hardware first, software fallback) to order
+     * candidates BEFORE generating, instead of discovering a plugin's
+     * refusal by trial. The form is coarser than the algorithm: a
+     * plugin listing [`FfiKeyForm::Okp`] may still refuse a particular
+     * OKP algorithm (`Ed448` has no implementation in this crate), so
+     * this narrows candidates, it does not replace each algorithm's own
+     * `Unsupported` refusal.
+     */
+    func supportedKeyForms(pluginId: String) throws  -> [FfiKeyForm]
+    
 }
 open class FfiWscdManager: FfiWscdManagerProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1507,6 +1520,27 @@ open func signWithFactors(kid: String, data: Data, algorithm: FfiAlgorithm, opti
 })
 }
     
+    /**
+     * Which key forms the named registered plugin can generate and hold —
+     * the plugin's own side-effect-free report, for a host SDK's
+     * selection policy (hardware first, software fallback) to order
+     * candidates BEFORE generating, instead of discovering a plugin's
+     * refusal by trial. The form is coarser than the algorithm: a
+     * plugin listing [`FfiKeyForm::Okp`] may still refuse a particular
+     * OKP algorithm (`Ed448` has no implementation in this crate), so
+     * this narrows candidates, it does not replace each algorithm's own
+     * `Unsupported` refusal.
+     */
+open func supportedKeyForms(pluginId: String)throws  -> [FfiKeyForm]  {
+    return try  FfiConverterSequenceTypeFfiKeyForm.lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
+        uniffiCallStatus in
+    uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_supported_key_forms(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(pluginId),uniffiCallStatus
+    )
+})
+}
+    
 
     
 }
@@ -2066,60 +2100,6 @@ public func FfiConverterTypeFfiDestructionOutcome_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeFfiDestructionOutcome_lower(_ value: FfiDestructionOutcome) -> RustBuffer {
     return FfiConverterTypeFfiDestructionOutcome.lower(value)
-}
-
-
-public struct FfiEcPublicKey: Equatable, Hashable {
-    public var x: Data
-    public var y: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(x: Data, y: Data) {
-        self.x = x
-        self.y = y
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FfiEcPublicKey: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFfiEcPublicKey: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiEcPublicKey {
-        return
-            try FfiEcPublicKey(
-                x: FfiConverterData.read(from: &buf), 
-                y: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FfiEcPublicKey, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.x, into: &buf)
-        FfiConverterData.write(value.y, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiEcPublicKey_lift(_ buf: RustBuffer) throws -> FfiEcPublicKey {
-    return try FfiConverterTypeFfiEcPublicKey.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiEcPublicKey_lower(_ value: FfiEcPublicKey) -> RustBuffer {
-    return FfiConverterTypeFfiEcPublicKey.lower(value)
 }
 
 
@@ -3125,7 +3105,21 @@ public enum FfiAlgorithm: Equatable, Hashable {
      * `android-keystore` (TEE only); every other plugin refuses it.
      */
     case es384
+    /**
+     * Legacy polymorphic EdDSA — has always meant Ed25519 here; see
+     * [`InternalAlgorithm::EdDSA`]. Prefer `Ed25519`.
+     */
     case edDsa
+    /**
+     * Ed25519, fully specified (RFC 8037 §3.1). Served by `softkey`.
+     */
+    case ed25519
+    /**
+     * Ed448 (RFC 8037 §3.1, `crv` `Ed448`). No plugin serves it yet:
+     * every one refuses it with `Unsupported` rather than making an
+     * Ed25519 key for it.
+     */
+    case ed448
     /**
      * See [`InternalAlgorithm::Bls12381G1Schnorr`] — BBS key binding,
      * COSE -65609. Only the `fido2` plugin can serve this, and only on
@@ -3159,7 +3153,11 @@ public struct FfiConverterTypeFfiAlgorithm: FfiConverterRustBuffer {
         
         case 3: return .edDsa
         
-        case 4: return .bls12381G1Schnorr
+        case 4: return .ed25519
+        
+        case 5: return .ed448
+        
+        case 6: return .bls12381G1Schnorr
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -3181,8 +3179,16 @@ public struct FfiConverterTypeFfiAlgorithm: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case .bls12381G1Schnorr:
+        case .ed25519:
             writeInt(&buf, Int32(4))
+        
+        
+        case .ed448:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .bls12381G1Schnorr:
+            writeInt(&buf, Int32(6))
         
         }
     }
@@ -3879,6 +3885,98 @@ public func FfiConverterTypeFfiFactorKind_lower(_ value: FfiFactorKind) -> RustB
 
 
 
+/**
+ * The JWK/COSE key *form* of a public key — see
+ * [`crate::types::KeyForm`]. This is the vocabulary plugins report
+ * (see `supported_key_forms` on [`FfiWscdManager`]) so a host SDK can
+ * order plugins — hardware first, software fallback — before
+ * generating, instead of discovering refusals by trial.
+ */
+
+public enum FfiKeyForm: Equatable, Hashable {
+    
+    /**
+     * Two-coordinate EC point — JWK `kty` `EC` (RFC 7518 §6.2),
+     * COSE_Key kty 2 (RFC 9053 §7.1).
+     */
+    case ec2
+    /**
+     * Octet key pair — JWK `kty` `OKP` (`crv`, `x`; RFC 8037 §2),
+     * COSE_Key kty 1 (RFC 9053 §7.2).
+     */
+    case okp
+    /**
+     * Algorithm key pair — JWK `kty` `AKP` (`alg`, `pub` REQUIRED;
+     * RFC 9964 §3), COSE_Key kty 7 with `pub` at label -1.
+     */
+    case akp
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiKeyForm: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiKeyForm: FfiConverterRustBuffer {
+    typealias SwiftType = FfiKeyForm
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiKeyForm {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ec2
+        
+        case 2: return .okp
+        
+        case 3: return .akp
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiKeyForm, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ec2:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .okp:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .akp:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiKeyForm_lift(_ buf: RustBuffer) throws -> FfiKeyForm {
+    return try FfiConverterTypeFfiKeyForm.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiKeyForm_lower(_ value: FfiKeyForm) -> RustBuffer {
+    return FfiConverterTypeFfiKeyForm.lower(value)
+}
+
+
+
 
 public enum FfiKeyStorageType: Equatable, Hashable {
     
@@ -4315,6 +4413,131 @@ public func FfiConverterTypeFfiPinFailure_lift(_ buf: RustBuffer) throws -> FfiP
 #endif
 public func FfiConverterTypeFfiPinFailure_lower(_ value: FfiPinFailure) -> RustBuffer {
     return FfiConverterTypeFfiPinFailure.lower(value)
+}
+
+
+
+/**
+ * A public key in whichever of the three key forms it takes — the FFI
+ * counterpart of [`crate::preview_sign_protocol::CosePublicKey`] and the
+ * same three forms [`FfiKeyForm`] names.
+ *
+ * **Design: a tagged enum of the key forms, not serialized JWK bytes.**
+ * The alternative — a single `String`/bytes carrying a serialized JWK —
+ * would make every host SDK parse JSON a second time to learn which
+ * members the key even has, and would let a malformed JWK cross the
+ * boundary only to fail (or worse, be mis-read) later. The tagged enum
+ * is a typed pattern match in Kotlin (sealed class) and Swift (enum
+ * with associated values), cannot name a form it doesn't have, and its
+ * variant fields ARE the JWK/COSE members under their registered names
+ * (`crv`, `x`, `y`, `alg`, `pub`), so a host that wants the JWK rebuilds
+ * it without any mapping table. One type then carries every key form
+ * this crate's algorithm vocabulary names — EC2 today, OKP for
+ * Ed25519/Ed448 (RFC 8037 §2, §3.1), AKP for the ML-DSA parameter sets
+ * (RFC 9964 §3) — instead of growing a new record per form the way the
+ * old x/y-only [`FfiEcPublicKey`] (replaced by this type,
+ * siros-wscd-manager#176) would have.
+ */
+
+public enum FfiPublicKey: Equatable, Hashable {
+    
+    /**
+     * A two-coordinate EC point — COSE_Key kty 2 (RFC 9053 §7.1), JWK
+     * `kty` `EC`. `crv` is the JWK curve name (`"P-256"`, `"P-384"`,
+     * `"BLS12381G1"`).
+     */
+    case ec2(crv: String, x: Data, y: Data
+    )
+    /**
+     * An octet key pair — COSE_Key kty 1 (RFC 9053 §7.2), JWK `kty`
+     * `OKP` (RFC 8037 §2: the curve is a REQUIRED member — an Ed448 key
+     * is `crv` `"Ed448"`, never a bare `x`). `x` is the public key
+     * octet string.
+     */
+    case okp(crv: String, x: Data
+    )
+    /**
+     * An algorithm key pair — COSE_Key kty 7, JWK `kty` `AKP` (RFC 9964
+     * §3). `alg` is the JOSE algorithm name (`"ML-DSA-44"`, `"ML-DSA-65"`,
+     * `"ML-DSA-87"`; RFC 9964 §8.1.1) and `pub` the raw public key
+     * bytes — the two must travel together because `pub`'s meaning is
+     * fixed only by `alg` (RFC 9964 §7.4).
+     */
+    case akp(alg: String, pub: Data
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiPublicKey: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiPublicKey: FfiConverterRustBuffer {
+    typealias SwiftType = FfiPublicKey
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiPublicKey {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ec2(crv: try FfiConverterString.read(from: &buf), x: try FfiConverterData.read(from: &buf), y: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 2: return .okp(crv: try FfiConverterString.read(from: &buf), x: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 3: return .akp(alg: try FfiConverterString.read(from: &buf), pub: try FfiConverterData.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiPublicKey, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .ec2(crv,x,y):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(crv, into: &buf)
+            FfiConverterData.write(x, into: &buf)
+            FfiConverterData.write(y, into: &buf)
+            
+        
+        case let .okp(crv,x):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(crv, into: &buf)
+            FfiConverterData.write(x, into: &buf)
+            
+        
+        case let .akp(alg,pub):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(alg, into: &buf)
+            FfiConverterData.write(pub, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiPublicKey_lift(_ buf: RustBuffer) throws -> FfiPublicKey {
+    return try FfiConverterTypeFfiPublicKey.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiPublicKey_lower(_ value: FfiPublicKey) -> RustBuffer {
+    return FfiConverterTypeFfiPublicKey.lower(value)
 }
 
 
@@ -5980,6 +6203,31 @@ fileprivate struct FfiConverterSequenceTypeFfiKeyInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFfiKeyForm: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiKeyForm]
+
+    public static func write(_ value: [FfiKeyForm], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiKeyForm.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiKeyForm] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiKeyForm]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiKeyForm.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDictionaryStringBool: FfiConverterRustBuffer {
     public static func write(_ value: [String: Bool], into buf: inout [UInt8]) {
         let len = Int32(value.count)
@@ -6003,14 +6251,17 @@ fileprivate struct FfiConverterDictionaryStringBool: FfiConverterRustBuffer {
     }
 }
 /**
- * Decode an EC2 COSE_Key (kty=2) into its (x, y) coordinates. Exposed to
- * native SDKs so a [`FfiCtap2Transport`] implementation can reuse this
- * crate's COSE parsing instead of shipping its own.
+ * Decode a COSE_Key into a [`FfiPublicKey`], whichever key form it
+ * names — EC2 (kty 2), OKP (kty 1) or AKP (kty 7). Exposed to native
+ * SDKs so a [`FfiCtap2Transport`] implementation (or any host that
+ * just held a COSE_Key) can reuse this crate's COSE parsing instead of
+ * shipping its own; a `kty`, `crv` or `alg` this crate cannot name is
+ * refused, never decoded as a different form.
  */
-public func decodeCoseEc2PublicKey(coseBytes: Data)throws  -> FfiEcPublicKey  {
-    return try  FfiConverterTypeFfiEcPublicKey_lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
+public func decodeCosePublicKey(coseBytes: Data)throws  -> FfiPublicKey  {
+    return try  FfiConverterTypeFfiPublicKey_lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
-    uniffi_siros_wscd_manager_fn_func_decode_cose_ec2_public_key(
+    uniffi_siros_wscd_manager_fn_func_decode_cose_public_key(
         FfiConverterData.lower(coseBytes),uniffiCallStatus
     )
 })
@@ -6056,7 +6307,7 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_func_decode_cose_ec2_public_key() != 53817) {
+    if (uniffi_siros_wscd_manager_checksum_func_decode_cose_public_key() != 65327) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_func_extract_previewsign_signature() != 22369) {
@@ -6161,6 +6412,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_sign_with_factors() != 3987) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_supported_key_forms() != 25702) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_siros_wscd_manager_checksum_constructor_ffiwscdmanager_new() != 9101) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6237,6 +6491,7 @@ public func uniffiEnsureSirosWscdManagerInitialized() {
         fatalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
+
 #endif // os(iOS)
 
 // swiftlint:enable all

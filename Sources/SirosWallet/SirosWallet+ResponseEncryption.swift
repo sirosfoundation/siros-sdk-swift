@@ -104,6 +104,6 @@ struct SignPresentationContext {
     /// `verifier_jwk_thumbprint` is never used for it (nil, not a fallback, when that key has no thumbprint).
     static func handoverThumbprint(encryption: ResponseEncryptionRequest?, engine: String?) -> String? {
         guard let encryption else { return engine }
-        return JwkThumbprint.ec(encryption.jwkStrings)
+        return JwkThumbprint.of(encryption.jwkStrings)
     }
 }

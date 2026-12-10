@@ -392,7 +392,7 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         let adapter = try await unlockedAdapter(signer)
         let jwkData = try await adapter.exportPublicKey(keyId: "test-key-1")
         let jwk = try JSONSerialization.jsonObject(with: jwkData) as? [String: Any]
-        let thumbprint = try XCTUnwrap(jwk.flatMap { JwtHelpers.jwkThumbprint($0) })
+        let thumbprint = try XCTUnwrap(jwk.flatMap { JwkThumbprint.of($0) })
         XCTAssertNotEqual(
             thumbprint, "test-key-1",
             "the test must exercise the thumbprint-fallback path, not an accidental exact keyId match"

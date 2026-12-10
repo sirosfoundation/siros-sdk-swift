@@ -1013,7 +1013,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         for key in keys {
             guard let data = try? await signer.exportPublicKey(keyId: key.keyId),
                   let jwk = try? jsonDict(from: data),
-                  JwtHelpers.jwkThumbprint(jwk) == wanted
+                  JwkThumbprint.of(jwk) == wanted
             else { continue }
             return key
         }
@@ -1099,7 +1099,16 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         switch algorithm.uppercased() {
         case "ES256", "P-256": return JoseEcCurve.p256.jwsAlgorithm
         case "ES384", "P-384": return JoseEcCurve.p384.jwsAlgorithm
+        // RFC 8037 §3.1 gives both OKP curves the one polymorphic JOSE
+        // `alg` `EdDSA` — the wire name every deployed Ed25519 proof
+        // already carries, so it stays for both spellings of the key's
+        // algorithm (the legacy alias and the fully-specified name).
         case "EDDSA", "ED25519": return "EdDSA"
+        // The fully-specified identifier (RFC 9864 §4.1.1): an Ed448 key
+        // is never answered as `EdDSA` — the polymorphic name cannot say
+        // which curve signed (wmp-core §5.4a: legacy for exactly this
+        // reason), the same call go-wmp #81 and wmp-js #64 recorded.
+        case "ED448": return "Ed448"
         default: throw KeystoreError.invalidParameter("Unsupported signer key algorithm: \(algorithm)")
         }
     }

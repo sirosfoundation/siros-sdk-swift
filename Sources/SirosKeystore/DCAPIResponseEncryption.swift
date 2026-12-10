@@ -31,24 +31,6 @@ public enum DCAPIResponseEncryption {
 
     #if canImport(CryptoKit)
 
-    /// Compute the RFC 7638 JWK Thumbprint of an EC public JWK: SHA-256 over
-    /// `{"crv":...,"kty":...,"x":...,"y":...}` in lexicographic member order
-    /// with no insignificant whitespace, base64url-encoded. Used both to
-    /// look up which of the verifier's declared encryption keys to encrypt
-    /// this response to and to embed in the mdoc `OpenID4VPDCAPIHandover`
-    /// session transcript (see `MdocDeviceResponseBuilder`).
-    public static func jwkThumbprint(_ jwk: [String: Any]) -> String? {
-        guard let crv = jwk["crv"] as? String,
-              let kty = jwk["kty"] as? String,
-              let x = jwk["x"] as? String,
-              let y = jwk["y"] as? String else {
-            return nil
-        }
-        let canonical = "{\"crv\":\"\(crv)\",\"kty\":\"\(kty)\",\"x\":\"\(x)\",\"y\":\"\(y)\"}"
-        let digest = SHA256.hash(data: Data(canonical.utf8))
-        return EncryptedContainer.base64UrlEncode(Data(digest))
-    }
-
     /// - Parameters:
     ///   - responseJson: the full response payload to encrypt, e.g. `{"vp_token": {...}}`.
     ///   - verifierJwk: the verifier's response-encryption public key (from

@@ -65,13 +65,12 @@ public struct KeypairIdentity: Sendable, Equatable {
     }
 }
 
-// HolderIdentity needs no CryptoKit type of its own - only Foundation,
-// SirosCredentials and JwtHelpers - so the gate is the wider
-// "CryptoKit or swift-crypto's Crypto" one: the digest the thumbprint is
-// built from exists on both, and naming a key pair is exactly the part of
-// this module that must keep working (and stay tested) on Linux too.
-#if canImport(CryptoKit) || canImport(Crypto)
-
+// HolderIdentity needs no crypto module of its own since #341 moved the
+// RFC 7638 thumbprint into `SirosCredentials`'s `JwkThumbprint` (the one
+// helper, cross-platform; the digest it hashes with is that module's
+// concern) - only Foundation, SirosCredentials and JwtHelpers - so the
+// old "CryptoKit or swift-crypto" gate is gone and naming a key pair is
+// compiled and tested identically on every platform this SDK builds for.
 enum HolderIdentity {
 
     /// Derive a key pair's identity from its public JWK, or nil when the JWK
@@ -81,9 +80,13 @@ enum HolderIdentity {
     /// Holder with a `cnf.kid` naming a verification method of their DID
     /// document, and `#0` is the only one a `did:jwk` document has; a JWK
     /// ``Did/createDidJwk(_:)`` refuses names no key. The legacy versions
-    /// keep the JWK thumbprint they have always used - their ONLY stable id:
-    /// RFC 7638 defines the thumbprint's members for EC and nothing else,
-    /// so a key of any other type has no deterministic id here at all.
+    /// keep the JWK thumbprint they have always used - their ONLY stable
+    /// id, now over the full RFC 7638 member table (#341): EC and RSA per
+    /// RFC 7638 §3.2, OKP per RFC 8037 §2, AKP per RFC 9964 §6, so an
+    /// Ed448 or ML-DSA holder key derives its thumbprint kid like an EC
+    /// one always has. A key type the table does not name - or a key
+    /// missing one of its type's members - still has no deterministic id
+    /// here at all.
     ///
     /// That nil is a refusal, never a cue to invent one (#339): the random
     /// UUID this path used to fall back to named the same key pair
@@ -98,7 +101,7 @@ enum HolderIdentity {
             return KeypairIdentity(did: did, kid: Did.didJwkKeyId(did))
         case .p256Pub, .jwkJcsPub:
             // did:key for the legacy versions; the thumbprint is the id.
-            guard let thumbprint = JwtHelpers.jwkThumbprint(publicJwk) else { return nil }
+            guard let thumbprint = JwkThumbprint.of(publicJwk) else { return nil }
             return KeypairIdentity(did: didKey(publicJwk: publicJwk), kid: thumbprint)
         }
     }
@@ -168,7 +171,7 @@ enum HolderIdentity {
     /// exactly the regression this guards.
     static func matches(storedKid: String, publicJwk: [String: String], kid: String) -> Bool {
         if storedKid == kid { return true }
-        let thumbprint = JwtHelpers.jwkThumbprint(publicJwk)
+        let thumbprint = JwkThumbprint.of(publicJwk)
         if thumbprint == kid { return true }
         // A `did:jwk` embeds the key it names, so comparing the two is an
         // exact answer rather than a guess: a credential bound to
@@ -195,13 +198,13 @@ enum HolderIdentity {
         guard let jwk = Did.resolveDidJwk(did).document?
             .findPublicKey(kid: Did.didJwkKeyId(did), relationship: .authentication)
         else { return nil }
-        return JwtHelpers.jwkThumbprint(jwk)
+        return JwkThumbprint.of(jwk)
     }
 
     /// The `kid` a credential's `cnf` claim binds it to - `cnf.kid` as written
     /// (what DIIP requires), else the thumbprint of `cnf.jwk`.
     static func resolveCnfKid(_ cnf: [String: Any]?) -> String? {
-        Did.resolveCnfKid(cnf) { JwtHelpers.jwkThumbprint($0) }
+        Did.resolveCnfKid(cnf) { JwkThumbprint.of($0) }
     }
 
     /// The `cnf` claim of an SD-JWT credential, or nil if it has none.
@@ -223,5 +226,3 @@ enum HolderIdentity {
         return JwtHelpers.parseJwtPayload(jwt)?["cnf"] != nil
     }
 }
-
-#endif
