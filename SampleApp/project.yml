@@ -70,6 +70,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
         # All four are required for iPad multitasking (ITMS-90474).
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
