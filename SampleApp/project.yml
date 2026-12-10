@@ -16,11 +16,18 @@ targets:
   SirosSampleApp:
     type: application
     platform: iOS
+    # XcodeGen has no target-level `resources` key: resources are sources,
+    # placed in the Copy Bundle Resources phase by file type (Info.plist is
+    # never copied). i18n is a folder reference so L10n finds the files under
+    # i18n/ in the bundle.
     sources:
       - Sources
-    resources:
-      - Resources
-      - path: Resources/PrivacyInfo.xcprivacy
+      - path: Resources
+        excludes:
+          - i18n
+      - path: Resources/i18n
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: SirosSDK
         product: EngineAdapterSdk
@@ -60,9 +67,25 @@ targets:
       path: Resources/Info.plist
       properties:
         CFBundleDisplayName: SIROS Sample
+        # actool also writes it under CFBundleIcons from
+        # ASSETCATALOG_COMPILER_APPICON_NAME; stated here so the source plist
+        # carries it too (ITMS-90713).
+        CFBundleIconName: AppIcon
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # All four are required for iPad multitasking (ITMS-90474).
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         CFBundleURLTypes:
           - CFBundleURLSchemes:
               # The app's own authorization callback, then every scheme
