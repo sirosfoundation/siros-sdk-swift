@@ -1009,7 +1009,12 @@ public struct SignRequestParams: Codable, Sendable {
     public var proofType: String?
     public var proofTypesSupported: [String: AnyCodable]?
     public var count: Int?
-    public var credentialsToInclude: [CredentialRef]?
+    // A `sign_presentation` carries NO selection (WMP OpenID4x profile Section
+    // 3.2.5 after spec #102, whose "one naming, everywhere" rule reaches this
+    // engine channel too): the `credentials_to_include` of earlier drafts is
+    // gone, the wallet answers from the selection it recorded for the flow
+    // (its own `select_credentials` record), and a request that still carries
+    // the member is decoded with it ignored like any other unknown member.
     public var responseUri: String?
     public var verifierJwkThumbprint: String?
     /// OID4VP `transaction_data` entries (EC TS12) as the engine relays them:
@@ -1067,7 +1072,6 @@ public struct SignRequestParams: Codable, Sendable {
         case credentialResponseEncryption = "credential_response_encryption"
         case proofType = "proof_type"
         case proofTypesSupported = "proof_types_supported"
-        case credentialsToInclude = "credentials_to_include"
         case responseUri = "response_uri"
         case verifierJwkThumbprint = "verifier_jwk_thumbprint"
         case transactionDataMember = "transaction_data"
@@ -1082,6 +1086,12 @@ public struct CredentialRef: Codable, Sendable {
     public var credentialQueryId: String?
     public var credentialId: String
     public var disclosedClaims: [String]?
+
+    public init(credentialQueryId: String? = nil, credentialId: String, disclosedClaims: [String]? = nil) {
+        self.credentialQueryId = credentialQueryId
+        self.credentialId = credentialId
+        self.disclosedClaims = disclosedClaims
+    }
 
     enum CodingKeys: String, CodingKey {
         case credentialId = "credential_id"

@@ -22,7 +22,6 @@ final class FlowTypesTests: XCTestCase {
         XCTAssertNil(params.nonce)
         XCTAssertNil(params.issuer)
         XCTAssertNil(params.responseUri)
-        XCTAssertNil(params.credentialsToInclude)
     }
 
     func testSignParamsInit() {

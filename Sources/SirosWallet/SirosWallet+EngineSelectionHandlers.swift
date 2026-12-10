@@ -119,15 +119,54 @@ extension SirosWallet {
             ), token: token)
             guard recorded else { return }
 
-            let consentPayload = Self.buildConsentPayload(matchResults: matchResults, selectedIds: selectedIds, allCreds: allCreds)
-            // Recorded BEFORE telling the engine, so `sign_presentation`'s defense-in-depth check (go-wallet-backend
-            // #502) has something to verify against even if the engine's own reply never arrives or races the send.
-            // A stale write (the flow or session ended while this round was suspended on the consent UI above) is
-            // suppressed rather than applied (review finding, second pass) - and the "consent" answer below is
-            // suppressed right along with it, since telling the engine consent was granted while actually recording
-            // none would be worse than neither.
+            // The consent action is `select_credentials`, its payload the
+            // profile's params (WMP OpenID4x Section 3.2.3.1 after spec
+            // #102, whose "one naming, everywhere" rule reaches this engine
+            // channel too): `consent` and `selections` of `{query_id}` - ONE
+            // per consented query, and nothing else. No credential id, no
+            // disclosed_claims: which credential the user chose never
+            // reaches the orchestrator, and the engine round-trips NOTHING
+            // into a later sign_request (a sign_presentation carries no
+            // selection; the wallet answers from the record written right
+            // below).
+            //
+            // Recorded BEFORE telling the engine, so the later
+            // `sign_presentation`'s answer has a basis even if the engine's
+            // own reply never arrives or races the send. A stale write (the
+            // flow or session ended while this round was suspended on the
+            // consent UI above) is suppressed rather than applied (review
+            // finding, second pass) - and the `select_credentials` answer
+            // below is suppressed right along with it, since telling the
+            // engine consent was granted while actually recording none
+            // would be worse than neither.
             guard recordConsent(flowId: flowId, matchResults: matchResults, selectedIds: selectedIds, token: token, epoch: epoch, flowSeq: flowSeq) else { return }
-            engine.sendFlowAction(flowId: flowId, action: "consent", payload: consentPayload)
+            let consentPayload: [String: AnyCodable]
+            do {
+                consentPayload = try SelectCredentials.build(
+                    consent: true,
+                    queryIds: Self.consentedSelections(matchResults: matchResults, selectedIds: selectedIds)
+                        .map { selection in
+                            // The action names only the queries it answers - the
+                            // record keeps the credential picks to the wallet
+                            // itself. A selection whose query id is unknown to
+                            // the wallet's own match context cannot be named
+                            // here at all, so it refuses the action rather
+                            // than inventing an id.
+                            guard let queryId = selection.queryId else {
+                                throw SirosError.wallet(message: "A consented selection has no query id to name")
+                            }
+                            return queryId
+                        }
+                )
+            } catch {
+                engine.sendFlowAction(
+                    flowId: flowId,
+                    action: "decline",
+                    payload: ["reason": .string("error: the consented selection has no query id to name")]
+                )
+                return
+            }
+            engine.sendFlowAction(flowId: flowId, action: SelectCredentials.action, payload: consentPayload)
         } catch {
             engine.sendFlowAction(
                 flowId: flowId,

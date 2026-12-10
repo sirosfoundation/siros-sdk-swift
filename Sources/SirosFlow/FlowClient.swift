@@ -14,6 +14,12 @@ private let proofTypePrecedence = ["attestation", "jwt"]
 /// When `autoSign` is enabled, automatically handles sign_request events
 /// using the provided `KeystoreManager`. When disabled, the consumer must
 /// call `respondToSignRequest` manually.
+///
+/// A `sign_presentation` is ALWAYS the consumer's to answer (autoSign or
+/// not): it carries no selection on the wire (WMP OpenID4x profile Section
+/// 3.2.5 after spec #102), so the answer comes from the selection the WALLET
+/// itself recorded for the parent flow, and this thin client holds no such
+/// record.
 public final class FlowClient: CredentialNotifier, @unchecked Sendable {
 
     private let session: WmpSession
@@ -201,10 +207,7 @@ public final class FlowClient: CredentialNotifier, @unchecked Sendable {
             responseUri: payload["response_uri"]?.stringValue,
             verifierJwkThumbprint: payload["verifier_jwk_thumbprint"]?.stringValue,
             count: payload["count"]?.intValue,
-            proofTypesSupported: proofTypesSupported,
-            credentialsToInclude: payload["credentials_to_include"]?.arrayValue?.compactMap {
-                anyCodableDictToAny($0.objectValue) as? [String: Any]
-            }
+            proofTypesSupported: proofTypesSupported
         )
 
         if autoSign {
@@ -247,16 +250,14 @@ public final class FlowClient: CredentialNotifier, @unchecked Sendable {
                     }
 
                 case .signPresentation:
-                    let credIds = signParams.credentialsToInclude?.compactMap {
-                        ($0["credential_id"] as? String).flatMap { Int64($0) }
-                    } ?? []
-                    let vp = try await keystore.signPresentation(
-                        nonce: signParams.nonce ?? "",
-                        audience: signParams.audience ?? "",
-                        credentialIds: credIds,
-                        kid: nil
-                    )
-                    response = SignResponse(vpToken: vp)
+                    // A `sign_presentation` carries no selection (WMP OpenID4x
+                    // profile Section 3.2.5 after spec #102): the answer comes
+                    // from the selection the WALLET recorded for the flow that
+                    // started it, and this thin client records none — so it is
+                    // never auto-signed. The consumer answers from its own
+                    // record through `respondToSignRequest`.
+                    emit(.signRequest(flowId: flowId, messageId: messageId, action: action, params: signParams))
+                    return
                 }
                 try await respondToSignRequest(flowId: flowId, messageId: messageId, response: response)
             } catch {

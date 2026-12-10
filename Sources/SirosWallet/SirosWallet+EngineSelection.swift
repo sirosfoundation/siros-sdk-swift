@@ -248,59 +248,41 @@ extension SirosWallet {
         return (requestedTypes, error.details?["no_match_reason"]?.stringValue)
     }
 
-    /// Builds the `"selected_credentials"` flow-action payload the engine's
-    /// `"consent"` action expects for the `"credential_selection"` step -
-    /// matches go-wallet-backend's `ConsentSelection` wire shape
-    /// (`credential_query_id`, `credential_id`, `disclosed_claims`) exactly,
-    /// mirroring Kotlin's `handleCredentialSelection`'s identical payload
-    /// construction. Internal (not private) and static so it's directly
-    /// unit-testable without a live `WalletEngineSession` - see
-    /// `requestBackendKeyAttestation`'s doc comment for this file's existing
-    /// testability precedent.
-    static func buildConsentPayload(
+    /// The recorded selections for `selectedIds` of this flow — what a later
+    /// `sign_presentation` for it is answered from (WMP OpenID4x profile
+    /// Section 3.2.3.1/3.2.5 after spec #102: the action names only query
+    /// ids, so the credential picks and the claim names stay in the record,
+    /// never on any wire). One entry per selected id, in selection order;
+    /// each carries the DCQL query it answers and the claims that query asked
+    /// for — the LAST segment of each path in `requestedClaims`, deduped (the
+    /// signer takes element ids, never raw paths). Empty/absent
+    /// `requestedClaims` means the whole credential was consented, recorded
+    /// as nil, not an empty set (mdoc's signer reads an empty, non-nil
+    /// disclosed-claims list as "disclose nothing" — the opposite of nil's
+    /// "disclose everything").
+    static func consentedSelections(
         matchResults: [CredentialMatcher.MatchResult],
-        selectedIds: [Int64],
-        allCreds: [StoredCredential]
-    ) -> [String: AnyCodable] {
-        var entries: [AnyCodable] = []
-        for id in selectedIds {
-            guard allCreds.contains(where: { $0.id == id }) else { continue }
+        selectedIds: [Int64]
+    ) -> [ConsentedSelection] {
+        selectedIds.map { id in
             let matchResult = matchResults.first(where: { result in result.candidates.contains(where: { $0.id == id }) })
-            var obj: [String: AnyCodable] = [:]
-            // Always set credential_query_id, even for an id that (should
-            // never happen, but see below) isn't in any matchResult - the
-            // "_default" fallback mirrors the no-DCQL synthetic MatchResult
-            // matchAndSelectCredentials builds, and keeps this payload
-            // honoring the backend's documented wire contract unconditionally
-            // rather than silently omitting the field if a caller ever
-            // passes a selectedId inconsistent with matchResults (e.g. a
-            // misbehaving eventListener implementation).
-            obj["credential_query_id"] = .string(matchResult?.queryId ?? "_default")
-            // Legacy engine JSON-RPC protocol keeps credential_id as a string
-            // wire contract - a separate contract from privatedata-spec's
-            // numeric StoredCredential.id, so it deliberately stays String
-            // (mirrors every other call site's identical stringification).
-            obj["credential_id"] = .string(String(id))
-            // Each requestedClaims entry is a full DCQL claim PATH (e.g.
-            // ["eu.europa.ec.eudi.pid.1", "family_name"]) - only the
-            // last segment is the actual disclosable element id (mirrors
-            // handleDCAPIRequest's identical `compactMap(\.last)`), and the
-            // signer takes element ids, never raw paths.
-            var seenClaims = Set<String>()
-            let disclosedClaims = (matchResult?.requestedClaims ?? [])
-                .compactMap(\.last)
-                .filter { seenClaims.insert($0).inserted }
-            obj["disclosed_claims"] = .array(disclosedClaims.map { .string($0) })
-            entries.append(.object_(obj))
+            var seen = Set<String>()
+            let claims = Set((matchResult?.requestedClaims ?? []).compactMap(\.last).filter { seen.insert($0).inserted })
+            return ConsentedSelection(
+                queryId: matchResult?.queryId,
+                credentialId: String(id),
+                claims: claims.isEmpty ? nil : claims
+            )
         }
-        return ["selected_credentials": .array(entries)]
     }
 
-    /// Records what was actually consented for `selectedIds` of this flow (`consentByFlow`), per credential id, with
-    /// the SAME derivation `buildConsentPayload` uses for the engine's `disclosed_claims` - so `handleSignRequest`'s
-    /// defense-in-depth check (go-wallet-backend#502) never disagrees with what the engine was told was consented.
+    /// Records what was actually consented for `selectedIds` of this flow
+    /// (`consentRecordsByFlow`) — the selection a later `sign_presentation`
+    /// for the flow is answered from, with the SAME derivation
+    /// `consentedSelections` builds, so the record and the answer never
+    /// disagree about what "consented" means.
     ///
-    /// REPLACES this flow's entire recorded consent (review finding), never merges a new selection into an older
+    /// REPLACES this flow's entire recorded selection (review finding), never merges a new selection into an older
     /// one: `selectedIds` is this flow's complete, current selection, so a credential omitted from it (deselected,
     /// or simply not part of a later `handleMatchRequest`/`handleCredentialSelection` call for the same flow) must
     /// stop being authorized, not keep an earlier call's entry alive underneath the new one.
@@ -327,31 +309,25 @@ extension SirosWallet {
         flowId: String, matchResults: [CredentialMatcher.MatchResult], selectedIds: [Int64],
         token: TeardownToken? = nil, epoch: Int? = nil, flowSeq: Int? = nil
     ) -> Bool {
-        var entries: [String: Set<String>] = [:]
-        for id in selectedIds {
-            let matchResult = matchResults.first(where: { result in result.candidates.contains(where: { $0.id == id }) })
-            entries[String(id)] = ConsentMatcher.consentedClaims(
-                requestedClaims: matchResult?.requestedClaims ?? [], credentialIds: [String(id)]
-            )[String(id)] ?? []
-        }
+        let selections = Self.consentedSelections(matchResults: matchResults, selectedIds: selectedIds)
         lock.lock()
         defer { lock.unlock() }
         if let token, !isCurrentLocked(token) { return false }
         if let epoch, transactionTaskEpoch != epoch { return false }
         if let flowSeq, (flowEndSeq[flowId] ?? 0) != flowSeq { return false }
-        consentByFlow[flowId] = entries
+        consentRecordsByFlow[flowId] = ConsentRecord(selections: selections)
         return true
     }
 
     /// Revokes whatever was recorded by a PREVIOUS round of selection for this flow (review finding): a new
-    /// `credential_selection`/`match_request` for a flow that already has a recorded consent must not leave that
+    /// `credential_selection`/`match_request` for a flow that already has a recorded selection must not leave that
     /// older grant usable if THIS round is declined, matches nothing, or errors before reaching `recordConsent`
     /// again - an engine that ignored the decline/no-match answer could otherwise still `sign_presentation` against
     /// the previous round's credentials, which were never consented to for whatever this new round was actually
     /// asking. Called before either handler's first `await`, so every one of their early-return paths (unpresentable
-    /// answer, ineligible selection, an error) leaves this flow with NO recorded consent rather than a stale one -
+    /// answer, ineligible selection, an error) leaves this flow with NO recorded selection rather than a stale one -
     /// only a FRESH, successful `recordConsent` call at the end of the same round restores it.
     func revokePreviousConsent(flowId: String) {
-        lock.lock(); consentByFlow.removeValue(forKey: flowId); lock.unlock()
+        lock.lock(); consentRecordsByFlow.removeValue(forKey: flowId); lock.unlock()
     }
 }

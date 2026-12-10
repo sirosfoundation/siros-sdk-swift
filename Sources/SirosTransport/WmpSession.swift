@@ -329,8 +329,12 @@ public final class WmpSession: @unchecked Sendable {
     }
 
     /// Send a JSON-RPC error response for an incoming request.
-    public func sendErrorResponse(id: String, code: Int, message: String) async throws {
-        let msg = try codec.encodeErrorResponse(id: id, code: code, message: message)
+    ///
+    /// `data` carries the error's structured member when it has one (WMP Core
+    /// Section 3.8.1's `{"unsupported": …}`, a flow error's `reason`): names a
+    /// member or rule, never a value from the request.
+    public func sendErrorResponse(id: String, code: Int, message: String, data: AnyCodable? = nil) async throws {
+        let msg = try codec.encodeErrorResponse(id: id, code: code, message: message, data: data)
         try await sendSerializer.send(msg, via: transport)
     }
 

@@ -277,7 +277,11 @@ let package = Package(
         .testTarget(
             name: "SirosTransportTests",
             dependencies: ["SirosTransport"],
-            path: "Tests/SirosTransportTests"
+            path: "Tests/SirosTransportTests",
+            // The shared WMP vectors this SDK's flow surfaces obey — verbatim
+            // copies of sirosfoundation/wmp's `vectors/`, pinned by sha256 in
+            // `wmp-vectors/PROVENANCE.txt` (the published-vector discipline).
+            resources: [.copy("Resources/wmp-vectors")]
         ),
 
         // --- Verifier: standalone trust evaluation + mdoc QR engagement ---

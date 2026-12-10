@@ -227,7 +227,9 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
         }
         let data = try JSONEncoder().encode(result)
         let parsed = try JSONDecoder().decode(FlowStartResult.self, from: data)
-        trackFlowType(flowId: parsed.flowId, flowType: parsed.flowType)
+        // The wallet chose this id itself; nothing about the type needs the
+        // response. A start that fails forgets again below.
+        trackFlowType(flowId: parsed.flowId, flowType: parsed.flowType, params: params?.objectValue)
         return parsed
     }
 
@@ -328,7 +330,7 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
         case WmpMethods.flowStart:      try await dispatchFlowStart(paramsWrapped, requestId: msg.id)
         case WmpMethods.flowAction:     try await dispatchFlowAction(paramsWrapped, requestId: msg.id)
         case WmpMethods.flowCancel:     try await dispatchFlowCancel(paramsWrapped)
-        case WmpMethods.resolve:        try await dispatchResolve(paramsWrapped)
+        case WmpMethods.resolve:        try await dispatchResolve(paramsWrapped, requestId: msg.id)
         default:
             if let handler = registry.methodHandler(for: msg.method) {
                 let result = try await handler.handleMethod(method: msg.method, params: paramsWrapped)
@@ -354,6 +356,35 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
 
     private func dispatchFlowComplete(_ paramsWrapped: AnyCodable?) async throws {
         let p: FlowCompleteParams = try decode(paramsWrapped)
+        // A match flow's result is validated against the match-result closed set
+        // (OpenID4x Sections 3.3.2, 3.3.3) — selected by the flow type RECORDED for
+        // this flow id, never by members of the result (spec #30): a completion of
+        // any other type that happens to carry `satisfiable` is delivered untouched,
+        // and a match completion that omits `satisfiable` is refused like any other.
+        // The wallet itself ANSWERS the engine's match sub-flows, so this fires for
+        // a match flow THIS peer started (the client role) or one the engine wrongly
+        // completes.
+        if recordedFlowType(p.flowId) == WmpSubFlowTypes.match {
+            let queryIds = matchQueryIdsByFlow.removeValue(forKey: p.flowId)
+            let result = p.result?.objectValue
+            do {
+                _ = try MatchFlowResult.validate(result, queryIds: queryIds)
+            } catch {
+                // A non-conforming completion is not delivered: the flow ends as
+                // failed, with a synthesized wmp.flow.error that carries neither
+                // the result nor the violation text.
+                logWarning("Refused a non-conforming match result for \(p.flowId) (a member outside the closed set)")
+                removeFlowType(flowId: p.flowId)
+                let synthesized = FlowErrorParams(
+                    flowId: p.flowId,
+                    code: String(WmpErrorCodes.invalidParams),
+                    message: "Non-conforming flow result"
+                )
+                await registry.flowHandler(for: WmpSubFlowTypes.match)?.handleError(params: synthesized)
+                eventContinuation.yield(.error(flowId: p.flowId, code: synthesized.code, message: synthesized.message))
+                return
+            }
+        }
         if let handler = registry.flowHandler(for: lookupFlowType(p.flowId)) {
             await handler.handleComplete(params: p)
         }
@@ -373,12 +404,22 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
     private func dispatchFlowStart(_ paramsWrapped: AnyCodable?, requestId: String? = nil) async throws {
         let p: FlowStartParams = try decode(paramsWrapped)
         if let handler = registry.flowHandler(for: p.flowType) {
-            trackFlowType(flowId: p.flowId, flowType: p.flowType)
+            trackFlowType(flowId: p.flowId, flowType: p.flowType, params: p.params?.objectValue)
             let result = try await handler.startFlow(params: p)
             if let id = requestId {
                 let resultParams = try codec.encodeParams(result)
                 try await session.sendResponse(id: id, result: .object_(resultParams))
             }
+        } else if let id = requestId {
+            // Core Section 3.8.1 item 2: an unknown flow type is an unsupported
+            // capability — the receiver MUST NOT answer -32602 or -31006, and the
+            // `data` names the flow type as sent (`{"unsupported": "<flow_type>"}`).
+            try await session.sendErrorResponse(
+                id: id,
+                code: WmpErrorCodes.capabilityNotSupported,
+                message: "Capability not supported",
+                data: .object_(["unsupported": .string(p.flowType)])
+            )
         }
         eventContinuation.yield(.started(flowId: p.flowId, flowType: p.flowType, params: p.params))
     }
@@ -391,6 +432,17 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
                 let resultParams = try codec.encodeParams(result)
                 try await session.sendResponse(id: id, result: .object_(resultParams))
             }
+        } else if let id = requestId {
+            // No active handler for the flow id: the flow was never started here
+            // or has already ended. Invalid params, as the reference peers answer
+            // it (wmp-js: `{"reason": "flow has ended"}`) — the WMP range has no
+            // "flow not found" code, and this is not a capability question.
+            try await session.sendErrorResponse(
+                id: id,
+                code: WmpErrorCodes.invalidParams,
+                message: "Invalid params",
+                data: .object_(["reason": .string("flow has ended")])
+            )
         }
         eventContinuation.yield(.action(flowId: p.flowId, action: p.action, params: p.params))
     }
@@ -404,12 +456,18 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
         eventContinuation.yield(.cancelled(flowId: p.flowId, reason: p.reason))
     }
 
-    private func dispatchResolve(_ paramsWrapped: AnyCodable?) async throws {
+    private func dispatchResolve(_ paramsWrapped: AnyCodable?, requestId: String? = nil) async throws {
         let p: ResolveParams = try decode(paramsWrapped)
         if let handler = registry.resolveHandler(for: p.type) {
             _ = try await handler.handleResolve(params: p)
-        } else {
-            logWarning("No resolve handler for type: \(p.type)")
+        } else if let id = requestId {
+            // No resolve handler for the type: method not found, as the reference
+            // peers answer it (the WMP range has no resolve-error code of its own).
+            try await session.sendErrorResponse(
+                id: id,
+                code: WmpErrorCodes.methodNotFound,
+                message: "Method not found: \(WmpMethods.resolve)"
+            )
         }
     }
 
@@ -423,10 +481,28 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
 
     // MARK: - Flow Type Tracking
 
-    private func trackFlowType(flowId: String, flowType: String) {
+    /// The `id` values of the verifier's DCQL query of every tracked `match`
+    /// flow, keyed by flow id: the context a match completion's
+    /// `satisfiable_query_ids` is checked against (OpenID4x Section 3.3.2 —
+    /// the client, which holds the query the flow's start carried). Cleared
+    /// with the flow's type on every terminal frame.
+    private var matchQueryIdsByFlow: [String: Set<String>] = [:]
+
+    private func trackFlowType(flowId: String, flowType: String, params: [String: AnyCodable]? = nil) {
         flowTypeLock.lock()
         flowTypeMap[flowId] = flowType
+        if flowType == WmpSubFlowTypes.match {
+            matchQueryIdsByFlow[flowId] = dcqlQueryIds(params?["dcql_query"]?.objectValue)
+        }
         flowTypeLock.unlock()
+    }
+
+    /// The flow type this peer recorded for `flowId`, or nil when it holds
+    /// none (never sniffed from a frame).
+    private func recordedFlowType(_ flowId: String) -> String? {
+        flowTypeLock.lock()
+        defer { flowTypeLock.unlock() }
+        return flowTypeMap[flowId]
     }
 
     private func lookupFlowType(_ flowId: String) -> String {
@@ -442,6 +518,7 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
     private func removeFlowType(flowId: String) {
         flowTypeLock.lock()
         flowTypeMap.removeValue(forKey: flowId)
+        matchQueryIdsByFlow.removeValue(forKey: flowId)
         flowTypeLock.unlock()
     }
 }

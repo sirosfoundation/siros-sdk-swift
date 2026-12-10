@@ -163,11 +163,17 @@ extension SirosWallet {
         )
     }
 
-    /// The `presentation` ask: build and sign the VP token for the wallet's own
-    /// selections — through the SAME `handleWmpSignRequest` path the go-wmp dialect
-    /// drives (a synthesized `sign_presentation`), so the two dialects share one
-    /// implementation. A `SignRefusedException`-shaped decline propagates as a
-    /// structured refusal the verifier learns, never a generic flow error.
+    /// The `presentation` ask: build and sign the VP token for the flow's
+    /// RECORDED selection — through the SAME `handleWmpSignRequest` path the
+    /// go-wmp dialect drives (a synthesized `sign_presentation`), so the two
+    /// dialects share one implementation. The ask's `selections` relay of
+    /// the wallet's own match answer is NOT the answer's basis (WMP OpenID4x
+    /// profile Section 3.2.5 after spec #102: a sign_presentation carries no
+    /// selection; the wallet answers from the selection it recorded for the
+    /// parent flow, which `handleWmpMatchRequest` wrote) - it is read by
+    /// nothing here. A thrown failure is answered by the profile as a plain
+    /// flow error; a DELIBERATE refusal (`WmpSignRefused`) is answered with
+    /// `data.reason` `rejected`, which the engine turns into `access_denied`.
     func handleWmpVpRequest(parentId: String, params: SirosTransport.EngineVpParams) async throws -> SirosTransport.EngineVpResult {
         var members: [String: AnyCodable] = [
             "action": .string("sign_presentation"),
@@ -175,16 +181,6 @@ extension SirosWallet {
             "audience": .string(params.audience ?? ""),
             "parent_flow_id": .string(parentId),
         ]
-        members["credentials_to_include"] = .array(params.selections.map { selection in
-            var dict: [String: AnyCodable] = [
-                "credential_id": .string(selection.credentialId),
-            ]
-            if let q = selection.credentialQueryId { dict["credential_query_id"] = .string(q) }
-            if let claims = selection.disclosedClaims {
-                dict["disclosed_claims"] = .array(claims.map { AnyCodable.string($0) })
-            }
-            return AnyCodable.object_(dict)
-        })
         if let thumbprint = params.verifierJwkThumbprint { members["verifier_jwk_thumbprint"] = .string(thumbprint) }
         if !params.transactionData.isEmpty {
             // The raw base64url entry is the only trustworthy member - the TS12 pipeline

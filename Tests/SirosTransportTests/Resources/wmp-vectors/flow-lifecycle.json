@@ -1,0 +1,3510 @@
+[
+ {
+  "id": "flow-approval-full-lifecycle",
+  "description": "Complete approval flow: start \u2192 progress \u2192 action \u2192 complete.",
+  "conformance_level": "flows",
+  "input": [
+   {
+    "step": "initiator sends flow.start",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": "flow-001",
+     "method": "wmp.flow.start",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4",
+       "sender": "x509:san:dns:alice.example.com"
+      },
+      "flow_type": "approval",
+      "flow_id": "flow-7890",
+      "params": {
+       "subject": "Document review request",
+       "body": "Please review and approve the attached.",
+       "attachments": [
+        {
+         "content_type": "application/pdf",
+         "uri": "https://example.com/doc/123"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "step": "responder sends flow.progress",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "wmp.flow.progress",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4"
+      },
+      "flow_id": "flow-7890",
+      "step": "awaiting_review",
+      "payload": {
+       "reviewer": "x509:san:dns:bob.example.com",
+       "deadline": "2026-05-01T00:00:00Z"
+      }
+     }
+    }
+   },
+   {
+    "step": "participant sends flow.action",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": "action-001",
+     "method": "wmp.flow.action",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4",
+       "sender": "x509:san:dns:bob.example.com"
+      },
+      "flow_id": "flow-7890",
+      "action": "approve",
+      "params": {
+       "comment": "Looks good."
+      }
+     }
+    }
+   },
+   {
+    "step": "responder sends flow.complete",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "wmp.flow.complete",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4"
+      },
+      "flow_id": "flow-7890",
+      "result": {
+       "approved": true,
+       "approver": "x509:san:dns:bob.example.com",
+       "timestamp": "2026-04-29T14:30:00Z"
+      }
+     }
+    }
+   }
+  ],
+  "notes": "Multi-step vector. Process messages in order. Each message is either a request (has id) or notification (no id)."
+ },
+ {
+  "id": "flow-sign-generate-proof",
+  "description": "Sign flow requesting proof generation.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "sign-001",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-sign-001",
+    "params": {
+     "action": "generate_proof",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://example.com",
+     "proof_type": "jwt"
+    }
+   }
+  },
+  "notes": "The wallet should respond with a flow.complete containing the generated proof JWT."
+ },
+ {
+  "id": "flow-vci-complete-encrypted-blind",
+  "description": "OpenID4VCI completion (live) for an issuer response encrypted to a client-held key: credential_response_encrypted true, no credential values, no credential_metadata.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "mso_mdoc"
+      }
+     ],
+     "credential_response_encrypted": true,
+     "refresh_token": "rt-test-value",
+     "dpop_jwk": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"test\",\"y\":\"test\",\"d\":\"test\"}",
+     "dpop_key_id": "dpop-key-1"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "The server relayed the issuer's JWE unread, so credentials[] entries carry no credential value and the completion carries no credential_metadata (auxiliary_data, if any, reached the client inside the JWE it decrypted itself). The client pairs credentials[0] with the first credential it decrypted; a count mismatch is an error. refresh_token, dpop_jwk and dpop_key_id are secrets: none is retained in any replay buffer. Values are test values."
+ },
+ {
+  "id": "flow-vci-complete-credential-metadata-deferred-display",
+  "description": "OpenID4VCI deferred completion: plain issuer response, display-only credential_metadata, no credential_response_encrypted.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "mso_mdoc",
+       "credential": "o2d2ZXJzaW9uYzEuMA"
+      }
+     ],
+     "credential_metadata": {
+      "display": [
+       {
+        "name": "Employee Card",
+        "locale": "en"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Plain (unencrypted) response: credential_metadata carries only the display-only members (display, claims). credential_response_encrypted is absent, so credentials[] carry their values."
+ },
+ {
+  "id": "flow-vci-complete-replayed-redacted",
+  "description": "Replayed OpenID4VCI completion: refresh_token, dpop_jwk and dpop_key_id withheld, listed in redacted_members.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "mso_mdoc"
+      }
+     ],
+     "credential_response_encrypted": true,
+     "redacted_members": [
+      "dpop_jwk",
+      "dpop_key_id",
+      "refresh_token"
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Sent only from a replay buffer (Last-Event-ID or resume). The client must treat every listed member as not recoverable: no inferring that the issuer sent none, no inventing a refresh token or DPoP key; an issuance that required one is re-issued, and the credential cannot be renewed without re-issuance."
+ },
+ {
+  "id": "flow-vci-complete-plain-auxiliary-data-refused",
+  "description": "Negative: auxiliary_data in the credential_metadata of a plain (unencrypted) completion.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "mso_mdoc",
+       "credential": "o2d2ZXJzaW9uYzEuMA"
+      }
+     ],
+     "credential_metadata": {
+      "auxiliary_data": {
+       "example": "00112233445566778899aabbccddeeff"
+      }
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "auxiliary_data is never relayed in a completion. A server fails the issuance when a plain issuer response carries it and never emits this shape; a client that receives it MUST refuse the issuance and store nothing from it."
+ },
+ {
+  "id": "flow-vci-complete-encrypted-auxiliary-data-leaked-refused",
+  "description": "Negative: an encrypted-response completion that relays auxiliary_data in credential_metadata.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "mso_mdoc"
+      }
+     ],
+     "credential_response_encrypted": true,
+     "credential_metadata": {
+      "auxiliary_data": {
+       "example": "00112233445566778899aabbccddeeff"
+      }
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "With credential_response_encrypted true the server never relays credential_metadata, least of all auxiliary_data: it stays inside the JWE the client decrypts. A client MUST refuse this completion and store nothing from it."
+ },
+ {
+  "id": "flow-vci-complete-encrypted-metadata-leaked-refused",
+  "description": "Negative: an encrypted-response completion that carries credential_metadata at all (display-only).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "mso_mdoc"
+      }
+     ],
+     "credential_response_encrypted": true,
+     "credential_metadata": {
+      "display": [
+       {
+        "name": "Employee Card",
+        "locale": "en"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "credential_metadata is never present when credential_response_encrypted is true; the client uses the response-level credential_metadata it decrypted."
+ },
+ {
+  "id": "flow-vci-complete-encrypted-credential-value-refused",
+  "description": "Negative: an encrypted-response completion that carries a credential value.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "mso_mdoc",
+       "credential": "o2d2ZXJzaW9uYzEuMA"
+      }
+     ],
+     "credential_response_encrypted": true
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "The server cannot read an encrypted response, so a credential value in this completion cannot come from the issuer; the client MUST refuse it."
+ },
+ {
+  "id": "flow-vci-complete-replayed-refresh-token-only",
+  "description": "Replayed completion where only refresh_token and dpop_key_id were present on the live one and are withheld.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-002",
+    "result": {
+     "credentials": [
+      {
+       "format": "vc+sd-jwt",
+       "credential": "eyJ0ZXN0"
+      }
+     ],
+     "redacted_members": [
+      "dpop_key_id",
+      "refresh_token"
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Only the members that were present are listed. The client must not invent a refresh_token; the credential cannot be renewed without re-issuance."
+ },
+ {
+  "id": "flow-sign-generate-proof-response-encryption",
+  "description": "Sign flow requesting a key proof together with a client-held credential-response encryption key (proof_type and proof_types_supported present: proofs are requested).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-sign-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-sign",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://issuer.example.com",
+     "count": 1,
+     "credential_response_encryption": {
+      "alg": "ECDH-ES",
+      "enc": "A256GCM",
+      "required": true
+     },
+     "proof_type": "jwt",
+     "proof_types_supported": {
+      "jwt": {
+       "proof_signing_alg_values_supported": [
+        "ES256"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "notes": "credential_response_encryption is additive and ignorable. The client generates a fresh ephemeral P-256 key, keeps the private key and returns the public JWK as credential_response_encryption_jwk in the sign result; absent or empty means declined, which fails the issuance when required is true."
+ },
+ {
+  "id": "flow-sign-result-credential-response-key",
+  "description": "Sign result of generate_proof carrying the client's public response-encryption JWK.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-sign",
+    "result": {
+     "proof_jwt": "eyJ0ZXN0",
+     "credential_response_encryption_jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+      "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+      "use": "enc",
+      "alg": "ECDH-ES"
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Public coordinates only; the private key never leaves the client."
+ },
+ {
+  "id": "flow-sign-generate-key-only",
+  "description": "Sign flow requesting only the credential-response encryption key (no proof_type, no proof_types_supported).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vci-key-001",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-key",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "audience": "https://issuer.example.com",
+     "credential_response_encryption": {
+      "alg": "ECDH-ES",
+      "enc": "A256GCM",
+      "required": true
+     }
+    }
+   }
+  },
+  "notes": "With credential_response_encryption and neither proof_type nor proof_types_supported the request is for the key alone: the client returns credential_response_encryption_jwk and no proofs."
+ },
+ {
+  "id": "flow-sign-result-key-only",
+  "description": "Sign result of a key-only generate_proof: the public JWK and no proof.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-key",
+    "result": {
+     "credential_response_encryption_jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+      "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+      "use": "enc",
+      "alg": "ECDH-ES"
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "No proof_jwt: none was requested."
+ },
+ {
+  "id": "flow-sign-result-decrypted-count-with-credentials-refused",
+  "description": "Negative: decrypt_credential_response result that also returns the decrypted credentials.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-dec",
+    "result": {
+     "credential_count": 1,
+     "credentials": [
+      {
+       "format": "mso_mdoc",
+       "credential": "o2d2ZXJzaW9uYzEuMA"
+      }
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "A decryption result carries control members only; sending credentials back would hand the orchestrator the plaintext it is meant not to see."
+ },
+ {
+  "id": "flow-sign-result-decrypted-transaction-with-metadata-refused",
+  "description": "Negative: decrypt_credential_response result that also returns credential_metadata.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-dec",
+    "result": {
+     "transaction_id": "tx-0001",
+     "credential_metadata": {
+      "display": []
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "A decryption result carries control members only."
+ },
+ {
+  "id": "flow-sign-decrypt-credential-response",
+  "description": "Sign flow asking the client to decrypt a relayed issuer JWE.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-dec-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-dec",
+    "params": {
+     "action": "decrypt_credential_response",
+     "parent_flow_id": "flow-vci-001",
+     "jwe": "eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTI1NkdDTSJ9..aXY.Y2lwaGVydGV4dA.dGFn",
+     "deferred": false
+    }
+   }
+  },
+  "notes": "The server cannot decrypt the value. The jwe here is a structurally valid test value, not decryptable."
+ },
+ {
+  "id": "flow-sign-result-decrypted-count",
+  "description": "Sign result of decrypt_credential_response for an immediate response: control members only.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-dec",
+    "result": {
+     "credential_count": 1
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "The client keeps the credentials and the response-level credential_metadata locally and reports only the count (1 to 256)."
+ },
+ {
+  "id": "flow-sign-result-decrypted-deferred",
+  "description": "Sign result of decrypt_credential_response for a deferred response: transaction_id and interval.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-dec",
+    "result": {
+     "transaction_id": "tx-0001",
+     "interval": 5
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "The server then polls the deferred endpoint; each answer goes through decrypt_credential_response again with deferred true."
+ },
+ {
+  "id": "flow-sign-result-decrypted-count-and-transaction-refused",
+  "description": "Negative: decrypt_credential_response result with both transaction_id and credential_count.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-dec",
+    "result": {
+     "transaction_id": "tx-0001",
+     "credential_count": 1
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "Exactly one of transaction_id and credential_count; the server fails the issuance."
+ },
+ {
+  "id": "flow-sign-result-interval-alone-refused",
+  "description": "Negative: decrypt_credential_response result with interval and no transaction_id.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-dec",
+    "result": {
+     "interval": 5
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "An interval belongs only to a deferred result and requires transaction_id."
+ },
+ {
+  "id": "flow-sign-result-count-with-interval-refused",
+  "description": "Negative: decrypt_credential_response result with credential_count and interval.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-dec",
+    "result": {
+     "credential_count": 1,
+     "interval": 5
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "An interval belongs only to a deferred result and requires transaction_id."
+ },
+ {
+  "id": "flow-sign-result-decrypted-count-out-of-range-refused",
+  "description": "Negative: decrypt_credential_response result with credential_count 0.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-dec",
+    "result": {
+     "credential_count": 0
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "credential_count is 1 to 256; the server fails the issuance."
+ },
+ {
+  "id": "flow-sign-presentation-response-encryption",
+  "description": "Sign flow for a direct_post.jwt request carrying the verifier's response-encryption recipient and state.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-sign-001",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vp-001-sign",
+    "params": {
+     "action": "sign_presentation",
+     "nonce": "bUtJdjJESWdmTWNjb011YQ",
+     "audience": "x509_san_dns:shop.example.com",
+     "parent_flow_id": "flow-vp-001",
+     "response_mode": "direct_post.jwt",
+     "response_encryption": {
+      "jwk": {
+       "kty": "EC",
+       "crv": "P-256",
+       "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+       "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+       "kid": "verifier-enc-1",
+       "use": "enc"
+      },
+      "alg": "ECDH-ES",
+      "enc": "A128GCM"
+     },
+     "state": "st-1",
+     "verifier_jwk_thumbprint": "oKIywvGUpTVTyxMQ3bwIIeQUudfr_CkLMjCE19ECD-U",
+     "verified_request": {
+      "client_id": "x509_san_dns:shop.example.com",
+      "client_id_scheme": "x509_san_dns",
+      "response_mode": "direct_post.jwt",
+      "response_uri": "https://shop.example.com/cb",
+      "signed": true,
+      "signature_verification": "verified"
+     }
+    }
+   }
+  },
+  "notes": "The wallet builds the vp_token and the JARM claims (iss, aud from verified_request.client_id, iat, exp, vp_token, state) and encrypts them to jwk itself; the orchestrator only relays the JWE. Members are additive: a wallet that predates them answers with a vp_token, which the orchestrator refuses. verified_request.client_id is the JARM aud; verifier_jwk_thumbprint is the RFC 7638 SHA-256 thumbprint of response_encryption.jwk (Section 7.2)."
+ },
+ {
+  "id": "flow-sign-result-response-jwe",
+  "description": "Sign result of sign_presentation for direct_post.jwt: response_jwe and no vp_token.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "response_jwe": "eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTEyOEdDTSIsImtpZCI6InZlcmlmaWVyLWVuYy0xIiwiY3R5IjoiSldUIn0..aXY.Y2lwaGVydGV4dA.dGFn"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "The orchestrator POSTs response=<jwe> (form-urlencoded) to the response_uri of verified_request and cannot decrypt the value. The jwe is a structurally valid test value, not decryptable."
+ },
+ {
+  "id": "flow-sign-result-response-jwe-with-vp-token-refused",
+  "description": "Negative: sign result carrying both response_jwe and vp_token.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "response_jwe": "eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTEyOEdDTSIsImtpZCI6InZlcmlmaWVyLWVuYy0xIiwiY3R5IjoiSldUIn0..aXY.Y2lwaGVydGV4dA.dGFn",
+     "vp_token": "eyJ0ZXN0"
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "A cleartext vp_token must not accompany the encrypted response; the orchestrator refuses it, fails the flow and answers the verifier access_denied with no detail."
+ },
+ {
+  "id": "flow-sign-result-response-jwe-malformed-refused",
+  "description": "Negative: sign result whose response_jwe is not a five-segment compact JWE.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "response_jwe": "eyJ0ZXN0.c2lnbmF0dXJl"
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "A value that is not a compact JWE is refused: the flow fails and the verifier is answered access_denied with no detail."
+ },
+ {
+  "id": "flow-sign-result-vp-token-string",
+  "description": "Sign result of sign_presentation: vp_token is a string.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": "eyJ0ZXN0"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.2.4: an accepted vp_token form."
+ },
+ {
+  "id": "flow-sign-result-vp-token-string-array",
+  "description": "Sign result of sign_presentation: vp_token is an array of strings.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": [
+      "eyJ0ZXN0",
+      "eyJ0ZXN1"
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.2.4: an accepted vp_token form."
+ },
+ {
+  "id": "flow-sign-result-vp-token-dcql-object",
+  "description": "Sign result of sign_presentation: vp_token is a DCQL object of query id to array of presentations.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": {
+      "pid": [
+       "eyJ0ZXN0"
+      ],
+      "mdl": [
+       "eyJ0ZXN1",
+       "eyJ0ZXN2"
+      ]
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.2.4: an accepted vp_token form."
+ },
+ {
+  "id": "flow-sign-result-vp-token-boolean-refused",
+  "description": "Negative: vp_token is a boolean.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": true
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-number-refused",
+  "description": "Negative: vp_token is a number.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": 123
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-null-refused",
+  "description": "Negative: vp_token is null.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": null
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-empty-string-refused",
+  "description": "Negative: vp_token is the empty string.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": ""
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-empty-array-refused",
+  "description": "Negative: vp_token is an empty array.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": []
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-array-non-string-entry-refused",
+  "description": "Negative: vp_token is an array with a non-string entry.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": [
+      "eyJ0ZXN0",
+      1
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-array-empty-entry-refused",
+  "description": "Negative: vp_token is an array with an empty-string entry.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": [
+      "eyJ0ZXN0",
+      ""
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-empty-object-refused",
+  "description": "Negative: vp_token is an empty object.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": {}
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-object-empty-array-refused",
+  "description": "Negative: vp_token is an object with an empty array value.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": {
+      "pid": []
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-object-non-array-value-refused",
+  "description": "Negative: vp_token is an object with a string value instead of an array.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": {
+      "pid": "eyJ0ZXN0"
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-object-array-non-string-refused",
+  "description": "Negative: vp_token is an object whose array holds a non-string.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": {
+      "pid": [
+       1
+      ]
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-sign-result-vp-token-nested-array-refused",
+  "description": "Negative: vp_token is an array that contains an array.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-sign",
+    "result": {
+     "vp_token": [
+      [
+       "eyJ0ZXN0"
+      ]
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.4: a sign result whose vp_token is not a non-empty string, a non-empty array of non-empty strings, or a non-empty object of non-empty arrays of non-empty strings is refused; the value is not logged or echoed."
+ },
+ {
+  "id": "flow-oid4vp-transaction-data-unsupported",
+  "description": "A wallet that did not offer transaction_data: the OID4VP flow ends -31005 with unsupported and the additive redirect_uri.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-002",
+    "code": -31005,
+    "message": "Capability not supported",
+    "data": {
+     "unsupported": "transaction_data",
+     "redirect_uri": "https://verifier.example.com/cb?error=invalid_transaction_data&state=st-2"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Core Section 3.8.1, openid4x Section 2.3. unsupported is always present; redirect_uri only when the verifier's response mode produced a redirect. A wallet that only knows unsupported ignores redirect_uri. The orchestrator reported invalid_transaction_data to the verifier and did not drop the transaction data."
+ },
+ {
+  "id": "flow-oid4vp-transaction-data-unsupported-no-redirect",
+  "description": "As above, when the verifier returned no redirect: data is exactly {\"unsupported\": \"transaction_data\"}.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-003",
+    "code": -31005,
+    "message": "Capability not supported",
+    "data": {
+     "unsupported": "transaction_data"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "This vector assumes a verifier response that carried no redirect (a direct_post whose verifier answered without redirect_uri). When the verifier does return a redirect, in any response mode, redirect_uri is added as in flow-oid4vp-transaction-data-unsupported; omission depends on whether the verifier actually returned one, not on the response mode."
+ },
+ {
+  "id": "flow-sign-rejected",
+  "description": "A wallet declines the sign sub-flow: -31006 with data.reason rejected.",
+  "conformance_level": "flows",
+  "input": [
+   {
+    "step": "orchestrator starts the sign sub-flow",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": "sign-rej-001",
+     "method": "wmp.flow.start",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4",
+       "sender": "x509:san:dns:orchestrator.example.com"
+      },
+      "flow_type": "sign",
+      "flow_id": "flow-vp-001-sign",
+      "params": {
+       "parent_flow_id": "flow-vp-001",
+       "action": "sign_presentation",
+       "nonce": "n-1",
+       "audience": "https://verifier.example.com"
+      }
+     }
+    }
+   },
+   {
+    "step": "wallet declines",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "wmp.flow.error",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4"
+      },
+      "flow_id": "flow-vp-001-sign",
+      "code": -31006,
+      "message": "declined",
+      "data": {
+       "reason": "rejected"
+      }
+     }
+    }
+   },
+   {
+    "step": "orchestrator ends the parent flow at once, without waiting for the sub-flow timeout",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "wmp.flow.error",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4"
+      },
+      "flow_id": "flow-vp-001",
+      "code": -31006,
+      "message": "User declined the request",
+      "data": {
+       "redirect_uri": "https://verifier.example.com/cb?error=access_denied&state=st-1"
+      }
+     }
+    }
+   }
+  ],
+  "notes": "openid4x Section 3.2.6. The verifier is told access_denied with the request's state and no error_description; message and other data of the sub-flow error are not forwarded."
+ },
+ {
+  "id": "flow-progress-replayed-after-resume",
+  "description": "After wmp.session.resume the responder re-sends the latest flow.progress of each active flow.",
+  "conformance_level": "flows",
+  "input": [
+   {
+    "step": "client resumes the session",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": "resume-001",
+     "method": "wmp.session.resume",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "sender": "x509:san:dns:alice.example.com"
+      },
+      "session_id": "ses-a1b2c3d4",
+      "resumption_token": "rt-abc",
+      "last_received_id": "41"
+     }
+    }
+   },
+   {
+    "step": "responder re-sends the latest progress of the active flow",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "wmp.flow.progress",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4"
+      },
+      "flow_id": "flow-7890",
+      "step": "awaiting_review",
+      "payload": {
+       "reviewer": "x509:san:dns:bob.example.com"
+      }
+     }
+    }
+   }
+  ],
+  "notes": "Core Sections 4.5.3 and 6.2.1: the latest progress per active (non-terminal) flow only, not the whole history. A flow that already ended is not re-announced by this rule. Over the HTTPS binding last_received_id is an event ID (Transport Section 4.5)."
+ },
+ {
+  "id": "flow-match-satisfiable",
+  "description": "Local match: the wallet reports which of the verifier's query ids it can satisfy.",
+  "conformance_level": "flows",
+  "input": [
+   {
+    "step": "orchestrator starts the match flow with the verifier's DCQL query",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": "match-001",
+     "method": "wmp.flow.start",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4",
+       "sender": "x509:san:dns:orchestrator.example.com"
+      },
+      "flow_type": "match",
+      "flow_id": "flow-vp-001-match",
+      "params": {
+       "parent_flow_id": "flow-vp-001",
+       "dcql_query": {
+        "credentials": [
+         {
+          "id": "pid",
+          "format": "dc+sd-jwt",
+          "meta": {
+           "vct_values": [
+            "urn:eudi:pid:1"
+           ]
+          },
+          "claims": [
+           {
+            "path": [
+             "family_name"
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "wallet answers with query ids only",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "wmp.flow.complete",
+     "params": {
+      "wmp": {
+       "version": "0.1",
+       "session_id": "ses-a1b2c3d4"
+      },
+      "flow_id": "flow-vp-001-match",
+      "result": {
+       "satisfiable": true,
+       "satisfiable_query_ids": [
+        "pid"
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "notes": "openid4x Section 3.3. The start carries only verifier data. The result is a closed set: satisfiable, satisfiable_query_ids, code."
+ },
+ {
+  "id": "flow-match-not-satisfiable",
+  "description": "Local match: nothing satisfies the query; code is the whole reason.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-002-match",
+    "result": {
+     "satisfiable": false,
+     "code": "no_match"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "code is one of no_match, insufficient, error; required when satisfiable is false, absent otherwise. No free-text reason."
+ },
+ {
+  "id": "flow-vci-replay-redaction-all-secrets",
+  "description": "Live completion with all three secret members: the replayed copy drops them and lists them, sorted.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-010",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "credential_metadata": {
+      "display": [
+       {
+        "name": "Example Credential",
+        "locale": "en"
+       }
+      ],
+      "claims": [
+       {
+        "path": [
+         "given_name"
+        ],
+        "display": [
+         {
+          "name": "Given name"
+         }
+        ]
+       }
+      ]
+     },
+     "refresh_token": "rt-secret-1",
+     "dpop_jwk": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"secret\"}",
+     "dpop_key_id": "key-1"
+    }
+   }
+  },
+  "expected_response": null,
+  "expected_replay": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-010",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "credential_metadata": {
+      "display": [
+       {
+        "name": "Example Credential",
+        "locale": "en"
+       }
+      ],
+      "claims": [
+       {
+        "path": [
+         "given_name"
+        ],
+        "display": [
+         {
+          "name": "Given name"
+         }
+        ]
+       }
+      ]
+     },
+     "redacted_members": [
+      "dpop_jwk",
+      "dpop_key_id",
+      "refresh_token"
+     ]
+    }
+   }
+  },
+  "notes": "input is the live notification, delivered only to the streaming connection (openid4x 3.1.4.2); expected_replay is what the retained copy yields on replay. credentials and credential_metadata are kept unchanged; redacted_members is exactly the omitted members in alphabetical order."
+ },
+ {
+  "id": "flow-vci-replay-redaction-refresh-token-only",
+  "description": "Only refresh_token present: only it is redacted.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-011",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "credential_metadata": {
+      "display": [
+       {
+        "name": "Example Credential",
+        "locale": "en"
+       }
+      ],
+      "claims": [
+       {
+        "path": [
+         "given_name"
+        ],
+        "display": [
+         {
+          "name": "Given name"
+         }
+        ]
+       }
+      ]
+     },
+     "refresh_token": "rt-secret-2"
+    }
+   }
+  },
+  "expected_response": null,
+  "expected_replay": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-011",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "credential_metadata": {
+      "display": [
+       {
+        "name": "Example Credential",
+        "locale": "en"
+       }
+      ],
+      "claims": [
+       {
+        "path": [
+         "given_name"
+        ],
+        "display": [
+         {
+          "name": "Given name"
+         }
+        ]
+       }
+      ]
+     },
+     "redacted_members": [
+      "refresh_token"
+     ]
+    }
+   }
+  },
+  "notes": "redacted_members lists exactly what was omitted: [\"refresh_token\"]."
+ },
+ {
+  "id": "flow-vci-replay-redaction-nothing-to-redact",
+  "description": "No secret member: the replay equals the live notification.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-012",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "credential_metadata": {
+      "display": [
+       {
+        "name": "Example Credential",
+        "locale": "en"
+       }
+      ],
+      "claims": [
+       {
+        "path": [
+         "given_name"
+        ],
+        "display": [
+         {
+          "name": "Given name"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "expected_replay": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-012",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "credential_metadata": {
+      "display": [
+       {
+        "name": "Example Credential",
+        "locale": "en"
+       }
+      ],
+      "claims": [
+       {
+        "path": [
+         "given_name"
+        ],
+        "display": [
+         {
+          "name": "Given name"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "notes": "redacted_members is absent when nothing was omitted, and the retained copy needs no separate live copy: live and replay are the same message."
+ },
+ {
+  "id": "flow-vci-replay-redaction-escaped-member-name",
+  "description": "A secret member whose name is written with a JSON escape is still the secret member.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-013",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "refresh\u005ftoken": "rt-secret-3",
+     "dpop\u005fjwk": "{\"kty\":\"EC\",\"d\":\"s\"}"
+    }
+   }
+  },
+  "expected_response": null,
+  "expected_replay": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-013",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "redacted_members": [
+      "dpop_jwk",
+      "refresh_token"
+     ]
+    }
+   }
+  },
+  "notes": "In the vector file the name appears as \"refresh\\u005ftoken\". After decoding it is refresh_token; an implementation that matches the raw bytes of the name would leak it. The replay is the same as for the unescaped form."
+ },
+ {
+  "id": "flow-vci-replayed-redacted-members-names-metadata-refused",
+  "description": "redacted_members names a member that is not a secret member (credential_metadata).",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-014",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "redacted_members": [
+      "credential_metadata"
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x 3.1.4.2: redacted_members lists exactly the secret members that were omitted, alphabetically, once each, and is absent when nothing was omitted. A client refuses a replayed completion that breaks this."
+ },
+ {
+  "id": "flow-vci-replayed-redacted-members-duplicate-refused",
+  "description": "redacted_members lists a member twice.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-014",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "redacted_members": [
+      "refresh_token",
+      "refresh_token"
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x 3.1.4.2: redacted_members lists exactly the secret members that were omitted, alphabetically, once each, and is absent when nothing was omitted. A client refuses a replayed completion that breaks this."
+ },
+ {
+  "id": "flow-vci-replayed-redacted-members-empty-refused",
+  "description": "redacted_members is present but empty.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-014",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~",
+       "vct": "urn:example:vct"
+      }
+     ],
+     "redacted_members": []
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x 3.1.4.2: redacted_members lists exactly the secret members that were omitted, alphabetically, once each, and is absent when nothing was omitted. A client refuses a replayed completion that breaks this."
+ },
+ {
+  "id": "flow-match-result-claim-values-refused",
+  "description": "A match result carrying a claim value.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "satisfiable_query_ids": [
+      "pid"
+     ],
+     "claims": {
+      "family_name": "Svensson"
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-claim-names-refused",
+  "description": "A match result listing the claim names a credential has.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "satisfiable_query_ids": [
+      "pid"
+     ],
+     "available_claims": [
+      "family_name",
+      "given_name",
+      "birth_date"
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-disclosures-refused",
+  "description": "A match result carrying SD-JWT disclosures.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "satisfiable_query_ids": [
+      "pid"
+     ],
+     "disclosures": [
+      "WyJzYWx0IiwiZmFtaWx5X25hbWUiLCJTdmVuc3NvbiJd"
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-credential-body-refused",
+  "description": "A match result carrying a credential.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "satisfiable_query_ids": [
+      "pid"
+     ],
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln~"
+      }
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-matches-with-credential-id-vct-format-refused",
+  "description": "The legacy matches[] shape: credential_id, vct and format per match.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "matches": [
+      {
+       "credential_query_id": "pid",
+       "credential_id": "cred-9f2a",
+       "vct": "urn:eudi:pid:1",
+       "format": "dc+sd-jwt"
+      }
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-top-level-credential-id-vct-format-refused",
+  "description": "credential_id, vct and format as members of the result.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "satisfiable_query_ids": [
+      "pid"
+     ],
+     "credential_id": "cred-9f2a",
+     "vct": "urn:eudi:pid:1",
+     "format": "dc+sd-jwt"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-issuer-detail-refused",
+  "description": "The issuer of the matched credential.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "satisfiable_query_ids": [
+      "pid"
+     ],
+     "issuer": "https://pid-issuer.example.eu"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-free-text-reason-refused",
+  "description": "A free-text reason member.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": false,
+     "code": "no_match",
+     "no_match_reason": "No credential of type urn:eudi:pid:1 for Svensson"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-free-text-code-refused",
+  "description": "code is not one of the listed values (free text in the enum member).",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": false,
+     "code": "no PID credential found"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-code-with-satisfiable-true-refused",
+  "description": "code present although satisfiable is true.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "code": "insufficient"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-missing-code-when-unsatisfiable-refused",
+  "description": "satisfiable is false and code is absent.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": false
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-query-ids-not-strings-refused",
+  "description": "satisfiable_query_ids elements are objects.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "satisfiable_query_ids": [
+      {
+       "id": "pid",
+       "vct": "urn:eudi:pid:1"
+      }
+     ]
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-match-result-unknown-extension-member-refused",
+  "description": "Any member outside the closed set, however harmless-looking.",
+  "conformance_level": "flows",
+  "must_refuse": true,
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001-match",
+    "result": {
+     "satisfiable": true,
+     "satisfiable_query_ids": [
+      "pid"
+     ],
+     "wallet_version": "1.2.3"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x Section 3.3.3: the orchestrator refuses this result: it ends the parent oid4vp flow with wmp.flow.error -32602 and does not log or store the offending members."
+ },
+ {
+  "id": "flow-select-credentials-consent",
+  "description": "select_credentials: the user consents; one selection names the verifier's query id.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-001",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid"
+      }
+     ]
+    }
+   }
+  },
+  "notes": "openid4x Section 3.2.3.1. The params are a closed set: consent and selections of {query_id}. The orchestrator learns neither the credential nor the claims; the wallet bounds disclosure by the verifier's query."
+ },
+ {
+  "id": "flow-select-credentials-decline",
+  "description": "select_credentials: the user declines; consent false and no selections.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-002",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": false
+    }
+   }
+  },
+  "notes": "selections is absent or empty when consent is false. The orchestrator ends the flow as for a declined user (Section 3.2.6) and starts no sign_presentation sub-flow."
+ },
+ {
+  "id": "flow-select-credentials-refused-credential-id",
+  "description": "Negative: a selection carries credential_id (the old shape).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-003",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "credential_id": "cred-001"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.3.1: which credential the user chose never reaches the orchestrator. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-old-shape",
+  "description": "Negative: the pre-redesign shape, credential_id plus disclosed_claims in a selection and no query_id.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-004",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "credential_id": "cred-001",
+       "disclosed_claims": [
+        "given_name",
+        "family_name",
+        "age_over_18"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "Breaking change from earlier drafts: senders of the old shape are refused. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-disclosed-claims",
+  "description": "Negative: a selection carries disclosed_claims.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-005",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "disclosed_claims": [
+        "given_name"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "Claim names do not reach the orchestrator. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-vct",
+  "description": "Negative: a selection carries vct.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-006",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "vct": "urn:eudi:pid:1"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "No credential type information in a selection. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-format",
+  "description": "Negative: a selection carries a credential format.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-007",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "format": "dc+sd-jwt"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "No credential format in a selection. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-claim-values",
+  "description": "Negative: a selection carries claim values.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-008",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "claims": {
+        "given_name": "Anna"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "No claim value at any depth. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-free-text",
+  "description": "Negative: a selection carries free text.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-009",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "label": "my passport"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "No free text. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-unknown-selection-member",
+  "description": "Negative: an unknown member in a selection.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-010",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "x_extension": 1
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "Closed set: the ignore-unknown-members rule of Core Section 9.5 does not apply. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-unknown-params-member",
+  "description": "Negative: an unknown member in the params.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-011",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid"
+      }
+     ],
+     "credentials": [
+      {
+       "format": "dc+sd-jwt"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "Closed set at the params level. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-missing-query-id",
+  "description": "Negative: a selection without query_id.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-013",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {}
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "Both members of a selection are required. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-consent-not-boolean",
+  "description": "Negative: consent as a string.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-019",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": "true",
+     "selections": [
+      {
+       "query_id": "pid"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "consent is a boolean. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-consent-missing",
+  "description": "Negative: consent absent.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-020",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "selections": [
+      {
+       "query_id": "pid"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "consent is required. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-consent-without-selections",
+  "description": "Negative: consent true with no selections.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-021",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": []
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "Consent to nothing is not consent. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-decline-with-selections",
+  "description": "Negative: consent false with selections.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-022",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": false,
+     "selections": [
+      {
+       "query_id": "pid"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "A declined request carries no selections. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-query-id-form",
+  "description": "Negative: query_id containing whitespace.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-023",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "my pid!"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "A query id has no whitespace or control characters (DCQL ids are alphanumeric, underscore or hyphen; Presentation Exchange descriptor ids are arbitrary strings). That a well-formed query_id occurs in the verifier's query, and is not repeated, is checked by the orchestrator, not by the schema. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-query-id-trailing-newline",
+  "description": "Negative: a query_id followed by a line terminator.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-900",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid\n"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "The id check covers the whole string. A conforming orchestrator refuses it by answering the action request with a correlated JSON-RPC error -32602 without data, and ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params; it reports access_denied to the verifier and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-selection-handle",
+  "description": "Negative: a selection that carries a selection_handle, a member the protocol no longer has.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-012",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.3.1. A selection is {query_id} and nothing else: the wallet keys its recorded selection on the oid4vp flow id. selection_handle was removed; it is an unknown member of a closed set, so a conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-vci-issuer-entitlement-warn",
+  "description": "trust_evaluated progress with issuer entitlement findings in warn mode (OpenID4x 7.8).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.progress",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "step": "trust_evaluated",
+    "payload": {
+     "issuer_entitlement_evaluated": true,
+     "issuer": "https://issuer.example.com",
+     "issuer_entitlement": {
+      "allowed": true,
+      "mode": "warn",
+      "evaluated": true,
+      "findings": [
+       {
+        "code": "attestation_type_not_registered",
+        "message": "The issuer is not registered to issue this credential type.",
+        "credential_type": "https://credentials.example.com/identity"
+       }
+      ],
+      "findings_truncated": true
+     }
+    }
+   }
+  },
+  "notes": "The flow continues; the wallet SHOULD show the findings. No free text in a finding."
+ },
+ {
+  "id": "flow-vci-issuer-entitlement-fail",
+  "description": "trust_evaluated progress with findings in fail mode, sent before the refusal.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.progress",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "step": "trust_evaluated",
+    "payload": {
+     "issuer_entitlement_evaluated": true,
+     "issuer": "https://issuer.example.com",
+     "issuer_entitlement": {
+      "allowed": false,
+      "mode": "fail",
+      "evaluated": false,
+      "findings": [
+       {
+        "code": "access_certificate_not_trusted",
+        "message": "The signing certificate chain is not trusted."
+       }
+      ]
+     }
+    }
+   }
+  },
+  "notes": "evaluated false: nothing to evaluate against is not an acceptable result."
+ },
+ {
+  "id": "flow-vci-refused-untrusted-issuer",
+  "description": "The oid4vci flow ends with -31006 reason untrusted_issuer when the trust decision refuses the issuer (OpenID4x 3.1.6).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "code": -31006,
+    "message": "Flow error",
+    "data": {
+     "reason": "untrusted_issuer",
+     "retryable": false
+    }
+   }
+  },
+  "notes": "message is the fixed text of the code; no findings: entitlement refusals are -31020."
+ },
+ {
+  "id": "flow-vci-refused-issuer-not-entitled",
+  "description": "The oid4vci flow ends with -31020 Issuer not entitled, carrying the findings (OpenID4x 3.1.6, 7.8).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "code": -31020,
+    "message": "Issuer not entitled",
+    "data": {
+     "issuer": "https://issuer.example.com",
+     "issuer_entitlement": {
+      "allowed": false,
+      "mode": "fail",
+      "evaluated": true,
+      "findings": [
+       {
+        "code": "attestation_type_not_registered",
+        "message": "The issuer is not registered to issue this credential type.",
+        "credential_type": "https://credentials.example.com/identity"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "notes": "data repeats the issuer and the decision of the progress; allowed is false, mode fail, at least one finding."
+ },
+ {
+  "id": "flow-credential-notification-start",
+  "description": "Wallet starts a credential_notification flow after the oid4vci flow flow-vci-001 completed (OpenID4x 3.4.1).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "cn-001",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_type": "credential_notification",
+    "flow_id": "flow-cn-001",
+    "params": {
+     "issuance_flow_id": "flow-vci-001",
+     "notification_id": "nid-77",
+     "event": "credential_accepted"
+    }
+   }
+  },
+  "notes": "The orchestrator validates params, finds the retained context and runs the flow. Requires the credential_notification capability."
+ },
+ {
+  "id": "flow-credential-notification-sign-client-auth",
+  "description": "Orchestrator asks the wallet for the DPoP proof of the notification request with a sign sub-flow of the notification flow (OpenID4x 3.4.3).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "cn-sign-1",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-cn-001-sign-1",
+    "params": {
+     "action": "sign_client_auth",
+     "parent_flow_id": "flow-cn-001",
+     "htm": "POST",
+     "htu": "https://issuer.example.com/notification",
+     "ath": "fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEo",
+     "dpop_nonce": "srv-nonce-1"
+    }
+   }
+  },
+  "notes": "The wallet completes with a non-empty dpop_proof. It refuses a sign_client_auth whose parent_flow_id is not a credential_notification flow it started."
+ },
+ {
+  "id": "flow-credential-notification-complete",
+  "description": "Terminal result of a forwarded notification.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-cn-001",
+    "result": {
+     "status": "forwarded",
+     "notification_id": "nid-77"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "A notification: no response."
+ },
+ {
+  "id": "flow-credential-notification-error-context-unavailable",
+  "description": "Terminal error of a credential_notification flow: context_unavailable.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-cn-001",
+    "code": -31006,
+    "message": "Flow error",
+    "data": {
+     "reason": "context_unavailable",
+     "retryable": false
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "No issuer or wallet text in message or data."
+ },
+ {
+  "id": "flow-credential-notification-error-busy",
+  "description": "Terminal error of a credential_notification flow: busy.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-cn-001",
+    "code": -31006,
+    "message": "Flow error",
+    "data": {
+     "reason": "busy",
+     "retryable": true
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "No issuer or wallet text in message or data."
+ },
+ {
+  "id": "flow-credential-notification-error-signing-failed",
+  "description": "Terminal error of a credential_notification flow: signing_failed.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-cn-001",
+    "code": -31006,
+    "message": "Flow error",
+    "data": {
+     "reason": "signing_failed",
+     "retryable": false
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "No issuer or wallet text in message or data."
+ },
+ {
+  "id": "flow-credential-notification-error-forward-failed",
+  "description": "Terminal error of a credential_notification flow: forward_failed.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-cn-001",
+    "code": -31006,
+    "message": "Flow error",
+    "data": {
+     "reason": "forward_failed",
+     "retryable": false
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "No issuer or wallet text in message or data."
+ },
+ {
+  "id": "flow-credential-notification-invalid-event",
+  "description": "A start whose event the orchestrator does not offer is refused with -32602 naming the member.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "cn-002",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_type": "credential_notification",
+    "flow_id": "flow-cn-002",
+    "params": {
+     "issuance_flow_id": "flow-vci-001",
+     "notification_id": "nid-77",
+     "event": "credential_deleted"
+    }
+   }
+  },
+  "expected_error": {
+   "jsonrpc": "2.0",
+   "id": "cn-002",
+   "error": {
+    "code": -32602,
+    "message": "Invalid params",
+    "data": {
+     "member": "event"
+    }
+   }
+  },
+  "notes": "data names the member and echoes no value."
+ },
+ {
+  "id": "flow-credential-notification-missing-notification-id",
+  "description": "A start without notification_id is refused with -32602.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "cn-003",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_type": "credential_notification",
+    "flow_id": "flow-cn-003",
+    "params": {
+     "issuance_flow_id": "flow-vci-001",
+     "event": "credential_accepted"
+    }
+   }
+  },
+  "expected_error": {
+   "jsonrpc": "2.0",
+   "id": "cn-003",
+   "error": {
+    "code": -32602,
+    "message": "Invalid params",
+    "data": {
+     "member": "notification_id"
+    }
+   }
+  },
+  "notes": "data names the member."
+ },
+ {
+  "id": "flow-credential-notification-unsupported",
+  "description": "A start in a session that did not negotiate credential_notification is -31005.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "cn-004",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_type": "credential_notification",
+    "flow_id": "flow-cn-004",
+    "params": {
+     "issuance_flow_id": "flow-vci-001",
+     "notification_id": "nid-77",
+     "event": "credential_accepted"
+    }
+   }
+  },
+  "expected_error": {
+   "jsonrpc": "2.0",
+   "id": "cn-004",
+   "error": {
+    "code": -31005,
+    "message": "Capability not supported",
+    "data": {
+     "unsupported": "credential_notification"
+    }
+   }
+  },
+  "notes": "Core 3.8.1."
+ },
+ {
+  "id": "flow-credential-notification-issuance-completion",
+  "description": "A plain oid4vci completion carries the issuer's notification_id per credential and the notification endpoint the wallet records (OpenID4x 3.1.4, 3.4.3).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJ...",
+       "vct": "https://credentials.example.com/identity",
+       "notification_id": "nid-77"
+      }
+     ],
+     "notification_endpoint": "https://issuer.example.com/notification?tenant=a"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "The wallet records notification_endpoint and signs its form without query and fragment (https://issuer.example.com/notification) as htu, as in flow-credential-notification-sign-client-auth."
+ },
+ {
+  "id": "flow-credential-notification-issuance-completion-two-responses",
+  "description": "A completion of an issuance with two Credential Responses carries each response's notification_id; each id is notified once (OpenID4x 3.4.2).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-002",
+    "result": {
+     "credentials": [
+      {
+       "format": "dc+sd-jwt",
+       "credential": "eyJ...a",
+       "vct": "https://credentials.example.com/identity",
+       "notification_id": "nid-a"
+      },
+      {
+       "format": "mso_mdoc",
+       "credential": "o2dkb...",
+       "notification_id": "nid-b"
+      }
+     ],
+     "notification_endpoint": "https://issuer.example.com/notification"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Two notification flows, one per id, are accepted; a second flow for nid-a finds nothing (context_unavailable)."
+ },
+ {
+  "id": "flow-credential-notification-error-timeout",
+  "description": "Terminal error of a credential_notification flow whose own timeout expired (Core 6.2, OpenID4x 3.4.2).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-cn-001",
+    "code": -31006,
+    "message": "Flow error",
+    "data": {
+     "reason": "timeout",
+     "retryable": false
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "The reason Core requires when the wmp.flow.start timeout expires, for example during signing or forwarding."
+ },
+ {
+  "id": "flow-sign-generate-proof-es384-from-issuer-list",
+  "description": "Sign flow requesting a key proof where the issuer advertises ES384 alongside ES256 and the client chooses ES384 (proof_type and proof_types_supported present: proofs are requested).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-sign-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-sign-es384",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://issuer.example.com",
+     "count": 1,
+     "credential_response_encryption": {
+      "alg": "ECDH-ES",
+      "enc": "A256GCM",
+      "required": true,
+      "crv_values_supported": [
+       "P-256",
+       "P-384"
+      ]
+     },
+     "proof_type": "jwt",
+     "proof_types_supported": {
+      "jwt": {
+       "proof_signing_alg_values_supported": [
+        "ES256",
+        "ES384"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "notes": "The proof's alg MUST come from the issuer's proof_signing_alg_values_supported; here the client picks ES384. A client MUST NOT send an algorithm the issuer did not list and MUST NOT silently fall back. The fresh ephemeral response-encryption key MAY be P-384 as well; see flow-sign-result-es384-proof-p384-encryption-key."
+ },
+ {
+  "id": "flow-sign-result-es384-proof-p384-encryption-key",
+  "description": "Sign result of an ES384 generate_proof carrying the client's public P-384 response-encryption JWK.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-sign-es384",
+    "result": {
+     "proof_jwt": "eyJ0eXAiOiJvcGVuaWQ0dmNpLXByb29mK2p3dCIsImFsZyI6IkVTMzg0IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0zODQiLCJ4IjoieGQ4NTlnMG5wSDduVjExNGVuckN2MHdVdjFPeDJtSU4zZHdfdEJ2SGxQWmZGWDVobzhfaUpXLUpqekw2UDFhdyIsInkiOiI0R0RSbVhGbkdlRjY2WFI2RXdpZHd6aXZ5R2MtRWpmcXFMbkNDSDRoek9BREJkd0hCR1JmUTczeUQwRXRJcUt3In19.eyJhdWQiOiJodHRwczovL2lzc3Vlci5leGFtcGxlLmNvbSIsImlhdCI6MTc5NTUyNjQwMCwibm9uY2UiOiJuLTBTNl9XekEyTWoifQ.Jm3wS-coHxgdexNgzH8g7sPXwV71EaUjzSvgO2qbz9Ra0dN0lDZGPgqkuYrKO4EjI7gcgKC2AmcnBWSFxCGHCUSywc39VGia9Zf4njkJ_xSCp-whoC4dok9YXFCPR1bw",
+     "credential_response_encryption_jwk": {
+      "kty": "EC",
+      "crv": "P-384",
+      "x": "v9pPLEy0Xd1PhWXsakKjKECsyC9GsPr1359mNnZhetSW4rTR0y3j20hKBCJc59Ou",
+      "y": "a_szXmDGJmcE_9IU68QLmEWvcPDSyPciqV-dkztUp-r6bqliH6gzdOC9Qj_LvbEQ",
+      "use": "enc",
+      "alg": "ECDH-ES"
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "The proof JWT is a real ES384 signature (RFC 7518 Section 3.4, 96-byte R||S) by the P-384 jwk in its header, over aud https://issuer.example.com, iat 1795526400 and nonce n-0S6_WzA2Mj; tests/test_vectors.py verifies it. Its header alg ES384 was chosen from the issuer's advertised proof_signing_alg_values_supported. The ephemeral credential-response encryption key is P-384 (the crv member says which curve the issuer must encrypt to). Public coordinates only; the private key never leaves the client."
+ },
+ {
+  "id": "flow-sign-generate-proof-es384-only",
+  "description": "Sign flow requesting a key proof from an issuer that accepts only ES384.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-sign-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-sign",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://issuer.example.com",
+     "count": 1,
+     "proof_type": "jwt",
+     "proof_types_supported": {
+      "jwt": {
+       "proof_signing_alg_values_supported": [
+        "ES384"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "notes": "openid4x 3.1.5. The client signs the proof with an ES384 (P-384) key and the proof header alg is ES384. It MUST NOT sign with ES256, even when it holds an ES256 hardware key. A client with no ES384 key that cannot create one ends the sub-flow as in flow-sign-unsupported-algorithm. flow-sign-result-es384-proof-p384-encryption-key shows a valid ES384 proof."
+ },
+ {
+  "id": "flow-sign-generate-proof-es256-es384",
+  "description": "Sign flow requesting a key proof from an issuer that accepts ES256 and ES384, for a wallet that holds keys of both algorithms.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-sign-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-sign",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://issuer.example.com",
+     "count": 1,
+     "proof_type": "jwt",
+     "proof_types_supported": {
+      "jwt": {
+       "proof_signing_alg_values_supported": [
+        "ES256",
+        "ES384"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "notes": "openid4x 3.1.5. Both algorithms are acceptable; the client picks one by its own preference order (a default that prefers a hardware ES256 key gives ES256; flow-sign-generate-proof-es384-from-issuer-list is a client that picks ES384). The proof header alg names the algorithm it used, and the key in the proof is a key of that algorithm."
+ },
+ {
+  "id": "flow-sign-unsupported-algorithm",
+  "description": "A wallet that holds no key for any algorithm the issuer lists ends the sign sub-flow: -31006 with data.reason unsupported_algorithm.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-sign",
+    "code": -31006,
+    "message": "Flow error",
+    "data": {
+     "reason": "unsupported_algorithm"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x 3.1.5. The client never signs with an algorithm outside proof_signing_alg_values_supported; the server fails the issuance."
+ },
+ {
+  "id": "flow-sign-generate-proof-response-encryption-p384",
+  "description": "Sign flow requesting a key proof and a credential-response encryption key, where the server accepts a P-256 or a P-384 key (crv_values_supported).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-sign-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-sign",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://issuer.example.com",
+     "count": 1,
+     "credential_response_encryption": {
+      "alg": "ECDH-ES",
+      "enc": "A256GCM",
+      "required": true,
+      "crv_values_supported": [
+       "P-256",
+       "P-384"
+      ]
+     },
+     "proof_type": "jwt",
+     "proof_types_supported": {
+      "jwt": {
+       "proof_signing_alg_values_supported": [
+        "ES256"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "notes": "openid4x 3.1.5.1. The client generates a fresh ephemeral key on one of the listed curves and returns its public JWK. Absent crv_values_supported means [\"P-256\"]. A key on a curve that is not listed is unusable and fails the issuance."
+ },
+ {
+  "id": "flow-sign-result-credential-response-key-p384",
+  "description": "Sign result of generate_proof carrying the client's public P-384 response-encryption JWK.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-sign",
+    "result": {
+     "proof_jwt": "eyJ0ZXN0",
+     "credential_response_encryption_jwk": {
+      "kty": "EC",
+      "crv": "P-384",
+      "x": "6AnCGpi-1zTsTtS41tm7zpn3BxXKyFYfKbzX1_lcOEXyBqGGf8NYRkA9IrdLU2b5",
+      "y": "2OziZSP6JctiCktOYRkFMqA2O7SP7VjtDPr2TDBQ0hrlLxTiDxvYuf-9urk6OywG",
+      "use": "enc",
+      "alg": "ECDH-ES"
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Answer to flow-sign-generate-proof-response-encryption-p384. Public coordinates only (48 bytes each for P-384, RFC 7518 Section 6.2.1.2); the point is on P-384, which tests/test_vectors.py checks."
+ },
+ {
+  "id": "flow-vci-complete-encrypted-blind-p384-dpop",
+  "description": "OpenID4VCI completion (live) for an issuer response encrypted to a client-held P-384 key, with the DPoP proof key on P-384: credential_response_encrypted true, no credential values, no credential_metadata.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001",
+    "result": {
+     "credentials": [
+      {
+       "format": "mso_mdoc"
+      }
+     ],
+     "credential_response_encrypted": true,
+     "refresh_token": "rt-test-value",
+     "dpop_jwk": "{\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"v9pPLEy0Xd1PhWXsakKjKECsyC9GsPr1359mNnZhetSW4rTR0y3j20hKBCJc59Ou\",\"y\":\"a_szXmDGJmcE_9IU68QLmEWvcPDSyPciqV-dkztUp-r6bqliH6gzdOC9Qj_LvbEQ\",\"d\":\"test\"}",
+     "dpop_key_id": "dpop-key-1"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Mirrors flow-vci-complete-encrypted-blind with P-384 keys: RFC 9449 permits ES384 DPoP proofs, and the proof's alg follows the AS's dpop_signing_alg_values_supported. The server relayed the issuer's JWE unread, so credentials[] entries carry no credential value."
+ }
+]

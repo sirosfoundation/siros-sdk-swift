@@ -7,9 +7,16 @@ import SirosKeystore
 import SirosTransport
 @testable import SirosWallet
 
-/// `handleSignRequest`'s `sign_presentation` defense-in-depth check (go-wallet-backend#502): the engine's
-/// `disclosed_claims` for a credential must not be trusted as given - it is checked against what THIS wallet
-/// recorded as consented (`recordConsent`) when it answered `credential_selection`/`match_request`.
+/// `handleSignRequest`'s `sign_presentation` answering rule (WMP OpenID4x
+/// profile Section 3.2.5 after spec #102, replacing #249's consent-echo
+/// defence): the request carries NO selection any more — the answer comes
+/// ENTIRELY from the selection THIS wallet recorded (`recordConsent`) when it
+/// answered `credential_selection`/`match_request` (its `select_credentials`
+/// record). A request that still carries `credentials_to_include` — a
+/// well-formed echo, a narrowed one, or a widened one — is ignored like any
+/// other unknown member: the record is the answer's whole basis, which is the
+/// stronger form of the same defence (there is nothing to compare, because
+/// nothing is echoed). A flow with no record FAILS the request.
 final class SignPresentationConsentEnforcementTests: XCTestCase {
     private struct NotImplemented: Error {}
 
@@ -62,6 +69,10 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
     }
 
     private func signPresentationMessage(flowId: String, disclosedClaims: [String]?) throws -> SignRequestMessage {
+        // The wire JSON still carries `credentials_to_include` with its
+        // `disclosed_claims` (a peer that predates spec #102): a
+        // sign_presentation carries no selection any more, so the member is
+        // ignored — the answer comes from the wallet's own record.
         let claims = disclosedClaims.map { "[\($0.map { "\"\($0)\"" }.joined(separator: ","))]" } ?? "null"
         let json = #"""
         {"type":"sign_request","flow_id":"\#(flowId)","message_id":"m1","action":"sign_presentation",
@@ -79,28 +90,17 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
         await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f1", disclosedClaims: ["given_name"]))
 
         XCTAssertEqual(sender.sent.count, 1)
-        XCTAssertNotNil(sender.sent.first?.error, "no consent was ever recorded for this flow - must refuse")
+        XCTAssertNotNil(sender.sent.first?.error, "no select_credentials was ever recorded for this flow - must fail")
         XCTAssertNil(sender.sent.first?.vpToken)
         XCTAssertTrue(keystore.signVpTokenCalls.isEmpty, "nothing was signed")
     }
 
-    func testSignPresentationRefusesWhenTheEngineListsAClaimBeyondWhatWasConsented() async throws {
-        let keystore = RecordingKeystoreManager()
-        let w = await wallet(keystore: keystore)
-        w.recordConsent(
-            flowId: "f2",
-            matchResults: [CredentialMatcher.MatchResult(queryId: "q1", format: "dc+sd-jwt", candidates: [await w.credentialStore.getAll()[0]], requestedClaims: [["given_name"]])],
-            selectedIds: [7]
-        )
-        let sender = RecordingSender()
-
-        await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f2", disclosedClaims: ["given_name", "ssn"]))
-
-        XCTAssertNotNil(sender.sent.first?.error, "ssn was never consented to")
-        XCTAssertTrue(keystore.signVpTokenCalls.isEmpty)
-    }
-
-    func testSignPresentationSignsWhenDisclosedClaimsIsASubsetOfRecordedConsent() async throws {
+    /// The answer is built ENTIRELY from the recorded selection: the request's
+    /// own `disclosed_claims` — a widened one (`ssn`), a narrowed one or none —
+    /// is ignored, never interpreted, and the recorded claims are what the
+    /// signer gets. This is the stronger form of #249's defence: nothing is
+    /// echoed any more, so nothing the engine says can reach the disclosure.
+    func testSignPresentationSignsTheRecordedClaimsWhateverTheRequestSays() async throws {
         let keystore = RecordingKeystoreManager()
         let w = await wallet(keystore: keystore)
         w.recordConsent(
@@ -108,23 +108,43 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
             matchResults: [CredentialMatcher.MatchResult(queryId: "q1", format: "dc+sd-jwt", candidates: [await w.credentialStore.getAll()[0]], requestedClaims: [["given_name"], ["family_name"]])],
             selectedIds: [7]
         )
-        let sender = RecordingSender()
 
-        await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f3", disclosedClaims: ["given_name"]))
-
+        // A widened request (`ssn`, never consented to): ignored — the record
+        // is the answer's whole basis.
+        var sender = RecordingSender()
+        await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f3", disclosedClaims: ["given_name", "ssn"]))
         XCTAssertNil(sender.sent.first?.error)
         XCTAssertEqual(sender.sent.first?.vpToken, "vp-token")
-        XCTAssertEqual(keystore.signVpTokenCalls, [["given_name"]])
+        let firstCall = try XCTUnwrap(keystore.signVpTokenCalls.first)
+        XCTAssertEqual(Set(try XCTUnwrap(firstCall)), Set(["given_name", "family_name"]),
+                       "the recorded claims are disclosed, never the request's")
+
+        // A narrowed request: ignored just the same — the user consented to
+        // both claims, and both are what the record authorizes.
+        sender = RecordingSender()
+        await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f3", disclosedClaims: ["given_name"]))
+        XCTAssertEqual(keystore.signVpTokenCalls.count, 2)
+        let secondCall = try XCTUnwrap(keystore.signVpTokenCalls.last)
+        XCTAssertEqual(Set(try XCTUnwrap(secondCall)), Set(["given_name", "family_name"]))
+
+        // A request that omits the member entirely: same answer, same record.
+        sender = RecordingSender()
+        await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f3", disclosedClaims: nil))
+        XCTAssertEqual(keystore.signVpTokenCalls.count, 3, "three requests, three identical recorded-claim answers")
+        let thirdCall = try XCTUnwrap(keystore.signVpTokenCalls.last)
+        XCTAssertEqual(Set(try XCTUnwrap(thirdCall)), Set(["given_name", "family_name"]))
     }
 
-    /// A nil `disclosed_claims` (the worst case: a modified engine omitting it entirely) is replaced by the
-    /// recorded consent, never passed through as "disclose everything".
-    func testSignPresentationReplacesANilDisclosedClaimsWithTheRecordedConsent() async throws {
+    /// A recorded selection with NO claim-level restriction (a DCQL query with
+    /// no claims array) is answered with the whole credential: the signer gets
+    /// NIL disclosed claims (disclose everything), never an empty list — the
+    /// distinction #249 fixed and the record keeps.
+    func testSignPresentationPassesTheRecordedWholeCredentialThroughAsNil() async throws {
         let keystore = RecordingKeystoreManager()
         let w = await wallet(keystore: keystore)
         w.recordConsent(
             flowId: "f4",
-            matchResults: [CredentialMatcher.MatchResult(queryId: "q1", format: "dc+sd-jwt", candidates: [await w.credentialStore.getAll()[0]], requestedClaims: [["given_name"]])],
+            matchResults: [CredentialMatcher.MatchResult(queryId: "q1", format: "dc+sd-jwt", candidates: [await w.credentialStore.getAll()[0]], requestedClaims: [])],
             selectedIds: [7]
         )
         let sender = RecordingSender()
@@ -132,7 +152,8 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
         await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f4", disclosedClaims: nil))
 
         XCTAssertNil(sender.sent.first?.error)
-        XCTAssertEqual(keystore.signVpTokenCalls, [["given_name"]])
+        XCTAssertEqual(keystore.signVpTokenCalls, [nil],
+                       "nil recorded claims = the whole credential, never an empty disclose-nothing list")
     }
 
     private func walletWithTwoCredentials(keystore: RecordingKeystoreManager) async -> SirosWallet {
@@ -149,7 +170,7 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
 
     /// Review finding: `recordConsent` used to MERGE a new selection into whatever the flow already had recorded,
     /// so a credential consented to in an EARLIER call for this flow stayed authorized even after a LATER call
-    /// selected something else instead. It must REPLACE the flow's entire recorded consent on each call.
+    /// selected something else instead. It must REPLACE the flow's entire recorded selection on each call.
     func testRecordConsentReplacesThePriorSelectionRatherThanMergingIntoIt() async throws {
         let keystore = RecordingKeystoreManager()
         let w = await walletWithTwoCredentials(keystore: keystore)
@@ -164,7 +185,7 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
             selectedIds: [7]
         )
         // A SECOND selection for the SAME flow, naming only credential 8 - credential 7 must no longer be
-        // authorized afterwards.
+        // part of the flow's selection afterwards.
         w.recordConsent(
             flowId: "f5",
             matchResults: [CredentialMatcher.MatchResult(queryId: "q2", format: "dc+sd-jwt", candidates: [cred8], requestedClaims: [["family_name"]])],
@@ -172,25 +193,20 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
         )
 
         let sender = RecordingSender()
-        let json = #"""
-        {"type":"sign_request","flow_id":"f5","message_id":"m1","action":"sign_presentation",
-         "params":{"audience":"https://verifier.example.invalid","nonce":"n",
-         "credentials_to_include":[{"credential_id":"7","credential_query_id":"q1","disclosed_claims":["given_name"]}]}}
-        """#
-        let msg = try JSONDecoder().decode(SignRequestMessage.self, from: Data(json.utf8))
+        let msg = try signPresentationMessage(flowId: "f5", disclosedClaims: ["given_name"])
 
         await w.handleSignRequest(engine: sender, msg: msg)
 
-        XCTAssertNotNil(sender.sent.first?.error, "credential 7's consent from the FIRST selection must not survive the second")
-        XCTAssertTrue(keystore.signVpTokenCalls.isEmpty, "nothing was signed")
+        XCTAssertNil(sender.sent.first?.error, "the second selection is the flow's whole record - a valid answer exists")
+        XCTAssertEqual(keystore.signVpTokenCalls, [["family_name"]],
+                       "only credential 8 - the SECOND selection's pick - is presented; credential 7's earlier grant is gone")
     }
 
-    /// Review finding: a multi-credential `sign_presentation` used to sign each reference as it validated, so an
-    /// earlier, properly-consented credential could already be signed (and, for a WSCD-backed key, trigger a
-    /// hardware authentication prompt) before a LATER reference in the SAME request was found to be
-    /// over-disclosing and the whole request refused. Every reference must be validated before signing ANY of
-    /// them: no partially-signed state on a late rejection.
-    func testSignPresentationValidatesAllCredentialsBeforeSigningAny() async throws {
+    /// Every recorded selection is resolved BEFORE any of them is signed (the
+    /// resolve-first rule the review finding added): a recorded credential
+    /// that is gone from the store refuses the WHOLE presentation loudly —
+    /// never a truncated batch, and never a partially-signed one.
+    func testSignPresentationResolvesEveryRecordedSelectionBeforeSigningAny() async throws {
         let keystore = RecordingKeystoreManager()
         let w = await walletWithTwoCredentials(keystore: keystore)
         let creds = await w.credentialStore.getAll()
@@ -206,24 +222,16 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
             selectedIds: [7, 8]
         )
 
+        // Credential 8 (SECOND in the record) is deleted while the user
+        // decided: the whole presentation refuses, and credential 7 is not
+        // signed first.
+        try await w.credentialStore.delete(cred8.id)
+
         let sender = RecordingSender()
-        // Credential 7 (FIRST in the list) is within consent; credential 8 (SECOND) asks for "ssn", never
-        // consented. The old sign-as-you-validate loop would already have signed credential 7 by the time
-        // credential 8's mismatch is discovered.
-        let json = #"""
-        {"type":"sign_request","flow_id":"f6","message_id":"m1","action":"sign_presentation",
-         "params":{"audience":"https://verifier.example.invalid","nonce":"n",
-         "credentials_to_include":[
-           {"credential_id":"7","credential_query_id":"q1","disclosed_claims":["given_name"]},
-           {"credential_id":"8","credential_query_id":"q2","disclosed_claims":["ssn"]}
-         ]}}
-        """#
-        let msg = try JSONDecoder().decode(SignRequestMessage.self, from: Data(json.utf8))
+        await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f6", disclosedClaims: nil))
 
-        await w.handleSignRequest(engine: sender, msg: msg)
-
-        XCTAssertNotNil(sender.sent.first?.error)
-        XCTAssertTrue(keystore.signVpTokenCalls.isEmpty, "credential 7 must not be signed before credential 8's consent is checked")
+        XCTAssertNotNil(sender.sent.first?.error, "a recorded selection that cannot be resolved refuses the whole presentation")
+        XCTAssertTrue(keystore.signVpTokenCalls.isEmpty, "credential 7 must not be signed before credential 8's absence is discovered")
     }
 
     /// Review finding (second pass): `handleCredentialSelection`/`handleMatchRequest` capture `token`/`epoch`/

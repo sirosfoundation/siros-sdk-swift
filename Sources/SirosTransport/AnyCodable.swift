@@ -46,8 +46,12 @@ public enum AnyCodable: Sendable, Equatable {
     public init(_ any: Any) {
         switch any {
         case let value as String: self = .string(value)
-        case let value as Int: self = .int(value)
+        // Bool BEFORE the numeric casts: JSONSerialization's booleans are
+        // NSNumbers, and on Linux `true` bridges to an Int (1) first — a
+        // boolean that read as `.int` would be refused by every closed-set
+        // validator that expects it (the WMP vectors caught this).
         case let value as Bool: self = .bool(value)
+        case let value as Int: self = .int(value)
         case let value as Double: self = .double(value)
         case let value as [String: Any]: self = .object_(value.mapValues { AnyCodable($0) })
         case let value as [Any]: self = .array(value.map { AnyCodable($0) })

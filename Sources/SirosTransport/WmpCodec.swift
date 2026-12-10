@@ -41,8 +41,12 @@ public final class WmpCodec: Sendable {
     }
 
     /// Encode a JSON-RPC error response.
-    public func encodeErrorResponse(id: String, code: Int, message: String) throws -> Data {
-        let response = JsonRpcResponse(id: id, result: nil, error: JsonRpcError(code: code, message: message, data: nil))
+    ///
+    /// `data` carries the error's structured member when it has one (WMP Core
+    /// Section 3.8.1's `{"unsupported": …}`, a flow error's `reason`): it
+    /// names a member or a rule, never a value from the request.
+    public func encodeErrorResponse(id: String, code: Int, message: String, data: AnyCodable? = nil) throws -> Data {
+        let response = JsonRpcResponse(id: id, result: nil, error: JsonRpcError(code: code, message: message, data: data))
         return try encoder.encode(response)
     }
 

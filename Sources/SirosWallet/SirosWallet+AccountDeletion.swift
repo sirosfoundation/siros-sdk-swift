@@ -125,7 +125,7 @@ extension SirosWallet {
         resetPresentationHistoryLocked()
         lastTrustResults.removeAll()
         pendingMatchResultsByFlow.removeAll()
-        consentByFlow.removeAll()
+        consentRecordsByFlow.removeAll()
         pendingAuthorizations.removeAll()
         lock.unlock()
         resetIssuanceGuards()
