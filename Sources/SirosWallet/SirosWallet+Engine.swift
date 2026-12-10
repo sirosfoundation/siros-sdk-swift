@@ -1007,12 +1007,14 @@ extension SirosWallet {
     /// 3.2.5 after spec #102, whose "one naming, everywhere" rule reaches this
     /// engine channel too): the request carries NO selection, so the answer
     /// comes from the selection THIS wallet recorded for the flow - never
-    /// from anything the request relays. No record means no consenting
-    /// select_credentials ever happened for this flow: the request FAILS (the
-    /// engine is answered an error before the local failure path runs, so its
-    /// request does not wait out the sign timeout), never a bare-JWT fallback.
-    /// Extracted from `handleSignRequest` purely to keep that dispatcher under
-    /// SwiftLint's `function_body_length` limit.
+    /// from anything the request relays. The transaction_data pipeline's own
+    /// refusals fire first (they are facts about the request); a request that
+    /// survives them fails on the missing record. No record means no
+    /// consenting select_credentials ever happened for this flow: the request
+    /// FAILS (the engine is answered an error before the local failure path
+    /// runs, so its request does not wait out the sign timeout), never a
+    /// bare-JWT fallback. Extracted from `handleSignRequest` purely to keep
+    /// that dispatcher under SwiftLint's `function_body_length` limit.
     private func answerSignPresentation(engine: any SignResponseSender, msg: SignRequestMessage) async throws {
         // Claim this flow's enablement record whether or not it carries a
         // transaction, so a plain presentation does not leave it behind.
@@ -1026,6 +1028,27 @@ extension SirosWallet {
         lock.lock()
         let recordedSelections = consentRecordsByFlow[msg.flowId]?.selections
         lock.unlock()
+
+        let allCreds = await credentialStore.getAll()
+        // Empty for every request without `transaction_data`; refuses before
+        // anything is signed when the request carries it but cannot be
+        // honoured. The pipeline's own refusals (disabled, unsupported, a
+        // user's decline, a cancellation) fire FIRST — they are facts about
+        // the REQUEST — and only a request that survives them fails on the
+        // missing record, when its tokens are built.
+        let scaPlan = try await orchestratedTransactionPlan(
+            transactionData: msg.params.transactionDataMember, responseMode: msg.params.responseMode,
+            selections: recordedSelections, allCreds: allCreds,
+            flowId: msg.flowId, viaWmp: false,
+            context: ScaRequestContext(
+                verifier: Self.transactionVerifierLabel(trust: evaluated, fallback: audience), nonce: nonce, audience: audience
+            )
+        )
+
+        // No record means no consenting select_credentials ever happened for
+        // this flow: the request FAILS (the engine is answered an error
+        // before the local failure path runs, so its request does not wait out
+        // the sign timeout), never a bare-JWT fallback.
         guard let selections = recordedSelections else {
             #if canImport(os)
             logger.error("sign_presentation for flow \(msg.flowId, privacy: .public) has no recorded selection - failing the request")
@@ -1038,18 +1061,6 @@ extension SirosWallet {
             reportSignFailure(flowId: msg.flowId, message: "No select_credentials was recorded for this flow")
             return
         }
-
-        let allCreds = await credentialStore.getAll()
-        // Empty for every request without `transaction_data`; refuses before
-        // anything is signed when the request carries it but cannot be honoured.
-        let scaPlan = try await orchestratedTransactionPlan(
-            transactionData: msg.params.transactionDataMember, responseMode: msg.params.responseMode,
-            selections: selections, allCreds: allCreds,
-            flowId: msg.flowId, viaWmp: false,
-            context: ScaRequestContext(
-                verifier: Self.transactionVerifierLabel(trust: evaluated, fallback: audience), nonce: nonce, audience: audience
-            )
-        )
 
         if selections.isEmpty {
             // A recorded consent to present no credential: the legacy plain

@@ -313,7 +313,13 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
         }
     }
 
-    private func dispatch(_ msg: JsonRpcRequest) async throws {
+    // Internal, not private: the dispatch-answer tests drive it directly
+    // (the repo's established testability precedent - see
+    // `WalletEngineSession`'s own "no transport seam" note). Driving one
+    // message at a time keeps them off the dispatch loop's scheduling, which
+    // a heavily loaded parallel test process can starve for tens of seconds
+    // without anything being wrong.
+    func dispatch(_ msg: JsonRpcRequest) async throws {
         let paramsWrapped: AnyCodable? = msg.params.map { .object_($0) }
 
         switch msg.method {

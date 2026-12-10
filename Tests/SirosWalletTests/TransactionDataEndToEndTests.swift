@@ -226,8 +226,32 @@ final class TransactionDataEndToEndTests: XCTestCase {
     /// about consent-enforcement itself (covered by `SignPresentationConsentEnforcementTests`), so each test grants
     /// whatever a real `credential_selection`/`match_request` would have - claims-free, since none of these fixture
     /// credentials carry SD-JWT disclosures to begin with (`raw` ends in a bare `~`, no disclosure segments).
+    /// Records the flow's selection the way a real `credential_selection`/
+    /// `match_request` step would: each credential under the DCQL query it
+    /// answers, with the claims that query asked for (OpenID4x §3.2.3.1 after
+    /// spec #102 — a `sign_presentation` carries no selection, so the RECORD
+    /// is the answer's whole basis). The default wire refs pair every
+    /// credential with the "pay" query.
     private func grantConsent(_ wallet: SirosWallet, flow: String, credentialIds: [Int64]) {
-        wallet.recordConsent(flowId: flow, matchResults: [], selectedIds: credentialIds)
+        grantConsent(wallet, flow: flow, selections: credentialIds.map { (queryId: "pay", credentialId: $0, claims: [[String]]()) })
+    }
+
+    private func grantConsent(_ wallet: SirosWallet, flow: String,
+                             selections: [(queryId: String, credentialId: Int64, claims: [[String]])]) {
+        wallet.recordConsent(
+            flowId: flow,
+            matchResults: selections.map { pair in
+                // A synthetic candidate is all the derivation reads of a
+                // match: the id (to route the selection to ITS query) and the
+                // requested claims.
+                CredentialMatcher.MatchResult(
+                    queryId: pair.queryId, format: nil,
+                    candidates: [StoredCredential(id: pair.credentialId, format: "dc+sd-jwt", raw: "", batchId: pair.credentialId, instanceId: 0)],
+                    requestedClaims: pair.claims
+                )
+            },
+            selectedIds: selections.map(\.credentialId)
+        )
     }
 
     private func kbClaims(_ vpToken: String) throws -> [String: Any] {
@@ -353,7 +377,11 @@ final class TransactionDataEndToEndTests: XCTestCase {
             ))
         }
         let refs = #"[{"credential_query_id":"pay","credential_id":"1"},{"credential_query_id":"other","credential_id":"2"},{"credential_query_id":"other","credential_id":"3"}]"#
-        grantConsent(f.wallet, flow: "f1", credentialIds: [1, 2, 3])
+        grantConsent(f.wallet, flow: "f1", selections: [
+            (queryId: "pay", credentialId: 1, claims: []),
+            (queryId: "other", credentialId: 2, claims: []),
+            (queryId: "other", credentialId: 3, claims: []),
+        ])
         let sender = Sender()
         await f.wallet.handleSignRequest(engine: sender, msg: try engineMessage(refs: refs))
         XCTAssertNotNil(sender.sent.first?.vpToken, "one bound credential plus two for an unbound query is a valid combined presentation: \(f.listener.errors)")
@@ -1002,7 +1030,14 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testTheDisclosedAttributesAreShownWithTheTransaction() async throws {
         let f = try await fixture()
+        // A `sign_presentation` carries no selection (OpenID4x §3.2.5 after
+        // spec #102): the shown claims are the RECORDED ones — the wire's own
+        // `disclosed_claims` member (still carried by an older peer) is
+        // ignored like any other unknown member.
         let refs = #"[{"credential_query_id":"pay","credential_id":"1","disclosed_claims":["given_name","family_name"]}]"#
+        grantConsent(f.wallet, flow: "f1", selections: [
+            (queryId: "pay", credentialId: 1, claims: [["given_name"], ["family_name"]]),
+        ])
         await f.wallet.handleSignRequest(engine: Sender(), msg: try engineMessage(refs: refs))
         XCTAssertEqual(f.consent.requests.first?.attributes, [TransactionConsentAttributes(credentialName: "Visa card", claims: ["given_name", "family_name"])])
     }
@@ -1124,9 +1159,11 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
         let declined = try await fixture()
         declined.consent.answer = false
+        grantConsent(declined.wallet, flow: "f1", credentialIds: [1])
         do { _ = try await declined.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams()); XCTFail() } catch SirosError.transactionData(let e) { XCTAssertEqual(e.reason, .declined) }
 
         let inconsistent = try await fixture()
+        grantConsent(inconsistent.wallet, flow: "f1", credentialIds: [1])
         let td = #"[{"raw":"\#(raw)","type":"urn:eudi:sca:login_risk_transaction:1","credential_ids":["pay"]}]"#
         do { _ = try await inconsistent.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams(transactionData: td)); XCTFail() } catch SirosError.transactionData(let e) { XCTAssertEqual(e.reason, .inconsistentWithOrchestrator) }
         XCTAssertEqual(disabled.keystore.scaCalls + declined.keystore.scaCalls + inconsistent.keystore.scaCalls, 0)
@@ -1138,6 +1175,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         let store = try XCTUnwrap(f.wallet.credentialStore as? InMemoryCredentialStore)
         await store.save(StoredCredential(id: 2, format: "dc+sd-jwt", raw: "e30.e30.c2ln~", metadata: CredentialMetadata(name: "Age", vct: "urn:age", doctype: nil), batchId: 2, instanceId: 0))
         let refs = #"[{"credential_query_id":"pay","credential_id":"1"},{"credential_query_id":"age","credential_id":"2"}]"#
+        grantConsent(f.wallet, flow: "f1", selections: [(queryId: "pay", credentialId: 1, claims: []), (queryId: "age", credentialId: 2, claims: [])])
         do { _ = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams(refs: refs)); XCTFail() } catch SirosError.transactionData {}
         XCTAssertEqual(f.keystore.scaCalls, 0, "the first credential was not signed before the later guard")
         XCTAssertTrue(f.consent.requests.isEmpty, "refused before the user was asked, not after they consented")
@@ -1167,6 +1205,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     func testWmpRefusesACombinedPresentation() async throws {
         let f = try await fixture()
         let refs = #"[{"credential_query_id":"pay","credential_id":"1"},{"credential_query_id":"age","credential_id":"2"}]"#
+        grantConsent(f.wallet, flow: "f1", selections: [(queryId: "pay", credentialId: 1, claims: []), (queryId: "age", credentialId: 2, claims: [])])
         do { _ = try await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams(refs: refs)); XCTFail() } catch SirosError.transactionData {}
         XCTAssertEqual(f.keystore.scaCalls, 0)
         XCTAssertTrue(f.consent.requests.isEmpty, "refused before the user was asked, not after they consented")

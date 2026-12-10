@@ -134,10 +134,21 @@ final class TransactionDataRefusalTests: XCTestCase {
     func testEngineAnswersAsBeforeWithoutTransactionData() async throws {
         for member in [nil, "[]"] {
             let (wallet, keystore, listener) = try await makeWallet()
-            // go-wallet-backend#502 defense in depth: this file is about transaction_data validation, not
-            // consent-enforcement (covered by SignPresentationConsentEnforcementTests) - grant what a real
-            // credential_selection would have for the one credential this fixture always uses.
-            wallet.recordConsent(flowId: "f1", matchResults: [], selectedIds: [1])
+            // This file is about transaction_data validation, not the recorded
+            // selection (covered by SignPresentationConsentEnforcementTests) -
+            // record what a real credential_selection would have for the one
+            // credential this fixture always uses: under the query the wire
+            // refs name (OpenID4x §3.2.3.1 after spec #102 - a sign_presentation
+            // carries no selection, so the record is the answer's whole basis).
+            wallet.recordConsent(
+                flowId: "f1",
+                matchResults: [CredentialMatcher.MatchResult(
+                    queryId: "pay", format: nil,
+                    candidates: [StoredCredential(id: 1, format: "dc+sd-jwt", raw: "", batchId: 1, instanceId: 0)],
+                    requestedClaims: []
+                )],
+                selectedIds: [1]
+            )
             let sender = Sender()
             await wallet.handleSignRequest(engine: sender, msg: try engineMessage(transactionData: member))
             XCTAssertEqual(keystore.calls, ["signVpToken"], "\(member ?? "absent")")
