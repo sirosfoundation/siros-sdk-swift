@@ -135,23 +135,26 @@ final class DidTests: XCTestCase {
         )
     }
 
-    /// Regression (#339): an unknown key type has no required-member set,
-    /// so minting used to canonicalize it down to its `kty` alone - which
-    /// collapses EVERY key of that type into one identifier: any two AKP
-    /// (ML-DSA, RFC 9964: `alg`/`kty`/`pub`) keys minted the SAME did:jwk,
-    /// `did:jwk:eyJrdHkiOiJBS1AifQ`. Minting must refuse instead. TODO when
-    /// ML-DSA lands: AKP gains its own required-member set (RFC 9964 §6) in
-    /// `canonicalPublicJwk`/`isUsablePublicJwk`, and this refusal - like the
-    /// usability check itself - starts passing it instead.
+    /// Regression (#339, updated by #341): a key type with no
+    /// required-member set cannot be canonicalized - minting it down to
+    /// its `kty` alone would collapse EVERY key of that type into one
+    /// identifier (any two such keys minted the SAME did:jwk,
+    /// `did:jwk:eyJrdHkiOiJBS1AifQ`). Minting refuses instead. AKP
+    /// (ML-DSA) used to be the fixture here; #341 gave it its
+    /// required-member set (`alg`/`kty`/`pub`, RFC 9964 §6), so it
+    /// moved to the minting list in
+    /// ``testCreateDidJwkRefusesExactlyWhatResolveDidJwkRefuses()``,
+    /// and a genuinely unknown key type is what still refuses - in both
+    /// directions of the same rule.
     func testAnUnknownKeyTypeIsRefusedRatherThanCollapsedIntoOneIdentifier() {
-        let mldsa65 = ["kty": "AKP", "alg": "ML-DSA-65", "pub": "rHODQ5McAbFcdRzXhdF2h-RcgPcVwW1t7Xw2yXnLpV8B"]
-        let mldsa87 = ["kty": "AKP", "alg": "ML-DSA-87", "pub": "nbPIgXdhDP7fB7tU5w7dSYAhI1Vp7i2ufPIRRbBYwFYd"]
+        let unknown65 = ["kty": "XYZ", "alg": "ML-DSA-65", "pub": "rHODQ5McAbFcdRzXhdF2h-RcgPcVwS1t7Xw2yXnLpV8B"]
+        let unknown87 = ["kty": "XYZ", "alg": "ML-DSA-87", "pub": "nbPIgXdhDP7fB7tU5w7dSYAhI1Vp7i2ufPIRRbBYwFYd"]
         XCTAssertNil(
-            Did.createDidJwk(mldsa65),
+            Did.createDidJwk(unknown65),
             "a key type with no defined required members cannot be canonicalized, so no DID may be minted"
         )
-        XCTAssertNil(Did.createDidJwk(mldsa87))
-        XCTAssertFalse(Did.isUsablePublicJwk(mldsa65), "and the parse path refuses the same JWK")
+        XCTAssertNil(Did.createDidJwk(unknown87))
+        XCTAssertFalse(Did.isUsablePublicJwk(unknown65), "and the parse path refuses the same JWK")
     }
 
     /// Regression (#339): the mint never consulted the usability check the
@@ -169,11 +172,16 @@ final class DidTests: XCTestCase {
 
         // And the invariant both directions: every DID the mint DOES
         // produce resolves back to a usable key, for each key type with a
-        // defined required-member set.
+        // defined required-member set — AKP (ML-DSA, RFC 9964 §6) joined
+        // the list in #341; its two keys must mint DIFFERENT DIDs, the
+        // collapse the old kty-only default caused being the very defect
+        // that row exists to rule out.
         let mintable: [[String: String]] = [
             p256Jwk,
             ["kty": "OKP", "crv": "Ed25519", "x": "atpZg0ebEKLf6H0aW0Crj_3tkKmDvb0hDgNZ7PU6EHY"],
             ["kty": "RSA", "e": "AQAB", "n": "5tmUyTC-TOBlVyq5QPyBqrqcH2P6A9-nnDgT0EIU5rJ9"],
+            ["kty": "AKP", "alg": "ML-DSA-65", "pub": "rHODQ5McAbFcdRzXhdF2h-RcgPcVwS1t7Xw2yXnLpV8B"],
+            ["kty": "AKP", "alg": "ML-DSA-87", "pub": "nbPIgXdhDP7fB7tU5w7dSYAhI1Vp7i2ufPIRRbBYwFYd"],
         ]
         for jwk in mintable {
             guard let did = Did.createDidJwk(jwk) else {
@@ -184,6 +192,12 @@ final class DidTests: XCTestCase {
                 "a minted did:jwk must resolve: \(did)"
             )
         }
+
+        // Two DIFFERENT keys of the same type never share the DID the
+        // mint produces - the one-identifier-per-key property that makes
+        // `did:jwk` an identity method at all.
+        let akp65 = mintable[3], akp87 = mintable[4]
+        XCTAssertNotEqual(Did.createDidJwk(akp65), Did.createDidJwk(akp87))
     }
 
     /// Regression (review finding): private key material (`d`) embedded

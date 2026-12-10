@@ -4,16 +4,6 @@ import Foundation
 import SirosCredentials
 import SirosKeystore
 import SirosTransport
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-// swift-crypto's `Crypto` module mirrors CryptoKit's API 1:1, including
-// SHA256 - see Package.swift's SirosWallet dependencies. Used only for
-// `extractProofKeyId`'s RFC 7638 thumbprint, which must work on every
-// platform this SDK builds for, unlike `DCAPIResponseEncryption` (entirely
-// CryptoKit-gated, Apple-only).
-import Crypto
-#endif
 
 /// `generate_proof` sign-request handling - split out of
 /// `SirosWallet+Engine.swift` (review finding: that file crossed SwiftLint's
@@ -146,30 +136,12 @@ extension SirosWallet {
         if let kid = header["kid"] as? String { return kid }
         guard let jwk = header["jwk"] as? [String: Any] else { return nil }
         if let kid = jwk["kid"] as? String { return kid }
-        return Self.jwkThumbprint(jwk)
-    }
-
-    /// RFC 7638 JWK Thumbprint of an EC public JWK: SHA-256 over
-    /// `{"crv":...,"kty":...,"x":...,"y":...}` in lexicographic member order
-    /// with no insignificant whitespace, base64url-encoded.
-    ///
-    /// Duplicates `DCAPIResponseEncryption.jwkThumbprint` rather than calling
-    /// it: that one is entirely `#if canImport(CryptoKit)`-gated (Apple-only -
-    /// see its own doc comment), but this file - and `extractProofKeyId`'s
-    /// caller, `generateProofs` - builds and runs on every platform this SDK
-    /// targets, Linux included.
-    private static func jwkThumbprint(_ jwk: [String: Any]) -> String? {
-        guard let crv = jwk["crv"] as? String,
-              let kty = jwk["kty"] as? String,
-              let x = jwk["x"] as? String,
-              let y = jwk["y"] as? String else {
-            return nil
-        }
-        let canonical = "{\"crv\":\"\(crv)\",\"kty\":\"\(kty)\",\"x\":\"\(x)\",\"y\":\"\(y)\"}"
-        let digest = Data(SHA256.hash(data: Data(canonical.utf8)))
-        return digest.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
+        // The one RFC 7638 helper (SirosCredentials' `JwkThumbprint`,
+        // #341): kty-switched over EC, OKP and AKP, so the id is derived
+        // for every key form the WSCD can hand this SDK — on every
+        // platform, since the helper needs only SHA-256 (the reason the
+        // EC-only copy this replaces existed at all was the CryptoKit
+        // gate the helper never had).
+        return JwkThumbprint.of(jwk)
     }
 }

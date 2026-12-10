@@ -345,7 +345,7 @@ final class HolderBindingTests: XCTestCase {
         let keystore = try await unlocked()
         let kid = try await keystore.generateKey()
         let publicJwk = try XCTUnwrap(publicJwk(of: keystore, kid: kid))
-        let thumbprint = try XCTUnwrap(JwtHelpers.jwkThumbprint(publicJwk))
+        let thumbprint = try XCTUnwrap(JwkThumbprint.of(publicJwk))
         XCTAssertNotEqual(kid, thumbprint, "the stored kid is not the thumbprint")
 
         let jwkJson = String(
@@ -447,7 +447,7 @@ final class HolderBindingTests: XCTestCase {
         let keystore = try await unlocked()
         let kid = try await keystore.generateKey()
         let publicJwk = try XCTUnwrap(publicJwk(of: keystore, kid: kid))
-        let thumbprint = try XCTUnwrap(JwtHelpers.jwkThumbprint(publicJwk))
+        let thumbprint = try XCTUnwrap(JwkThumbprint.of(publicJwk))
 
         // signPresentation with the thumbprint must reach the same key rather
         // than reporting it unavailable - this is what an mdoc device key or a
@@ -485,7 +485,7 @@ final class HolderBindingTests: XCTestCase {
             HolderIdentity.resolveCnfKid(["kid": "did:jwk:abc#0", "jwk": jwk]),
             "did:jwk:abc#0"
         )
-        XCTAssertEqual(HolderIdentity.resolveCnfKid(["jwk": jwk]), JwtHelpers.jwkThumbprint(jwk))
+        XCTAssertEqual(HolderIdentity.resolveCnfKid(["jwk": jwk]), JwkThumbprint.of(jwk))
         XCTAssertNil(HolderIdentity.resolveCnfKid(nil))
     }
 

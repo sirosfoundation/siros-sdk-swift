@@ -533,7 +533,17 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         switch s.uppercased() {
         case "ES256": return .es256
         case "ES384": return .es384
-        case "EDDSA", "ED25519": return .edDsa
+        // The legacy polymorphic name (wmp-core §5.4a) — every deployed
+        // proof an Ed25519 key signed carries it, and it has always meant
+        // Ed25519 here. `Ed25519` (below) is the fully-specified name
+        // (RFC 9864 §4.1.1) new deployments are sent to; the two produce
+        // the same key material, only the stored name differs.
+        case "EDDSA": return .edDsa
+        case "ED25519": return .ed25519
+        // Named in the registry (wmp-core §5.4a) and decodable, but no
+        // plugin serves it yet: the manager refuses it with `Unsupported`
+        // on generate — fail closed there, never a silent Ed25519 key.
+        case "ED448": return .ed448
         // The manager's own name for it (`Algorithm::as_str`), since JOSE has
         // no `alg` for a BLS12-381 Schnorr key. Blind BBS key binding, COSE
         // -65609; only the fido2 plugin serves it, on YubiKey 5.8 alpha.
@@ -547,6 +557,8 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         case .es256: return "ES256"
         case .es384: return "ES384"
         case .edDsa: return "EdDSA"
+        case .ed25519: return "Ed25519"
+        case .ed448: return "Ed448"
         case .bls12381G1Schnorr: return Self.bls12381G1SchnorrName
         }
     }

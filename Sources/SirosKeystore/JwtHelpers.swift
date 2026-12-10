@@ -1,14 +1,12 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import Foundation
+// CryptoKit for `publicKeyJwk`'s P256 type below; nothing else here needs
+// a crypto module since #341 moved the RFC 7638 thumbprint to
+// `SirosCredentials`'s cross-platform `JwkThumbprint` (the one helper),
+// so this file has no `#else import Crypto` arm anymore.
 #if canImport(CryptoKit)
 import CryptoKit
-#else
-// swift-crypto's `Crypto` module mirrors CryptoKit's API 1:1, including the
-// SHA256 the thumbprint below is computed with - same convention as
-// `SirosCredentials` (see Integrity.swift), so the identity-naming half of
-// this module tests on Linux too.
-import Crypto
 #endif
 
 /// Helpers for building minimal JWTs (header.payload.signature).
@@ -46,27 +44,5 @@ enum JwtHelpers {
         guard !parts.isEmpty else { return nil }
         let headerData = EncryptedContainer.base64UrlDecode(parts[0])
         return try? JSONSerialization.jsonObject(with: headerData) as? [String: Any]
-    }
-
-    /// Compute the RFC 7638 JWK Thumbprint of an EC public JWK: SHA-256 over
-    /// `{"crv":...,"kty":...,"x":...,"y":...}` in lexicographic member order
-    /// with no insignificant whitespace, base64url-encoded.
-    ///
-    /// Nil for any JWK that is not that EC shape - including EC keys missing
-    /// a member and every other `kty`. RFC 7638 defines required members per
-    /// key type and this SDK's keys are all EC (see ``HolderKey``); a caller
-    /// holding a key of some other type gets nil and must treat it as "this
-    /// key has no thumbprint here", never substitute something else for an
-    /// id (see ``HolderIdentity/derive(publicJwk:version:)``).
-    static func jwkThumbprint(_ jwk: [String: Any]) -> String? {
-        guard let crv = jwk["crv"] as? String,
-              let kty = jwk["kty"] as? String,
-              let x = jwk["x"] as? String,
-              let y = jwk["y"] as? String else {
-            return nil
-        }
-        let canonical = "{\"crv\":\"\(crv)\",\"kty\":\"\(kty)\",\"x\":\"\(x)\",\"y\":\"\(y)\"}"
-        let digest = SHA256.hash(data: Data(canonical.utf8))
-        return EncryptedContainer.base64UrlEncode(Data(digest))
     }
 }

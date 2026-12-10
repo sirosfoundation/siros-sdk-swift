@@ -153,6 +153,24 @@ let package = Package(
             // since v0.3.9 — exportGroupInfo (wallet-core #118, issue
             // #108): the vendored bindings regenerate from the release's
             // bindings.zip; everything else in the span is engine-internal.
+            // v0.18.1 (2026-12-09): the generic key-handling order
+            // (wallet-core #353, issue #270) — the OKP (Ed448) and AKP
+            // (ML-DSA-44/65/87) public-key forms in the engine's key
+            // module (JWK and COSE_Key encode/decode, sizes checked at
+            // construction); the ONE RFC 7638 thumbprint helper,
+            // kty-switched over the member table every same-line
+            // reference agrees on (EC/RSA/oct per RFC 7638 §3.2, OKP over
+            // crv/kty/x per RFC 8037 §2, AKP over alg/kty/pub per
+            // RFC 9964 §6 — every member of the set required, a JWK
+            // missing one has no thumbprint at all); and the §5.4a
+            // registry-identifier plumbing (fully-specified RFC 9864
+            // identifiers; no fixed-size buffers on any surface that can
+            // carry a registry signature — an ML-DSA-87 signature is
+            // 4,627 bytes). Engine-core only — the FFI surface is
+            // identical to v0.18.0's (verified by a diff of the release's
+            // bindings against the vendored file), so the vendored
+            // bindings stay untouched and only the pin's url and
+            // checksum move.
             // v0.18.0 (2026-12-09): the algorithm-agility engine wave —
             // the generic signature/public-key types that carry their
             // algorithm (SigningKeyParams gains `algorithm`: the JWS
@@ -184,8 +202,8 @@ let package = Package(
             // v0.7.1's (the vendored bindings diff clean across the
             // span), so the bindings stay and only the pin's url and
             // checksum move.
-            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.18.0/engine_adapter_sdk.xcframework.zip",
-            checksum: "dfd1f5a6d91b597243d0fbf58a7de1eb9179acbcc9a31509a1ef4a48707ef564"
+            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.18.1/engine_adapter_sdk.xcframework.zip",
+            checksum: "038af15ff2aa3bb3b16305e511bd0b0e97f6b13ba26f83ebc8abd553e97e222a"
         ),
 
         // --- Credentials: data models, DCQL matcher, VCTM types ---
@@ -296,12 +314,28 @@ let package = Package(
         // XCFramework's module.modulemap).
         .binaryTarget(
             name: "siros_wscd_managerFFI",
+            // v0.15.1 (2026-12-09): the generic key-handling pair —
+            // #177 the preview-sign refusal of an unstated algorithm,
+            // and #178 the generic FFI public key: `FfiEcPublicKey` (x/y
+            // only) is REPLACED by the tagged `FfiPublicKey` enum of the
+            // three registry key forms (`Ec2`/`Okp`/`Akp`, whose variant
+            // fields are the JWK/COSE members under their registered
+            // names), `decodeCoseEc2PublicKey` by the form-reading
+            // `decodeCosePublicKey` (a breaking FFI change; the vendored
+            // bindings regenerate from the release's bindings.zip), the
+            // plugin key-form report `supportedKeyForms` arrives
+            // alongside `FfiKeyForm`, and `FfiAlgorithm` gains the
+            // fully-specified `.ed25519` and `.ed448` (the legacy
+            // `EdDSA` alias stays Ed25519; Ed448 is refused by every
+            // plugin — fail closed). AKP thumbprints (`alg`/`kty`/`pub`,
+            // RFC 9964 §6, verified against the appendix A.1 published
+            // kid) round out #341's key forms on this side.
             // v0.15.0 (2026-12-09): ES384 keys alongside ES256
             // (`FfiAlgorithm.es384`, served by softkey and the Android
             // Keystore TEE; the Secure Enclave stays P-256), and the lifecycle
             // requests carry the key algorithm.
-            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.15.0/siros_wscd_manager.xcframework.zip",
-            checksum: "641bed457c9852f79e8a5fac18c7bb597300db0e94b2b57094e0c506c00aad05"
+            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.15.1/siros_wscd_manager.xcframework.zip",
+            checksum: "547e3eac8c22d516ea990775777cc1a8feee6453ee940f36538966e99deb8863"
         ),
 
         // --- Keystore: JWE-encrypted key management ---
@@ -317,15 +351,13 @@ let package = Package(
                 // is correspondingly wrapped in `#if os(iOS)`.
                 .target(name: "siros_wscd_managerFFI", condition: .when(platforms: [.iOS])),
                 .product(name: "SwiftCBOR", package: "SwiftCBOR"),
-                // CryptoKit on Apple platforms; swift-crypto's API-identical
-                // `Crypto` on Linux, same as SirosCredentials/SirosWallet.
-                // The identity-naming half of this module (JwtHelpers'
-                // thumbprint, KeypairIdentity's HolderIdentity) needs only
-                // SHA-256, so it compiles and tests on Linux once the digest
-                // exists there; everything genuinely CryptoKit (the
-                // keystore itself, Secure Enclave, mdoc COSE) stays
-                // `#if canImport(CryptoKit)`-gated.
-                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+                // No swift-crypto product here since #341: the RFC 7638
+                // thumbprint this module's identity-naming half used to
+                // hash with moved to `SirosCredentials`'s cross-platform
+                // `JwkThumbprint` (the one helper), which carries its own
+                // SHA-256; everything genuinely CryptoKit in this target
+                // (the keystore itself, Secure Enclave, mdoc COSE) stays
+                // `#if canImport(CryptoKit)`-gated and Apple-only.
             ],
             path: "Sources/SirosKeystore"
         ),

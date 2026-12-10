@@ -154,19 +154,3 @@ public enum JarmResponse {
     }
 }
 
-/// RFC 7638 thumbprints of the public keys this SDK handles.
-public enum JwkThumbprint {
-    /// The thumbprint (base64url of the SHA-256 over `{"crv","kty","x","y"}` in that member order) of an EC public
-    /// JWK; nil unless it is a complete EC key with string members.
-    public static func ec(_ jwk: [String: String]) -> String? {
-        guard jwk["kty"] == "EC", let crv = jwk["crv"], let x = jwk["x"], let y = jwk["y"] else { return nil }
-        let canonical = "{\"crv\":\(quote(crv)),\"kty\":\"EC\",\"x\":\(quote(x)),\"y\":\(quote(y))}"
-        return CredentialResponseJwe.encode(Data(SHA256.hash(data: Data(canonical.utf8))))
-    }
-
-    private static func quote(_ text: String) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.withoutEscapingSlashes]
-        return String(decoding: (try? encoder.encode(text)) ?? Data(), as: UTF8.self)
-    }
-}

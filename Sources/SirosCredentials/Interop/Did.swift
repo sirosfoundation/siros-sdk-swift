@@ -273,14 +273,15 @@ public enum Did {
     /// `did:jwk` this method mints must resolve back to a usable key, since
     /// the one-to-one key-to-identifier mapping is the whole method. A key
     /// type with no defined required-member set is the case that cannot be
-    /// canonicalized at all - RFC 7638 names EC's/OKP's/RSA's members and
-    /// nothing else's - and keeping only `kty` (what
+    /// canonicalized at all - the required-member tables (RFC 7638 §3.2
+    /// for EC/RSA, RFC 8037 §2 for OKP, RFC 9964 §6 for AKP) name what a
+    /// key of that type is, and keeping only `kty` (what
     /// ``canonicalPublicJwk(_:)``'s default branch does for the resolving
     /// side, where the usability check rejects the result anyway) would
-    /// collapse every key of that type into ONE identifier: every AKP
-    /// (ML-DSA) key shared a single DID. TODO: when ML-DSA support lands,
-    /// AKP gains its own required-member set - `alg`/`kty`/`pub`, RFC 9964
-    /// §6 - here and in ``canonicalPublicJwk(_:)``/``isUsablePublicJwk(_:)``.
+    /// collapse every key of that type into ONE identifier. Since #341 the
+    /// AKP (ML-DSA) row exists - `alg`/`kty`/`pub` per RFC 9964 §6 - so
+    /// an AKP key mints like any other; a genuinely unknown key type is
+    /// what still refuses.
     ///
     /// - SeeAlso: [did:jwk](https://github.com/quartzjer/did-jwk/blob/main/spec.md)
     public static func createDidJwk(_ publicKeyJwk: [String: String]) -> String? {
@@ -405,13 +406,15 @@ public enum Did {
     /// Strip a JWK down to the members that identify the public key, in a
     /// fixed order, so that the same key always yields the same `did:jwk`.
     ///
-    /// The members kept are exactly RFC 7638's required ones for the key type
-    /// - the same set a JWK thumbprint is computed over. That is what makes
-    /// the mapping one-to-one: a key that also carries `alg`, `use`, `kid` or
-    /// WebCrypto bookkeeping (`ext`, `key_ops`) must not get a different DID
-    /// from the same key without them, or one wallet's `did:jwk` stops
-    /// matching another's for the same key pair. Private members never reach a
-    /// DID at all.
+    /// The members kept are the required ones for the key type — the same
+    /// set a JWK thumbprint is computed over (RFC 7638 §3.2 for EC and
+    /// RSA; RFC 8037 §2 for OKP; RFC 9964 §6 for AKP, where `alg` leads
+    /// the lexicographic order). That is what makes
+    /// the mapping one-to-one: a key that also carries `alg`, `use`, `kid`
+    /// or WebCrypto bookkeeping (`ext`, `key_ops`) must not get a different
+    /// DID from the same key without them, or one wallet's `did:jwk` stops
+    /// matching another's for the same key pair. Private members never
+    /// reach a DID at all.
     ///
     /// The order is lexicographic, which is not an arbitrary choice either: it
     /// is both RFC 7638's canonicalization and what wallet-frontend ends up
@@ -426,6 +429,14 @@ public enum Did {
         case "EC": required = ["crv", "kty", "x", "y"]
         case "OKP": required = ["crv", "kty", "x"]
         case "RSA": required = ["e", "kty", "n"]
+        // AKP (ML-DSA, RFC 9964 §3/§6): `alg` REQUIRED, `kty`, `pub` —
+        // the same members the RFC 7638 thumbprint of an AKP key covers,
+        // in the same (lexicographic) order. `pub` alone identifies
+        // nothing: an AKP public key is raw bytes whose meaning only
+        // `alg` fixes (RFC 9964 §7.4), so a `kty`-only did:jwk would
+        // collapse every AKP key into one identifier exactly the way
+        // #339 caught before this row existed.
+        case "AKP": required = ["alg", "kty", "pub"]
         // `oct` deliberately has NO required-member entry, unlike every
         // other recognised kty (review finding): it is symmetric SECRET
         // material (`k` is a shared secret, not a public key), and this
@@ -465,6 +476,12 @@ public enum Did {
         case "EC": required = ["crv", "kty", "x", "y"]
         case "OKP": required = ["crv", "kty", "x"]
         case "RSA": required = ["e", "kty", "n"]
+        // AKP (ML-DSA, RFC 9964 §3): the `alg` JWK parameter is REQUIRED
+        // for every AKP key and `pub` carries the raw public key - the
+        // member set RFC 9964 §6's thumbprint covers, mirroring
+        // ``canonicalPublicJwk(_:)``'s row so the mint and the parse of
+        // an AKP did:jwk cannot disagree.
+        case "AKP": required = ["alg", "kty", "pub"]
         // `oct` is symmetric SECRET material (`k` is a shared secret, not a
         // public key), never a public key - unlike canonicalPublicJwk's
         // general required-member table, this function specifically answers

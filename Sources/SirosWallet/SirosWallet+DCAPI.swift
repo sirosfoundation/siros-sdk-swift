@@ -293,15 +293,13 @@ extension SirosWallet {
             }
             encryptionJwk = jwk
         }
-        // `DCAPIResponseEncryption` is entirely CryptoKit-gated (Apple
-        // platforms only, matching this module's existing convention e.g.
-        // `EncryptedContainer`) - `nil` here on an unsupported platform still
-        // lets an unencrypted `dc_api` presentation proceed; `dc_api.jwt`
-        // itself is rejected below with a clear error instead.
-        var encryptionThumbprint: String?
-        #if canImport(CryptoKit)
-        encryptionThumbprint = encryptionJwk.flatMap { DCAPIResponseEncryption.jwkThumbprint($0) }
-        #endif
+        // The one RFC 7638 helper (SirosCredentials' `JwkThumbprint`,
+        // #341) is cross-platform — only SHA-256, which swift-crypto
+        // supplies wherever CryptoKit does not — so the thumbprint is
+        // computed unconditionally; the `DCAPIResponseEncryption` JWE
+        // machinery below stays Apple-only, and `dc_api.jwt` itself is
+        // still rejected on an unsupported platform with a clear error.
+        let encryptionThumbprint = encryptionJwk.flatMap { JwkThumbprint.of($0) }
         return (encryptionJwk, encryptionThumbprint)
     }
 
