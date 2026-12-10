@@ -1,6 +1,7 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import XCTest
+import SirosCredentials
 @testable import SirosKeystore
 
 #if canImport(CryptoKit)
