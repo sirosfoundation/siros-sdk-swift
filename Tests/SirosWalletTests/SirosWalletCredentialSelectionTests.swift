@@ -7,15 +7,18 @@ import SirosKeystore
 import SirosTransport
 @testable import SirosWallet
 
-/// Tests for `SirosWallet.buildConsentPayload` - the `"selected_credentials"`
-/// flow-action payload construction for the `"credential_selection"`
-/// flow_progress step (the real, live path exercised by redirect-flow/
-/// haip-vp:// presentations - see `SirosWallet.handleCredentialSelection`'s
-/// doc comment). `WalletEngineSession` is a `final class` with no injectable
-/// transport seam, so a live engine round-trip can't be driven from a unit
-/// test - these instead pin down the pure payload-construction logic
+/// Tests for the wallet's recorded selection (`consentedSelections`, the
+/// `select_credentials` record) and the `select_credentials` action payload
+/// the `"credential_selection"` flow_progress step now sends (WMP OpenID4x
+/// profile Section 3.2.3.1 after spec #102: the payload names only the
+/// verifier's own query ids — the credential picks and the claim names stay
+/// in the record, which is what a later `sign_presentation` is answered
+/// from; the old `"consent"` + `"selected_credentials"` shape is gone,
+/// "one naming, everywhere"). `WalletEngineSession` is a `final class` with
+/// no injectable transport seam, so a live engine round-trip can't be driven
+/// from a unit test - these instead pin down the pure construction logic
 /// directly, mirroring this file's `SirosWalletDCAPITests` sibling's
-/// precedent of testing wallet-facing logic without a live network.
+/// precedent of testing wallet-facing logic without a live network (#344).
 final class SirosWalletCredentialSelectionTests: XCTestCase {
     private func makeCredential(id: Int64, format: String = "mso_mdoc") -> StoredCredential {
         StoredCredential(
@@ -28,11 +31,10 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
     }
 
     /// A single matched query with a plain (non-ZK) mdoc candidate: the
-    /// consent payload must carry `credential_query_id`, a stringified
-    /// `credential_id`, and `disclosed_claims` trimmed to each path's LAST
-    /// segment - matching go-wallet-backend's `ConsentSelection` wire shape
-    /// and Kotlin's identical `handleCredentialSelection` construction.
-    func testBuildConsentPayload_singleMatch_trimsClaimPathsToLastSegment() {
+    /// recorded selection carries the query it answers and the claim names
+    /// trimmed to each path's LAST segment - the signer takes element ids,
+    /// never raw paths.
+    func testConsentedSelections_trimsClaimPathsToLastSegment() {
         let cred = makeCredential(id: 42)
         let matchResults = [
             CredentialMatcher.MatchResult(
@@ -46,31 +48,17 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
             ),
         ]
 
-        let payload = SirosWallet.buildConsentPayload(matchResults: matchResults, selectedIds: [42], allCreds: [cred])
+        let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [42])
 
-        guard case .array(let entries)? = payload["selected_credentials"] else {
-            return XCTFail("Expected selected_credentials array")
-        }
-        XCTAssertEqual(entries.count, 1)
-        guard case .object_(let entry) = entries[0] else {
-            return XCTFail("Expected object entry")
-        }
-        XCTAssertEqual(entry["credential_query_id"]?.stringValue, "pid-query")
-        XCTAssertEqual(entry["credential_id"]?.stringValue, "42")
-        guard case .array(let disclosed)? = entry["disclosed_claims"] else {
-            return XCTFail("Expected disclosed_claims array")
-        }
-        // Only the last path segment ("given_name"/"family_name") survives -
-        // the leading namespace ("eu.europa.ec.eudi.pid.1") must be
-        // stripped, or a strict verifier-side ZK claim check downstream
-        // would reject the whole path as an unknown attribute.
-        XCTAssertEqual(disclosed.compactMap(\.stringValue), ["given_name", "family_name"])
+        XCTAssertEqual(selections, [
+            ConsentedSelection(queryId: "pid-query", credentialId: "42", claims: ["given_name", "family_name"]),
+        ])
     }
 
     /// Two independent DCQL queries, each matching a different credential -
-    /// each selected credential must be routed to ITS OWN query's id and
-    /// claim list, not the first query's.
-    func testBuildConsentPayload_multipleQueries_routesEachCredentialToItsOwnQuery() {
+    /// each recorded selection is routed to ITS OWN query's id and claim
+    /// list, not the first query's.
+    func testConsentedSelections_routeEachCredentialToItsOwnQuery() {
         let pidCred = makeCredential(id: 1, format: "mso_mdoc")
         let mdlCred = makeCredential(id: 2, format: "mso_mdoc")
         let matchResults = [
@@ -84,72 +72,18 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
             ),
         ]
 
-        let payload = SirosWallet.buildConsentPayload(
-            matchResults: matchResults, selectedIds: [1, 2], allCreds: [pidCred, mdlCred]
-        )
+        let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [1, 2])
 
-        guard case .array(let entries)? = payload["selected_credentials"] else {
-            return XCTFail("Expected selected_credentials array")
-        }
-        XCTAssertEqual(entries.count, 2)
-        let byCredId: [String: [String: AnyCodable]] = Dictionary(uniqueKeysWithValues: entries.compactMap {
-            guard case .object_(let obj) = $0, let credId = obj["credential_id"]?.stringValue else { return nil }
-            return (credId, obj)
-        })
-        XCTAssertEqual(byCredId["1"]?["credential_query_id"]?.stringValue, "pid-query")
-        XCTAssertEqual(byCredId["2"]?["credential_query_id"]?.stringValue, "mdl-query")
+        XCTAssertEqual(selections, [
+            ConsentedSelection(queryId: "pid-query", credentialId: "1", claims: ["given_name"]),
+            ConsentedSelection(queryId: "mdl-query", credentialId: "2", claims: ["document_number"]),
+        ])
     }
 
-    /// A credential id the caller passed in `selectedIds` but that isn't
-    /// actually present in `allCreds` must be silently skipped, not crash or
-    /// produce a malformed entry - defense against a listener returning an
-    /// id it wasn't actually offered.
-    func testBuildConsentPayload_selectedIdNotInAllCreds_isSkipped() {
-        let cred = makeCredential(id: 1)
-        let matchResults = [
-            CredentialMatcher.MatchResult(queryId: "q", format: nil, candidates: [cred], requestedClaims: []),
-        ]
-
-        let payload = SirosWallet.buildConsentPayload(matchResults: matchResults, selectedIds: [1, 999], allCreds: [cred])
-
-        guard case .array(let entries)? = payload["selected_credentials"] else {
-            return XCTFail("Expected selected_credentials array")
-        }
-        XCTAssertEqual(entries.count, 1)
-    }
-
-    /// A selected id that IS in `allCreds` but isn't a candidate of any
-    /// `matchResults` entry (e.g. an inconsistent listener return, a race, or
-    /// a future matcher change - flagged in PR review) must still produce an
-    /// entry carrying a `credential_query_id` (falling back to `"_default"`,
-    /// mirroring `matchAndSelectCredentials`'s synthetic no-DCQL
-    /// MatchResult), never omit the field - go-wallet-backend's
-    /// ConsentSelection wire contract requires it on every entry.
-    func testBuildConsentPayload_selectedIdNotInAnyMatchResult_fallsBackToDefaultQueryId() {
-        let matchedCred = makeCredential(id: 1)
-        let orphanCred = makeCredential(id: 2)
-        let matchResults = [
-            CredentialMatcher.MatchResult(queryId: "q", format: nil, candidates: [matchedCred], requestedClaims: []),
-        ]
-
-        let payload = SirosWallet.buildConsentPayload(
-            matchResults: matchResults, selectedIds: [2], allCreds: [matchedCred, orphanCred]
-        )
-
-        guard case .array(let entries)? = payload["selected_credentials"] else {
-            return XCTFail("Expected selected_credentials array")
-        }
-        XCTAssertEqual(entries.count, 1)
-        guard case .object_(let entry) = entries[0] else {
-            return XCTFail("Expected object entry")
-        }
-        XCTAssertEqual(entry["credential_query_id"]?.stringValue, "_default")
-    }
-
-    /// Duplicate claim paths across a query's requestedClaims (e.g. the
-    /// same element requested under two DCQL alternatives) must be
-    /// deduplicated in the final disclosed_claims list.
-    func testBuildConsentPayload_duplicateClaimPaths_areDeduplicated() {
+    /// Duplicate claim paths across a query's requestedClaims (e.g. the same
+    /// element requested under two DCQL alternatives) are deduplicated in the
+    /// recorded claims.
+    func testConsentedSelections_deduplicateClaimPaths() {
         let cred = makeCredential(id: 7)
         let matchResults = [
             CredentialMatcher.MatchResult(
@@ -161,40 +95,58 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
             ),
         ]
 
-        let payload = SirosWallet.buildConsentPayload(matchResults: matchResults, selectedIds: [7], allCreds: [cred])
+        let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [7])
 
-        guard case .array(let entries)? = payload["selected_credentials"] else {
-            return XCTFail("Expected selected_credentials array")
-        }
-        guard case .object_(let entry) = entries[0], case .array(let disclosed)? = entry["disclosed_claims"] else {
-            return XCTFail("Expected disclosed_claims array")
-        }
-        XCTAssertEqual(disclosed.compactMap(\.stringValue), ["given_name"])
+        XCTAssertEqual(selections.first?.claims, ["given_name"])
     }
 
-    /// No requested claims at all (e.g. a `"_default"` fallback query with
-    /// no DCQL) must produce an empty (not missing/nil) disclosed_claims
-    /// array - go-wallet-backend's ConsentSelection expects the field
-    /// present.
-    func testBuildConsentPayload_noRequestedClaims_producesEmptyArray() {
+    /// No requested claims at all (a `"_default"` fallback query with no
+    /// DCQL, or a match with no claims array) is recorded as NIL claims — the
+    /// whole credential, no claim-level restriction — never an empty set:
+    /// mdoc's signer reads an empty, non-nil list as "disclose nothing", the
+    /// opposite of nil's "disclose everything".
+    func testConsentedSelections_noRequestedClaimsAreRecordedAsNilNotEmpty() {
         let cred = makeCredential(id: 3)
         let matchResults = [
             CredentialMatcher.MatchResult(queryId: "_default", format: nil, candidates: [cred], requestedClaims: []),
         ]
 
-        let payload = SirosWallet.buildConsentPayload(matchResults: matchResults, selectedIds: [3], allCreds: [cred])
+        let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [3])
 
-        guard case .array(let entries)? = payload["selected_credentials"] else {
-            return XCTFail("Expected selected_credentials array")
+        XCTAssertEqual(selections, [ConsentedSelection(queryId: "_default", credentialId: "3", claims: nil)])
+    }
+
+    /// The `select_credentials` payload names ONLY the queries the record
+    /// answers: no credential id, no claim name, no handle - the orchestrator
+    /// learns neither the credential nor the claims (Section 3.2.3.1's
+    /// closed set, pinned here at the wallet's own construction site).
+    func testTheSelectCredentialsPayloadNamesTheQueriesAndNothingElse() throws {
+        let cred = makeCredential(id: 42)
+        let matchResults = [
+            CredentialMatcher.MatchResult(
+                queryId: "pid-query", format: "mso_mdoc", candidates: [cred],
+                requestedClaims: [["eu.europa.ec.eudi.pid.1", "given_name"]]
+            ),
+        ]
+        let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [42])
+
+        let payload = try SelectCredentials.build(consent: true, queryIds: selections.map { $0.queryId! })
+
+        XCTAssertEqual(payload["consent"], .bool(true))
+        guard case .array(let entries)? = payload["selections"] else { return XCTFail("selections is an array") }
+        XCTAssertEqual(entries, [AnyCodable.object_(["query_id": .string("pid-query")])])
+        XCTAssertEqual(Set(payload.keys), ["consent", "selections"], "the params are a closed set: consent and selections only")
+        XCTAssertEqual(SelectCredentials.action, "select_credentials", "the action is select_credentials, never consent")
+    }
+
+    /// A recorded selection whose query id is unknown to the wallet's own
+    /// match context cannot be named in the action at all: the handler
+    /// refuses the action rather than inventing an id (pinned by the
+    /// builder's validation).
+    func testASelectionWithNoQueryIdCannotBeNamedInTheAction() {
+        XCTAssertThrowsError(try SelectCredentials.build(consent: true, queryIds: [""])) {
+            XCTAssertTrue($0 is SelectCredentialsError)
         }
-        guard case .object_(let entry) = entries[0] else {
-            return XCTFail("Expected object entry")
-        }
-        XCTAssertEqual(entry["credential_query_id"]?.stringValue, "_default")
-        guard case .array(let disclosed)? = entry["disclosed_claims"] else {
-            return XCTFail("Expected disclosed_claims array")
-        }
-        XCTAssertTrue(disclosed.isEmpty)
     }
 }
 
@@ -673,5 +625,62 @@ final class ExpiredCredentialMatchTests: XCTestCase {
 
         let offered = Set(result.matches.map { $0.credentialId })
         XCTAssertEqual(offered, ["2"], "the expired is absent from the DCQL arm too")
+    }
+
+    // MARK: - The match answer IS the flow's recorded selection (#344)
+
+    /// The WMP profile has no separate interactive selection step: whatever
+    /// the match answer offers IS the flow's `select_credentials` record (WMP
+    /// OpenID4x profile Sections 3.2.3.1/3.2.5 after spec #102) — what a later
+    /// `sign_presentation` for the flow is answered from.
+    func testWmpMatchRequestRecordsTheFlowsSelection() async throws {
+        let e = env()
+        await e.store.save(StoredCredential(
+            id: 2, format: "dc+sd-jwt", raw: jwtRaw(exp: now() + 3600), kid: "k2", expiresAt: now() + 3600, batchId: 2, instanceId: 0
+        ))
+        let payload = AnyCodable.object_([
+            "dcql_query": .object_([
+                "credentials": .array([.object_([
+                    "id": .string("q1"),
+                    "format": .string("dc+sd-jwt"),
+                    "meta": .object_(["vct_values": .array([.string("urn:example:vct")])]),
+                ])])
+            ])
+        ])
+
+        _ = await e.wallet.handleWmpMatchRequest(flowId: "flow-record", payload: payload)
+
+        let record = try XCTUnwrap(e.wallet.consentRecordsByFlow["flow-record"],
+                                    "the match answer is the flow's recorded selection")
+        XCTAssertEqual(record.selections, [
+            // The query id it answers and the wallet's own credential id —
+            // neither travels in the match answer. The query names no
+            // claims, so the recorded claims are nil: the whole credential
+            // was consented, no claim-level restriction.
+            ConsentedSelection(queryId: "q1", credentialId: "2", claims: nil),
+        ])
+    }
+
+    /// A match that offers nothing records NO selection: a later
+    /// `sign_presentation` for the flow has no record to answer from and
+    /// fails — never a silently empty presentation.
+    func testAWmpMatchThatOffersNothingRecordsNoSelection() async throws {
+        let e = env()
+        // One stored, expired credential: the match filters it out.
+        await e.store.save(StoredCredential(
+            id: 1, format: "dc+sd-jwt", raw: jwtRaw(exp: now() - 60), kid: "k1", expiresAt: now() - 60, batchId: 1, instanceId: 0
+        ))
+
+        let result = await e.wallet.handleWmpMatchRequest(flowId: "flow-empty", payload: nil)
+
+        XCTAssertTrue(result.matches.isEmpty)
+        XCTAssertNil(e.wallet.consentRecordsByFlow["flow-empty"],
+                     "nothing offered means nothing consented - no record, no answer")
+        do {
+            _ = try await e.wallet.handleWmpSignRequest(flowId: "flow-empty", params: SignSubFlowParams(
+                action: "sign_presentation", nonce: "n", audience: "a"
+            ))
+            XCTFail("no recorded selection, no presentation")
+        } catch { /* the sub-flow fails: never a rejected refusal */ }
     }
 }

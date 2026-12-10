@@ -10,6 +10,11 @@ final class TransactionDataWireTests: XCTestCase {
     private let raw = "eyJ0eXBlIjoidXJuOmV1ZGk6c2NhOnBheW1lbnQ6MSIsImNyZWRlbnRpYWxfaWRzIjpbInBheSJdLCJwYXlsb2FkIjp7InRyYW5zYWN0aW9uX2lkIjoidHgtMDAwMSJ9fQ"
 
     func testEngineSignRequestParamsCarryRawPayloadAlgsAndResponseMode() throws {
+        // The JSON still carries `credentials_to_include` (a peer that predates
+        // spec #102): a sign request carries no selection any more, so the
+        // member is decoded with it IGNORED like any other unknown member —
+        // never interpreted, never echoed into the answer (which the wallet
+        // builds from its own recorded selection).
         let json = """
         {"audience":"x","nonce":"n","response_mode":"direct_post.jwt",
          "credentials_to_include":[{"credential_query_id":"pay","credential_id":"1"}],
@@ -25,7 +30,6 @@ final class TransactionDataWireTests: XCTestCase {
         XCTAssertEqual(td.credentialIds, ["pay"])
         XCTAssertEqual(td.hashesAlg, ["sha-256", "sha-384"])
         XCTAssertEqual(td.payload?.objectValue?["transaction_id"]?.stringValue, "tx-0001")
-        XCTAssertEqual(p.credentialsToInclude?.first?.credentialQueryId, "pay")
     }
 
     func testBareStringHashAlgIsToleratedOnInput() throws {
@@ -42,15 +46,19 @@ final class TransactionDataWireTests: XCTestCase {
     }
 
     func testWmpSignSubFlowParamsCarryTheSameMembers() throws {
+        // The removed selection members a peer still sends are ignored like
+        // any other unknown member (WMP OpenID4x profile Section 3.2.5 after
+        // spec #102): the params are not a closed set, and the names are never
+        // interpreted.
         let json = """
         {"action":"sign_presentation","nonce":"n","audience":"a","response_mode":"dc_api",
          "credentials_to_include":[{"credential_query_id":"pay","credential_id":"7"}],
+         "selection_handle":"Zm9yLXRoZS13YWxsZXQtb25seQ",
          "transaction_data":[{"raw":"\(raw)","type":"urn:eudi:sca:payment:1",
             "transaction_data_hashes_alg":["sha-512"]}]}
         """
         let p = try JSONDecoder().decode(SignSubFlowParams.self, from: Data(json.utf8))
         XCTAssertEqual(p.responseMode, "dc_api")
-        XCTAssertEqual(p.credentialsToInclude?.first?.credentialId, "7")
         XCTAssertEqual(p.transactionData?.first?.raw, raw)
         XCTAssertEqual(p.transactionData?.first?.hashesAlg, ["sha-512"])
     }

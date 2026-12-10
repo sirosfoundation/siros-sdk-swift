@@ -418,8 +418,16 @@ extension SirosWallet {
     // MARK: - The send + the reply (issue #77's message passing)
 
     /// Send one message to a peer session — the `wmp.message.deliver`
-    /// notification. `nil` (or the engine's origin) routes via the main
-    /// engine; an invited backend's provider URL routes via ITS join peer.
+    /// REQUEST (WMP Core Section 5.1: it carries an id, so the responder's
+    /// answer — a refusal included — comes back). `nil` (or the engine's
+    /// origin) routes via the main engine; an invited backend's provider URL
+    /// routes via ITS join peer.
+    ///
+    /// Throws when the responder refused the deliver, recognizing the two
+    /// refusal shapes of Core Section 5.1 apart (spec #29): a backend that
+    /// negotiated no `messaging` (`-31005 {"unsupported": "messaging"}` — an
+    /// orchestrator-only responder) and one that negotiated it but holds no
+    /// recipient (`-31008`). In every case the message was NOT delivered.
     ///
     /// Kotlin parity: `SirosWallet.sendMessage(backend:to:text:)`.
     public func sendMessage(backend: String? = nil, to: String, text: String) async throws {
@@ -444,7 +452,12 @@ extension SirosWallet {
             peer = joined
             messageBackend = backend!
         }
-        try await peer.notify(
+        // A REQUEST (it carries an id), so the responder's answer — a refusal
+        // included — comes back: the deliver errors of WMP Core Section 5.1
+        // (spec #29) are how the wallet learns the backend takes no messages
+        // at all, or holds no recipient, and both say the message was not
+        // delivered.
+        let response = try await peer.call(
             method: WmpMethods.messageDeliver,
             params: [
                 "wmp": .object_([
@@ -458,6 +471,30 @@ extension SirosWallet {
                 ]),
             ]
         )
+        if let error = response.error {
+            // Core Section 5.1, after spec #29: a responder that only
+            // orchestrates flows answers -31005 {"unsupported": "messaging"}
+            // when the session negotiated no messaging, and -31008 when it
+            // negotiated messaging but holds no recipient. Both mean the
+            // message was not delivered, and they are different facts a caller
+            // shows differently.
+            switch WmpDeliverErrors.classify(error) {
+            case .messagingNotSupported:
+                throw SirosError.wallet(message: "The backend runs no messaging, so the message was not delivered")
+            case .noRecipient:
+                throw SirosError.wallet(message: "The backend holds no recipient for the message, so it was not delivered")
+            case .other(let code, let message):
+                throw SirosError.wallet(message: "The message was not delivered (\(code) \(message))")
+            case .none:
+                throw SirosError.wallet(message: "The message was not delivered")
+            }
+        }
+        // The outbound half of the trace (`WmpMessageStore` is the inbox AND
+        // the outbox — issue #77): the send lands in the store beside the
+        // arrivals, tagged `WmpGroupMessage.outbound`, so the group's trace
+        // reads both sides of the conversation. Only a DELIVERED message joins
+        // the trace: a refused one never happened as far as the conversation
+        // is concerned.
         if let sessionId = peer.currentSessionId {
             wmpMessageStore.append(WmpGroupMessage(
                 backend: messageBackend,

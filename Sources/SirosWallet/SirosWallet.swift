@@ -558,13 +558,16 @@ public final class SirosWallet: @unchecked Sendable {
     /// needs to clear it too, the same cross-file-extension-access reason as
     /// `activeOffer`/`activeAttestedKeyIds` etc. above; guarded by the same `lock`.
     var pendingMatchResultsByFlow: [String: [CredentialMatcher.MatchResult]] = [:]
-    /// What this wallet recorded as consented for each credential of a flow (the WMP wire-protocol credential id ->
-    /// the claim names consented, `ConsentMatcher.consentedClaims`'s derivation - the same one
-    /// `buildConsentPayload` used to tell the engine). `handleSignRequest`'s `sign_presentation` checks the
-    /// engine's `disclosed_claims` against this before signing anything (go-wallet-backend#502 defense in depth): a
-    /// credential with no entry here, or a `disclosed_claims` naming more than its entry, refuses. Cleared at the
-    /// same points as `pendingMatchResultsByFlow` (consumed, or the flow terminates).
-    var consentByFlow: [String: [String: Set<String>]] = [:]
+    /// The selection this wallet recorded for a flow, keyed on the flow's id
+    /// (WMP OpenID4x profile Section 3.2.3.1): what a later `sign_presentation`
+    /// for the flow is answered FROM (Section 3.2.5 after spec #102 — the
+    /// request carries no selection, so this record, never anything the engine
+    /// relays, is the answer's whole basis; a flow with no record fails the
+    /// sub-flow). PEEKED (never removed) by a sign handler: more than one
+    /// `sign_presentation` can arrive for a flow (a retried request, several
+    /// queries signed one at a time). Removed when the flow terminates or the
+    /// session tears down, at the same points as `pendingMatchResultsByFlow`.
+    var consentRecordsByFlow: [String: ConsentRecord] = [:]
     /// Authorization context captured from a flow's `authorization_required`
     /// progress message, keyed by flow ID - needed to resume issuance via a
     /// fresh `flow_start` once the OAuth browser redirect returns, since the
@@ -1298,20 +1301,20 @@ public final class SirosWallet: @unchecked Sendable {
         await credentialStatusEvaluator.clearCache()
     }
 
-    /// Drops `pendingMatchResultsByFlow` and `consentByFlow` together - every session-teardown path that keeps
+    /// Drops `pendingMatchResultsByFlow` and `consentRecordsByFlow` together - every session-teardown path that keeps
     /// this instance alive for a LATER session must call this (review finding, go-wallet-backend#502 follow-up):
-    /// without it, `consentByFlow`'s recorded authorizations (and `pendingMatchResultsByFlow`'s cached match
+    /// without it, `consentRecordsByFlow`'s recorded selections (and `pendingMatchResultsByFlow`'s cached match
     /// metadata) survive a logout or a self-driven cut-off re-login untouched, so a flow/credential id reused by a
-    /// modified engine after re-login could pass `handleSignRequest`'s consent check against a PREVIOUS session's
-    /// consent - never actually asked for or granted in the new one. Already paired the same way at every
+    /// modified engine after re-login could be answered with a PREVIOUS session's selection - never actually asked
+    /// for or granted in the new one. Already paired the same way at every
     /// *per-flow* clearing point (`SirosWallet+AccountDeletion.swift`'s `dropInMemoryHolderState`,
-    /// `SirosWallet+Notifications.swift`'s per-flow terminal handlers, `SirosWallet+Engine.swift`'s consumption on
-    /// sign and its own cleanup); this is the missing *session-boundary* pairing. Takes `lock` itself: every
+    /// `SirosWallet+Notifications.swift`'s per-flow terminal handlers, `SirosWallet+Engine.swift`'s own cleanup);
+    /// this is the missing *session-boundary* pairing. Takes `lock` itself: every
     /// caller (`endSessionLocally`, `destroy`, `reloginAfterCutOff`) calls this OUTSIDE its own locked section.
     func clearPerFlowAuthorizationState() {
         lock.lock()
         pendingMatchResultsByFlow.removeAll()
-        consentByFlow.removeAll()
+        consentRecordsByFlow.removeAll()
         lock.unlock()
     }
 

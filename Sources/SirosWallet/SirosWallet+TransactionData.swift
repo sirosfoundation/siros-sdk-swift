@@ -491,10 +491,18 @@ extension SirosWallet {
     /// engine or WMP). `nil` when the request carries no `transaction_data`. A
     /// request that does carry it is refused unless TS12 handling was in
     /// effect when the flow started.
+    ///
+    /// The recorded selection is the answer's whole basis (WMP OpenID4x
+    /// profile Section 3.2.5 after spec #102: a `sign_presentation` carries
+    /// no selection of its own). Nil when the flow has none: the
+    /// transaction_data pipeline's own refusals (disabled, unsupported, a
+    /// user's decline) still fire first — they are facts about the REQUEST —
+    /// and only a request that survives them fails on the missing record,
+    /// when its tokens are built.
     func orchestratedTransactionPlan(
         transactionData: TransactionDataMember,
         responseMode: String?,
-        refs: [CredentialRef]?,
+        selections: [ConsentedSelection]?,
         allCreds: [StoredCredential],
         flowId: String,
         viaWmp: Bool,
@@ -515,26 +523,26 @@ extension SirosWallet {
             guard transactionDataActive(forFlow: flowId, viaWmp: viaWmp) else {
                 throw TransactionDataError(.disabled, detail: "transaction_data received but TS12 handling is not in effect")
             }
-            // Without credentials_to_include nothing resolves and the pipeline refuses.
+            // Without a recorded selection nothing resolves and the pipeline refuses.
             var selection = ScaSelection()
             // Which queries are transaction-bound is decided FIRST: only those must be answered
             // by exactly one credential; an unbound query may have several.
             let boundQueries = TransactionDataPipeline.boundQueryIds(rawEntries: raws)
-            for ref in refs ?? [] {
-                guard let queryId = ref.credentialQueryId, !queryId.isEmpty,
-                      let id = Int64(ref.credentialId), let cred = allCreds.first(where: { $0.id == id }) else {
-                    throw TransactionDataError(.invalidEntry, detail: "credentials_to_include cannot be matched to DCQL queries")
+            for recorded in selections ?? [] {
+                guard let queryId = recorded.queryId, !queryId.isEmpty,
+                      let id = Int64(recorded.credentialId), let cred = allCreds.first(where: { $0.id == id }) else {
+                    throw TransactionDataError(.invalidEntry, detail: "the recorded selection cannot be matched to DCQL queries")
                 }
                 if selection.credentials[queryId] != nil {
                     guard !boundQueries.contains(queryId) else {
                         throw TransactionDataError(.invalidEntry, detail: "more than one credential answers a query the transaction is bound to")
                     }
-                    selection.additional.append(TransactionConsentAttributes(credentialName: Self.consentDisplayName(cred), claims: ref.disclosedClaims ?? []))
+                    selection.additional.append(TransactionConsentAttributes(credentialName: Self.consentDisplayName(cred), claims: recorded.claims.map { Array($0) } ?? []))
                     selection.extraCredentials.append(cred)
                     continue
                 }
                 selection.credentials[queryId] = cred
-                selection.disclosed[queryId] = ref.disclosedClaims ?? []
+                selection.disclosed[queryId] = recorded.claims.map { Array($0) } ?? []
             }
             return try await processTransactionData(
                 entries: entries.map(TransactionDataEntryInput.init),
@@ -553,29 +561,53 @@ extension SirosWallet {
     /// WMP `sign_presentation` for a request carrying `transaction_data`:
     /// every credential must be one the transaction is bound to (combined
     /// presentations are not supported over WMP, which lacks the response URI
-    /// a non-SCA mdoc part would need).
+    /// a non-SCA mdoc part would need). Answered from the flow's RECORDED
+    /// selection (profile Section 3.2.5 after spec #102 — the request
+    /// carries no selection of its own); a flow with no record fails the
+    /// sub-flow (never a `rejected` refusal).
     func wmpTransactionPresentation(flowId: String, params: SignSubFlowParams, verifier: String? = nil) async throws -> SignSubFlowResult {
         let allCreds = await credentialStore.getAll()
+        // The recorded selection is the answer's whole basis; the pipeline's own
+        // refusals fire first (they are facts about the request), and only a
+        // request that survives them fails on the missing record.
+        lock.lock()
+        let recordedSelections = consentRecordsByFlow[flowId]?.selections
+        lock.unlock()
         guard let plan = try await orchestratedTransactionPlan(
             transactionData: params.transactionDataMember, responseMode: params.responseMode,
-            refs: params.credentialsToInclude, allCreds: allCreds,
+            selections: recordedSelections, allCreds: allCreds,
             flowId: flowId, viaWmp: true,
             context: ScaRequestContext(verifier: verifier ?? params.audience, nonce: params.nonce, audience: params.audience)
         ) else {
             throw SirosError.transactionData(TransactionDataError(.invalidEntry, detail: "no transaction_data"))
         }
+        guard let selections = recordedSelections else {
+            // No recorded select_credentials for this flow: the sub-flow fails
+            // (never a `rejected` refusal — the verifier must not be told the
+            // user declined something they were never asked).
+            throw SirosError.wallet(message: "No select_credentials was recorded for this flow")
+        }
         do {
-            // Resolve every reference first: nothing is signed unless all of them
-            // are bound to the transaction.
+            // Resolve every selection first: nothing is signed unless all of
+            // them are bound to the transaction.
             var toSign: [WmpSigningItem] = []
-            for ref in params.credentialsToInclude ?? [] {
-                guard let queryId = ref.credentialQueryId, let binding = plan.bindings[queryId],
-                      let id = Int64(ref.credentialId), let cred = allCreds.first(where: { $0.id == id }) else {
+            for recorded in selections {
+                guard let queryId = recorded.queryId, let binding = plan.bindings[queryId],
+                      let id = Int64(recorded.credentialId), let cred = allCreds.first(where: { $0.id == id }) else {
                     throw SirosError.transactionData(TransactionDataError(
                         .invalidEntry, detail: "every credential in a WMP transaction presentation must be bound to the transaction"
                     ))
                 }
-                toSign.append(WmpSigningItem(cred: cred, ref: ref, binding: binding, queryId: queryId))
+                toSign.append(WmpSigningItem(
+                    cred: cred,
+                    ref: CredentialRef(
+                        credentialQueryId: queryId,
+                        credentialId: recorded.credentialId,
+                        disclosedClaims: recorded.claims.map { Array($0) }
+                    ),
+                    binding: binding,
+                    queryId: queryId
+                ))
             }
             var parts: [PresentationPart] = []
             for item in toSign {

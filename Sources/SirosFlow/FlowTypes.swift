@@ -35,7 +35,12 @@ public struct SignParams: Sendable {
     public var verifierJwkThumbprint: String?
     public var count: Int?
     public var proofTypesSupported: [String: Any]?
-    public var credentialsToInclude: [[String: Any]]?
+
+    // A `sign_presentation` carries NO selection (WMP OpenID4x profile Section
+    // 3.2.5 after spec #102): the `credentials_to_include` of earlier drafts
+    // is gone, and the wallet answers from the selection IT recorded for the
+    // parent flow. A request that still carries the member is decoded with it
+    // ignored like any other unknown member.
 
     public init(
         audience: String? = nil,
@@ -44,8 +49,7 @@ public struct SignParams: Sendable {
         responseUri: String? = nil,
         verifierJwkThumbprint: String? = nil,
         count: Int? = nil,
-        proofTypesSupported: [String: Any]? = nil,
-        credentialsToInclude: [[String: Any]]? = nil
+        proofTypesSupported: [String: Any]? = nil
     ) {
         self.audience = audience
         self.nonce = nonce
@@ -54,7 +58,6 @@ public struct SignParams: Sendable {
         self.verifierJwkThumbprint = verifierJwkThumbprint
         self.count = count
         self.proofTypesSupported = proofTypesSupported
-        self.credentialsToInclude = credentialsToInclude
     }
 }
 

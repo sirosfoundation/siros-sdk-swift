@@ -225,6 +225,12 @@ public struct EngineVpParams: Codable, Sendable {
     public var responseUri: String?
     public var verifierJwkThumbprint: String?
     public var transactionData: [String] = []
+    /// The `selection_handle` of earlier drafts, inert: spec #102 removed it
+    /// from the protocol (WMP OpenID4x profile Sections 3.2.3.1/3.3.2 — the
+    /// wallet keys its recorded selection on the `oid4vp` flow id), and
+    /// nothing reads it. siros-wallet-core's typed-ask mirrors keep the
+    /// pass-through until the wallet-core bump carries its side (the pinned
+    /// bindings still have the field).
     public var selectionHandle: String?
     /// The request as the engine verified it (wallet-core #33, v0.2.4): the wallet's
     /// ZK policy gate reads `signed` AND `signatureVerification == "verified"` from

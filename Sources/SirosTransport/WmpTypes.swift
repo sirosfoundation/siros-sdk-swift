@@ -241,25 +241,104 @@ public enum WmpMethods {
     public static let credentialNotification = "wmp.credential.notification"
 }
 
-/// Standard JSON-RPC error codes used by WMP.
+/// The error codes of WMP Core Section 3.8 — the table the whole protocol
+/// shares (the names follow wmp-core's own). The JSON-RPC block is the
+/// standard's; the WMP block is the protocol's ONE application range,
+/// -31000 to -31099 (base and `wmp` profile): an implementation MUST NOT
+/// invent codes of its own outside it, as the -32000-series constants here
+/// once did (spec #91).
+///
+/// `-31021` is RESERVED (Core Section 3.8: "Not assigned. Reserved; an
+/// implementation MUST NOT use it for another meaning"): no constant is
+/// defined for it here and none may ever be — do not add one.
 public enum WmpErrorCodes {
+    // JSON-RPC 2.0 (Core Section 3.8's table starts with the standard's codes).
     public static let parseError = -32700
     public static let invalidRequest = -32600
     public static let methodNotFound = -32601
     public static let invalidParams = -32602
     public static let internalError = -32603
 
-    // WMP-specific error codes
-    public static let sessionError = -32000
-    public static let authRequired = -32001
-    public static let authFailed = -32002
-    public static let flowError = -32010
-    public static let flowNotFound = -32011
-    public static let flowCancelled = -32012
-    public static let capabilityError = -32020
-    public static let relayError = -32030
-    public static let encryptionError = -32040
-    public static let resolveError = -32050
+    // WMP Core Section 3.8: the -31000 to -31099 range, member for member.
+    // -31021 is deliberately absent: it is reserved and MUST NOT be used.
+
+    /// Referenced session does not exist.
+    public static let sessionNotFound = -31000
+
+    /// Session has expired.
+    public static let sessionExpired = -31001
+
+    /// Sender not authorized for this operation.
+    public static let notAuthorized = -31002
+
+    /// Operation requires MLS encryption.
+    public static let encryptionRequired = -31003
+
+    /// MLS protocol error (details in `data`).
+    public static let mlsError = -31004
+
+    /// Requested capability not available (Core Section 3.8.1): the one error
+    /// for "the other side asked for something this session does not offer" —
+    /// an unnegotiated capability, an unknown flow type (a start's `data` is
+    /// `{"unsupported": "<flow_type>"}`), a deliver to a responder that
+    /// negotiated no `messaging` (`data` `{"unsupported": "messaging"}`,
+    /// Core Section 5.1) or a relay requirement that cannot be met.
+    public static let capabilityNotSupported = -31005
+
+    /// Structured flow error (details in `data`; see Core Section 6.2.1).
+    public static let flowError = -31006
+
+    /// Too many requests.
+    public static let rateLimited = -31007
+
+    /// Referenced participant not in session.
+    public static let participantNotFound = -31008
+
+    /// Operation requires evidence generation (evidence profile).
+    public static let evidenceRequired = -31009
+
+    /// Non-repudiation signature verification failed.
+    public static let signatureInvalid = -31010
+
+    /// Trusted timestamp verification failed or self-asserted timestamp
+    /// outside clock skew tolerance (Core Section 8.5).
+    public static let timestampInvalid = -31011
+
+    /// Identity assertion verification failed (diagnostic `data` in response —
+    /// Core Section 5.6.2).
+    public static let identityAssertionInvalid = -31012
+
+    /// No compatible protocol version (Core Section 2.2).
+    public static let versionNotSupported = -31013
+
+    /// Offline message queue for recipient is full; sender SHOULD retry later.
+    public static let queueFull = -31014
+
+    /// Delegate authorization invalid, expired, or not permitted by ERDS policy.
+    public static let delegationInvalid = -31015
+
+    /// Requested consignment mode not supported by the recipient's ERDS.
+    public static let consignmentModeUnsupported = -31016
+
+    /// Requested recipient assurance level cannot be met.
+    public static let assuranceLevelUnsupported = -31017
+
+    /// One or more applicable policies cannot be enforced.
+    public static let policyUnsupported = -31018
+
+    /// Decrypted plaintext does not match the sender's `plaintext_hash`
+    /// commitment (Core Section 5.2.1).
+    public static let plaintextHashMismatch = -31019
+
+    /// The issuer of an OID4VCI offer is not registered to issue the
+    /// credential configurations it offers (OpenID4x Section 3.1.6).
+    public static let issuerNotEntitled = -31020
+
+    // (-31021 is reserved: not assigned, never defined, never used.)
+
+    /// The MLS group named by `group_id` is unknown to the relay, or the
+    /// sender is not a member of it (Core Section 3.8.0).
+    public static let groupNotFound = -31022
 }
 
 // MARK: - Flow Types

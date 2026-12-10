@@ -102,10 +102,21 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: plaintext) as? [String: Any])
     }
 
+    /// A `sign_presentation` carries no selection any more (WMP OpenID4x
+    /// profile Section 3.2.5 after spec #102): the answer comes from the flow's
+    /// recorded selection, so every signing test seeds one. These tests
+    /// present no credential — the bare VP JWT — which is a RECORDED consent
+    /// to present none (an empty selection), not a missing record (a missing
+    /// record fails the request).
+    private func seedBareRecord(_ wallet: SirosWallet, flowId: String) {
+        wallet.consentRecordsByFlow[flowId] = ConsentRecord(selections: [])
+    }
+
     // MARK: - Engine WebSocket
 
     func testTheAnswerIsAResponseJweAndNoVpToken() async throws {
         let w = wallet()
+        seedBareRecord(w, flowId: "p1")
         let sender = RecordingSender()
         await w.handleSignRequest(engine: sender, msg: try signRequest())
         let reply = try XCTUnwrap(sender.sent.first)
@@ -123,6 +134,7 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
 
     func testWithoutResponseEncryptionTheVpTokenIsReturnedAsBefore() async throws {
         let w = wallet()
+        seedBareRecord(w, flowId: "p1")
         let sender = RecordingSender()
         await w.handleSignRequest(engine: sender, msg: try signRequest(encrypted: false, responseMode: "direct_post"))
         XCTAssertEqual(sender.sent.first?.vpToken, "vp-token")
@@ -133,6 +145,8 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
     /// neither a `vp_token` nor a `response_jwe` goes to the engine.
     func testADirectPostJwtRequestWithoutEncryptionParametersIsRefused() async throws {
         let w = wallet()
+        seedBareRecord(w, flowId: "p1")
+        seedBareRecord(w, flowId: "p9")
         let sender = RecordingSender()
         await w.handleSignRequest(engine: sender, msg: try signRequest(encrypted: false))
         XCTAssertEqual(sender.sent.count, 1)
@@ -179,6 +193,8 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
     /// `response_encryption`, is refused on both transports instead of answered with a plaintext vp_token.
     func testATopLevelDirectPostJwtModeWithoutEncryptionIsRefused() async throws {
         let w = wallet()
+        seedBareRecord(w, flowId: "p1")
+        seedBareRecord(w, flowId: "p2")
         let sender = RecordingSender()
         let json = #"{"type":"sign_request","flow_id":"p1","message_id":"m1","action":"sign_presentation","params":{"audience":"a","nonce":"n","response_mode":"direct_post.jwt"}}"#
         await w.handleSignRequest(engine: sender, msg: try JSONDecoder().decode(SignRequestMessage.self, from: Data(json.utf8)))
@@ -195,6 +211,7 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
 
     func testWithoutAValidatedClientIdNothingIsAnsweredAndTheFlowFails() async throws {
         let w = wallet()
+        seedBareRecord(w, flowId: "p1")
         let listener = Listener()
         w.eventListener = listener
         let sender = RecordingSender()
@@ -220,6 +237,7 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
             """
             let msg = try JSONDecoder().decode(SignRequestMessage.self, from: Data(json.utf8))
             let w = wallet()
+            seedBareRecord(w, flowId: "n1")
             let sender = RecordingSender()
             await w.handleSignRequest(engine: sender, msg: msg)
             XCTAssertTrue(sender.sent.allSatisfy { $0.vpToken == nil && $0.responseJwe == nil }, member)
@@ -249,6 +267,7 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
 
     func testOnlyAVerifiedDirectPostJwtRequestIsEncrypted() async throws {
         let w = wallet()
+        seedBareRecord(w, flowId: "p1")
         for mode in ["direct_post", "fragment", "query"] {
             let sender = RecordingSender()
             await w.handleSignRequest(engine: sender, msg: try signRequest(responseMode: mode))
@@ -256,16 +275,24 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
         }
     }
 
-    /// A selected credential that vanished from the store is a refusal, not a shorter presentation.
+    /// A recorded selection naming a credential that vanished from the store is
+    /// a refusal, not a shorter presentation (the resolve-first rule: nothing
+    /// is signed until every recorded selection resolves).
     func testASelectedCredentialThatIsGoneIsARefusalNotAPartialPresentation() async throws {
         let store = InMemoryCredentialStore()
         await store.save(StoredCredential(id: 1, format: "dc+sd-jwt", raw: "cred-1", kid: nil, batchId: 1, instanceId: 0))
         let w = wallet(store: store)
+        // The recorded selection names credential 2 as well - it was never in
+        // the store (deleted while the user decided, say). The request's own
+        // `credentials_to_include` member is ignored: the RECORD is the
+        // answer's whole basis.
+        w.recordConsent(
+            flowId: "p1",
+            matchResults: [CredentialMatcher.MatchResult(queryId: "pid", format: "dc+sd-jwt", candidates: [], requestedClaims: [])],
+            selectedIds: [1, 2]
+        )
         let sender = RecordingSender()
-        let refs: [[String: Any]] = [
-            ["credential_id": "1", "credential_query_id": "pid"], ["credential_id": "2", "credential_query_id": "mdl"],
-        ]
-        await w.handleSignRequest(engine: sender, msg: try signRequest(credentials: refs))
+        await w.handleSignRequest(engine: sender, msg: try signRequest())
         XCTAssertTrue(sender.sent.allSatisfy { $0.responseJwe == nil && $0.vpToken == nil }, "no partial presentation")
         XCTAssertEqual(sender.sent.first?.errorCode, "SIGN_ERROR")
         XCTAssertEqual(sender.sent.first?.messageId, "m1")
@@ -303,6 +330,8 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
 
     func testWmpAnswersTheSameWay() async throws {
         let w = wallet()
+        seedBareRecord(w, flowId: "p2")
+        seedBareRecord(w, flowId: "p3")
         let encrypted = try await w.handleWmpSignRequest(flowId: "p2", params: SignSubFlowParams(
             action: "sign_presentation", nonce: "n", audience: "x509_san_dns:verifier.example",
             responseEncryption: ResponseEncryptionRequest(
@@ -321,18 +350,19 @@ final class SirosWalletPresentationResponseEncryptionTests: XCTestCase {
         XCTAssertEqual(plain.vpToken, "vp-token")
         XCTAssertNil(plain.responseJwe)
 
-        // The WMP path has no selection step: an encrypted response for a request that names credentials is
-        // refused, not built around a credential-less token.
+        // A `sign_presentation` carries no selection (WMP OpenID4x profile
+        // Section 3.2.5 after spec #102): a flow with no recorded
+        // select_credentials FAILS - a plain error, never a bare-JWT
+        // fallback, and never a `rejected` refusal.
         do {
             _ = try await w.handleWmpSignRequest(flowId: "p5", params: SignSubFlowParams(
                 action: "sign_presentation", nonce: "n", audience: "x509_san_dns:verifier.example",
-                credentialsToInclude: [try JSONDecoder().decode(CredentialRef.self, from: Data(#"{"credential_id":"1","credential_query_id":"pid"}"#.utf8))],
                 responseEncryption: ResponseEncryptionRequest(
                     jwk: verifierJwk.mapValues { .string($0 as? String ?? "") }, alg: "ECDH-ES", enc: "A128GCM"
                 ),
                 verifiedRequest: VerifiedRequest(clientId: "client-5", responseMode: "direct_post.jwt")
             ))
-            XCTFail("no selection step, no presentation")
+            XCTFail("no recorded selection, no presentation")
         } catch { /* expected */ }
 
         do {

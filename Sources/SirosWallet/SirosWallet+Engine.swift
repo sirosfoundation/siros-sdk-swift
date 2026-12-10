@@ -459,21 +459,74 @@ extension SirosWallet {
                 // Tracked per flow: a flow error, logout or peer teardown cancels it. The verifier
                 // shown and logged is the evaluated identity, not the protocol audience.
                 let verifier = Self.transactionVerifierLabel(trust: evaluated, fallback: params.audience)
-                return try await trackedTransaction(flowId: flowId) { try await self.wmpTransactionPresentation(flowId: flowId, params: params, verifier: verifier) }
+                do {
+                    return try await trackedTransaction(flowId: flowId) { try await self.wmpTransactionPresentation(flowId: flowId, params: params, verifier: verifier) }
+                } catch let SirosError.transactionData(refusal) where refusal.reason == .declined {
+                    // The user declined the transaction: a DELIBERATE refusal
+                    // (the engine answers the verifier `access_denied`), never
+                    // a plain sign failure.
+                    throw WmpSignRefused("the user declined the transaction")
+                }
             }
-            // The WMP path has no credential selection or consent step, so it cannot present the credentials a
-            // request names: an encrypted response for such a request is refused rather than built around a
-            // credential-less token (which would be a wrong vp_token the engine cannot repair inside the JWE).
-            if params.responseEncryption != nil, !(params.credentialsToInclude ?? []).isEmpty {
-                throw SirosError.wallet(message: "WMP sign_presentation cannot present credentials: no selection step")
+            // A `sign_presentation` carries NO selection (WMP OpenID4x
+            // profile Section 3.2.5 after spec #102): the answer comes from
+            // the selection THIS wallet recorded for the flow (its
+            // `select_credentials` record, keyed on the flow's id), never
+            // from anything the request relays. No record means no
+            // consenting select_credentials ever happened for this flow:
+            // the sub-flow FAILS - a plain flow error, never a `rejected`
+            // refusal (the verifier must not be told the user declined
+            // something they were never asked).
+            lock.lock()
+            let recorded = consentRecordsByFlow[flowId]?.selections
+            lock.unlock()
+            guard let selections = recorded else {
+                #if canImport(os)
+                logger.error("sign_presentation for flow \(flowId, privacy: .public) has no recorded selection - failing the sub-flow")
+                #endif
+                throw SirosError.wallet(message: "No select_credentials was recorded for this flow")
             }
-            let vpToken = try await keystore.signPresentation(
-                nonce: params.nonce,
-                audience: params.audience,
-                credentialIds: [],
-                kid: nil
-            )
-            return try wmpPresentationResult(params: params, parts: [(nil, vpToken)])
+            if selections.isEmpty {
+                // A recorded consent to present no credential: the bare VP
+                // JWT (the historic no-credential presentation).
+                let vpToken = try await keystore.signPresentation(
+                    nonce: params.nonce,
+                    audience: params.audience,
+                    credentialIds: [],
+                    kid: nil
+                )
+                return try wmpPresentationResult(params: params, parts: [(nil, vpToken)])
+            }
+            let allCreds = await credentialStore.getAll()
+            // Resolve every selection BEFORE signing any of it (the legacy
+            // transport's rule): a recorded credential that is gone from the
+            // store refuses the WHOLE presentation loudly, never a truncated
+            // batch.
+            var validated: [(cred: StoredCredential, selection: ConsentedSelection)] = []
+            for selection in selections {
+                try Task.checkCancellation()
+                guard let cred = allCreds.first(where: { $0.id == Int64(selection.credentialId) }) else {
+                    throw SirosError.wallet(message: "A recorded selection names a credential that is no longer available")
+                }
+                validated.append((cred, selection))
+            }
+            var parts: [PresentationPart] = []
+            for (cred, selection) in validated {
+                try Task.checkCancellation()
+                parts.append((selection.queryId, try await buildSignPresentationVpPart(
+                    cred: cred,
+                    ref: CredentialRef(
+                        credentialQueryId: selection.queryId,
+                        credentialId: selection.credentialId,
+                        disclosedClaims: selection.claims.map { Array($0) }
+                    ),
+                    nonce: params.nonce,
+                    audience: params.audience,
+                    context: SignPresentationContext(params)
+                )))
+            }
+            try Task.checkCancellation()
+            return try wmpPresentationResult(params: params, parts: parts)
 
         // Client authentication, same semantics as the legacy transport's
         // request_attestation / sign_client_auth cases in handleSignRequest:
@@ -557,19 +610,43 @@ extension SirosWallet {
 
         // Cache for the later sign_presentation step, mirroring
         // handleCredentialSelection/handleMatchRequest - see
-        // pendingMatchResultsByFlow's doc comment. NOTE: handleWmpSignRequest
-        // does not currently read this map or accept any
-        // credentials_to_include equivalent at all (see its own doc
-        // comment on the "sign_presentation" case) - this is currently
-        // write-only for the WMP transport, kept for parity/consistency
-        // with the other two call sites and so it's ready once that
-        // separate gap is closed.
+        // pendingMatchResultsByFlow's doc comment.
+        //
+        // The flow's RECORDED selection (WMP OpenID4x profile Sections
+        // 3.2.3.1/3.2.5 after spec #102) goes in beside it: this transport has
+        // no separate interactive selection step, so whatever is offered HERE
+        // is what a LATER sign_presentation may validly answer with - the
+        // record (not anything the engine relays: a sign_presentation
+        // carries no selection of its own) is the answer's whole basis, and a
+        // flow with no record fails the sub-flow. Each offered credential is
+        // recorded under the query it answers, with the claims that query
+        // asked for (the LAST segment of each requestedClaims path, deduped);
+        // empty/absent means the whole credential, recorded as nil, not an
+        // empty set (mdoc's signer reads an empty, non-nil list as "disclose
+        // nothing" - the opposite of nil's "disclose everything").
         lock.lock()
         guard isCurrentLocked(token) else {
             lock.unlock()
             return MatchResult(matches: [], noMatchReason: NoMatchReason.requestNotAnswerable)
         }
         pendingMatchResultsByFlow[flowId] = matchResults
+        if !eligibleCreds.isEmpty {
+            consentRecordsByFlow[flowId] = ConsentRecord(selections: eligibleCreds.map { cred in
+                let matchResult = matchResults.first(where: { result in result.candidates.contains(where: { $0.id == cred.id }) })
+                var seen = Set<String>()
+                let claims = Set((matchResult?.requestedClaims ?? []).compactMap(\.last).filter { seen.insert($0).inserted })
+                return ConsentedSelection(
+                    queryId: matchResult?.queryId,
+                    credentialId: String(cred.id),
+                    claims: claims.isEmpty ? nil : claims
+                )
+            })
+        } else {
+            // Nothing offered means nothing consented: a later
+            // sign_presentation for this flow has no record to answer from
+            // and fails, never a silently empty presentation.
+            consentRecordsByFlow.removeValue(forKey: flowId)
+        }
         lock.unlock()
 
         let matches = eligibleCreds.map { cred -> CredentialMatch in
@@ -848,112 +925,7 @@ extension SirosWallet {
                 await answerDecryptCredentialResponse(engine: engine, msg: msg)
 
             case "sign_presentation":
-                // Claim this flow's enablement record whether or not it carries a
-                // transaction, so a plain presentation does not leave it behind.
-                _ = transactionDataActive(forFlow: msg.flowId, viaWmp: false)
-                let nonce = msg.params.nonce ?? ""
-                let audience = msg.params.audience ?? ""
-                let credsToInclude = msg.params.credentialsToInclude
-
-                // Validate audience matches trusted verifier identity
-                let evaluated = try validateAudience(flowId: msg.flowId, audience: audience)
-
-                let allCredsForTransaction = await credentialStore.getAll()
-                // Empty for every request without `transaction_data`; refuses
-                // before anything is signed when the request carries it but
-                // cannot be honoured.
-                let scaPlan = try await orchestratedTransactionPlan(
-                    transactionData: msg.params.transactionDataMember, responseMode: msg.params.responseMode,
-                    refs: credsToInclude, allCreds: allCredsForTransaction,
-                    flowId: msg.flowId, viaWmp: false,
-                    context: ScaRequestContext(
-                        verifier: Self.transactionVerifierLabel(trust: evaluated, fallback: audience), nonce: nonce, audience: audience
-                    )
-                )
-
-                if let credsToInclude, !credsToInclude.isEmpty {
-                    let allCreds = allCredsForTransaction
-                    // Cached by handleCredentialSelection ("credential_selection"
-                    // step - the real, live path for redirect-flow/haip-vp://
-                    // presentations) or handleMatchRequest (legacy match_request
-                    // path) - consumed (removed) here, at the point this batch's
-                    // tokens are actually built, mirroring Kotlin's identical
-                    // `pendingMatchResultsByFlow.remove(msg.flowId)`.
-                    lock.lock()
-                    let storedMatchResults = pendingMatchResultsByFlow.removeValue(forKey: msg.flowId)
-                    let recordedConsent = consentByFlow.removeValue(forKey: msg.flowId)
-                    lock.unlock()
-                    var vpParts: [PresentationPart] = []
-                    var answer: SignResponseMessage?
-                    do {
-                    // Validate every reference BEFORE signing any of them (review finding): credential lookup and
-                    // the go-wallet-backend#502 consent check used to run inside the same loop that signed, so a
-                    // consented credential could already be signed - for a WSCD-backed key, possibly after a
-                    // hardware authentication prompt - before a LATER reference in the same request was found to
-                    // be unavailable or over-disclosing and the whole thing refused. No partially-signed state (and
-                    // no needless hardware prompt) survives a late rejection: resolve and check everything first,
-                    // sign only once every reference has passed.
-                    var validated: [(cred: StoredCredential, ref: CredentialRef)] = []
-                    for ref in credsToInclude {
-                        // A flow that ended (or a logout) while the user decided must not sign.
-                        try Task.checkCancellation()
-                        // ref.credentialId is the WMP wire-protocol identifier
-                        // (String) - parse it back to the numeric
-                        // StoredCredential.id it refers to.
-                        // A selected credential that is gone from the store is a refusal, not a silently shorter
-                        // presentation: exactly one token per selected reference, or none.
-                        guard let cred = allCreds.first(where: { $0.id == Int64(ref.credentialId) }) else {
-                            throw SirosError.wallet(message: "A selected credential is no longer available")
-                        }
-                        // Defense in depth (go-wallet-backend#502): the engine's `disclosed_claims` must not be
-                        // trusted as given - verified against what THIS wallet recorded as consented when it
-                        // answered credential_selection/match_request, never the request alone. A nil
-                        // `disclosed_claims` is replaced by the recorded claims, never passed through as "disclose
-                        // everything" (the worst case a modified engine could produce).
-                        var ref = ref
-                        do {
-                            ref.disclosedClaims = try ConsentMatcher.claimsToDisclose(
-                                disclosedClaims: ref.disclosedClaims, consented: recordedConsent?[ref.credentialId]
-                            )
-                        } catch let mismatch as ConsentMismatch {
-                            throw SirosError.wallet(message: "sign_presentation refused: \(mismatch.detail)")
-                        }
-                        validated.append((cred, ref))
-                    }
-                    for (cred, ref) in validated {
-                        // Re-checked per signing await too (unchanged behavior): a flow that ended mid-signing
-                        // must not keep signing the references validated before it did.
-                        try Task.checkCancellation()
-                        vpParts.append((ref.credentialQueryId, try await buildSignPresentationVpPart(
-                            cred: cred,
-                            ref: ref,
-                            nonce: nonce,
-                            audience: audience,
-                            context: SignPresentationContext(msg.params),
-                            transactionData: ref.credentialQueryId.flatMap { scaPlan?.bindings[$0] },
-                            transactionKid: scaPlan?.kid(for: ref.credentialQueryId, fallback: nil)
-                        )))
-                    }
-                    // A signer need not observe cancellation: recheck after the FINAL signing await,
-                    // so an ended flow's token is never sent and its consent never recorded.
-                    try Task.checkCancellation()
-                    // Built here, so a response that cannot be encrypted finalizes the plan as failed.
-                    answer = try presentationAnswer(msg: msg, parts: vpParts)
-                    } catch {
-                        // A cancelled request is not a signing failure and is not logged as one.
-                        if !Task.isCancelled && !(error is CancellationError) { await Self.shielded { await scaPlan?.plan.complete(failedWith: error) } }
-                        throw error
-                    }
-                    if let answer { engine.sendSignResponse(answer) }
-                    // The record of a presentation that was sent must be written even if the flow's
-                    // completion cancels this task meanwhile.
-                    await Self.shielded { await scaPlan?.plan.complete(signed: true) }
-                } else {
-                    let vpToken = try await keystore.signPresentation(
-                        nonce: nonce, audience: audience, credentialIds: [], kid: nil
-                    )
-                    try sendPresentationResponse(engine: engine, msg: msg, parts: [(nil, vpToken)])
-                }
+                try await answerSignPresentation(engine: engine, msg: msg)
 
             case "request_attestation":
                 // Engine-requested Wallet Instance Attestation (go-wallet-backend
@@ -1029,6 +1001,140 @@ extension SirosWallet {
                 reportSignFailure(flowId: msg.flowId, message: error.localizedDescription)
             }
         }
+    }
+
+    /// The legacy engine's `sign_presentation` (WMP OpenID4x profile Section
+    /// 3.2.5 after spec #102, whose "one naming, everywhere" rule reaches this
+    /// engine channel too): the request carries NO selection, so the answer
+    /// comes from the selection THIS wallet recorded for the flow - never
+    /// from anything the request relays. The transaction_data pipeline's own
+    /// refusals fire first (they are facts about the request); a request that
+    /// survives them fails on the missing record. No record means no
+    /// consenting select_credentials ever happened for this flow: the request
+    /// FAILS (the engine is answered an error before the local failure path
+    /// runs, so its request does not wait out the sign timeout), never a
+    /// bare-JWT fallback. Extracted from `handleSignRequest` purely to keep
+    /// that dispatcher under SwiftLint's `function_body_length` limit.
+    private func answerSignPresentation(engine: any SignResponseSender, msg: SignRequestMessage) async throws {
+        // Claim this flow's enablement record whether or not it carries a
+        // transaction, so a plain presentation does not leave it behind.
+        _ = transactionDataActive(forFlow: msg.flowId, viaWmp: false)
+        let nonce = msg.params.nonce ?? ""
+        let audience = msg.params.audience ?? ""
+
+        // Validate audience matches trusted verifier identity
+        let evaluated = try validateAudience(flowId: msg.flowId, audience: audience)
+
+        lock.lock()
+        let recordedSelections = consentRecordsByFlow[msg.flowId]?.selections
+        lock.unlock()
+
+        let allCreds = await credentialStore.getAll()
+        // Empty for every request without `transaction_data`; refuses before
+        // anything is signed when the request carries it but cannot be
+        // honoured. The pipeline's own refusals (disabled, unsupported, a
+        // user's decline, a cancellation) fire FIRST — they are facts about
+        // the REQUEST — and only a request that survives them fails on the
+        // missing record, when its tokens are built.
+        let scaPlan = try await orchestratedTransactionPlan(
+            transactionData: msg.params.transactionDataMember, responseMode: msg.params.responseMode,
+            selections: recordedSelections, allCreds: allCreds,
+            flowId: msg.flowId, viaWmp: false,
+            context: ScaRequestContext(
+                verifier: Self.transactionVerifierLabel(trust: evaluated, fallback: audience), nonce: nonce, audience: audience
+            )
+        )
+
+        // No record means no consenting select_credentials ever happened for
+        // this flow: the request FAILS (the engine is answered an error
+        // before the local failure path runs, so its request does not wait out
+        // the sign timeout), never a bare-JWT fallback.
+        guard let selections = recordedSelections else {
+            #if canImport(os)
+            logger.error("sign_presentation for flow \(msg.flowId, privacy: .public) has no recorded selection - failing the request")
+            #endif
+            engine.sendSignResponse(
+                flowId: msg.flowId,
+                error: "the presentation has no recorded selection to answer from",
+                messageId: msg.messageId
+            )
+            reportSignFailure(flowId: msg.flowId, message: "No select_credentials was recorded for this flow")
+            return
+        }
+
+        if selections.isEmpty {
+            // A recorded consent to present no credential: the legacy plain
+            // VP JWT (no credential data).
+            let vpToken = try await keystore.signPresentation(
+                nonce: nonce, audience: audience, credentialIds: [], kid: nil
+            )
+            try sendPresentationResponse(engine: engine, msg: msg, parts: [(nil, vpToken)])
+            return
+        }
+
+        // Cached by handleCredentialSelection ("credential_selection" step -
+        // the real, live path for redirect-flow/haip-vp:// presentations) or
+        // handleMatchRequest (legacy match_request path) - consumed (removed)
+        // here, at the point this batch's tokens are actually built, mirroring
+        // Kotlin's identical `pendingMatchResultsByFlow.remove(msg.flowId)`.
+        lock.lock()
+        pendingMatchResultsByFlow.removeValue(forKey: msg.flowId)
+        lock.unlock()
+        var vpParts: [PresentationPart] = []
+        var answer: SignResponseMessage?
+        do {
+        // Validate every selection BEFORE signing any of them (review finding): credential lookup
+        // used to run inside the same loop that signed, so a consented credential could already be
+        // signed - for a WSCD-backed key, possibly after a hardware authentication prompt - before
+        // a LATER selection in the same request was found to be unavailable and the whole thing
+        // refused. No partially-signed state (and no needless hardware prompt) survives a late
+        // rejection: resolve and check everything first, sign only once every selection has passed.
+        var validated: [(cred: StoredCredential, selection: ConsentedSelection)] = []
+        for selection in selections {
+            // A flow that ended (or a logout) while the user decided must not sign.
+            try Task.checkCancellation()
+            // selection.credentialId is the WMP wire-protocol identifier
+            // (String) - parse it back to the numeric StoredCredential.id it
+            // refers to. A recorded credential that is gone from the store is
+            // a refusal, not a silently shorter presentation: exactly one
+            // token per recorded selection, or none.
+            guard let cred = allCreds.first(where: { $0.id == Int64(selection.credentialId) }) else {
+                throw SirosError.wallet(message: "A recorded selection names a credential that is no longer available")
+            }
+            validated.append((cred, selection))
+        }
+        for (cred, selection) in validated {
+            // Re-checked per signing await too (unchanged behavior): a flow that ended mid-signing
+            // must not keep signing the selections validated before it did.
+            try Task.checkCancellation()
+            vpParts.append((selection.queryId, try await buildSignPresentationVpPart(
+                cred: cred,
+                ref: CredentialRef(
+                    credentialQueryId: selection.queryId,
+                    credentialId: selection.credentialId,
+                    disclosedClaims: selection.claims.map { Array($0) }
+                ),
+                nonce: nonce,
+                audience: audience,
+                context: SignPresentationContext(msg.params),
+                transactionData: selection.queryId.flatMap { scaPlan?.bindings[$0] },
+                transactionKid: scaPlan?.kid(for: selection.queryId, fallback: nil)
+            )))
+        }
+        // A signer need not observe cancellation: recheck after the FINAL signing await,
+        // so an ended flow's token is never sent and its consent never recorded.
+        try Task.checkCancellation()
+        // Built here, so a response that cannot be encrypted finalizes the plan as failed.
+        answer = try presentationAnswer(msg: msg, parts: vpParts)
+        } catch {
+            // A cancelled request is not a signing failure and is not logged as one.
+            if !Task.isCancelled && !(error is CancellationError) { await Self.shielded { await scaPlan?.plan.complete(failedWith: error) } }
+            throw error
+        }
+        if let answer { engine.sendSignResponse(answer) }
+        // The record of a presentation that was sent must be written even if the flow's
+        // completion cancels this task meanwhile.
+        await Self.shielded { await scaPlan?.plan.complete(signed: true) }
     }
 
     /// Builds a single credential's VP-token part - plain mdoc
@@ -1225,7 +1331,7 @@ extension SirosWallet {
         // The flow ends here: a buffered request for it is refused and a previously captured generation is stale.
         flowEndSeq[flowId, default: 0] += 1
         pendingMatchResultsByFlow.removeValue(forKey: flowId)
-        consentByFlow.removeValue(forKey: flowId)
+        consentRecordsByFlow.removeValue(forKey: flowId)
         legacyFlowSnapshots.removeValue(forKey: flowId)
         credentialResponseKeys.removeValue(forKey: flowId)
         decryptedCredentialResponses.removeValue(forKey: flowId)
@@ -1274,7 +1380,7 @@ extension SirosWallet {
         lock.lock()
         let listener = eventListener
         pendingMatchResultsByFlow.removeValue(forKey: fid)
-        consentByFlow.removeValue(forKey: fid)
+        consentRecordsByFlow.removeValue(forKey: fid)
         legacyFlowSnapshots.removeValue(forKey: fid)
         // Gives up this flow's claim on `pendingPresentationLink` without releasing the ledger entry - see
         // `handleFlowComplete`'s matching comment. A no-op when this error is not a presentation's own.

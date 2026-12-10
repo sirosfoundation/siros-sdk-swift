@@ -1,0 +1,14 @@
+flow-lifecycle.json and errors.json are VERBATIM copies of vectors/ of
+sirosfoundation/wmp at commit cd8b5960197c93a3765c16f26728fde7b4fdb6b8
+(2026-12-10, the December 2026 spec triage merged: wmp PRs #97-#102):
+
+  flow-lifecycle.json : the whole file, sha256
+      8ebd983f495794d7c708e031e5e5ad73a5434aee118efab7fefd2120a5450fe5
+  errors.json : the whole file, sha256
+      12cb4cf7c1cfe528d006ad1cc487c6a3d31032d5b778aa0e06311c6b9ec2b0dc
+
+WmpVectorConformanceTests consumes the vectors this SDK's flow surfaces obey
+(the match-result closed set, the select_credentials closed set, the deliver
+errors) exactly as the spec's own harness (tests/test_vectors.py) judges
+them, by each vector's id. A vector the SDK consumes is NEVER edited here:
+a change upstream means a fresh verbatim copy and a new sha256 in this file.

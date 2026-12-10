@@ -219,6 +219,19 @@ public protocol WmpErrorCodeProviding {
     var wmpErrorCode: String? { get }
 }
 
+/// The wallet refuses a sign request on purpose (a sign-stage refusal):
+/// answered as a `wmp.flow.error` on the child flow with `data.reason`
+/// `rejected`, which the engine turns into an `access_denied` to the
+/// verifier, rather than as a plain sign failure (WMP OpenID4x profile
+/// Section 3.2.5 after spec #102: a wallet that cannot answer — no recorded
+/// selection among them — FAILS the sub-flow, never a `rejected` refusal: the
+/// verifier must not be told the user declined something they were never
+/// asked). The message is wallet-local (logged, never sent).
+public struct WmpSignRefused: Error, Sendable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+}
+
 /// The `transaction_data` member of a sign request with its PRESENCE kept: an
 /// absent member, an explicit `null` and an empty array are different things,
 /// and a request that names the member at all must never be answered as if it
@@ -296,8 +309,17 @@ public struct SignSubFlowParams: Codable, Sendable {
     }
     /// OID4VP `response_mode` of the request (go-wmp `SignSubFlowParams`).
     public var responseMode: String?
-    /// Which credential answers which DCQL query id (go-wmp v0.6.0).
-    public var credentialsToInclude: [CredentialRef]?
+    // A `sign_presentation` carries NO selection (WMP OpenID4x profile
+    // Section 3.2.5 after spec #102): the `credentials_to_include` and
+    // `selection_handle` of earlier drafts are gone from the protocol, and
+    // the wallet answers from the selection it recorded for `parentFlowId`
+    // (its own `select_credentials` record, keyed on the `oid4vp` flow's id —
+    // profile Section 3.2.3.1) — a wallet with no recorded consenting action
+    // for that flow fails the sub-flow with a `wmp.flow.error`, never a
+    // `rejected` refusal. A peer that still sends members with the removed
+    // names is decoded with them ignored like any other unknown member (Core
+    // Section 9.5): these params are not a closed set, and the names are
+    // never interpreted.
     /// PoP/proof `iss` (the flow's OAuth client_id) for `request_attestation`
     /// and `sign_client_auth`.
     public var issuer: String?
@@ -339,7 +361,6 @@ public struct SignSubFlowParams: Codable, Sendable {
         case parentFlowId = "parent_flow_id"
         case transactionDataMember = "transaction_data"
         case responseMode = "response_mode"
-        case credentialsToInclude = "credentials_to_include"
         case dpopNonce = "dpop_nonce"
         case keyId = "key_id"
     }
@@ -353,7 +374,6 @@ public struct SignSubFlowParams: Codable, Sendable {
         count: Int? = nil,
         transactionData: [TransactionData]? = nil,
         responseMode: String? = nil,
-        credentialsToInclude: [CredentialRef]? = nil,
         issuer: String? = nil,
         htm: String? = nil,
         htu: String? = nil,
@@ -387,7 +407,6 @@ public struct SignSubFlowParams: Codable, Sendable {
         self.count = count
         self.transactionDataMember = TransactionDataMember(entries: transactionData)
         self.responseMode = responseMode
-        self.credentialsToInclude = credentialsToInclude
         self.issuer = issuer
         self.htm = htm
         self.htu = htu
@@ -412,7 +431,6 @@ public struct SignSubFlowParams: Codable, Sendable {
         count = try c.decodeIfPresent(Int.self, forKey: .count)
         transactionDataMember = try c.decode(TransactionDataMember.self, forKey: .transactionDataMember)
         responseMode = try c.decodeIfPresent(String.self, forKey: .responseMode)
-        credentialsToInclude = try c.decodeIfPresent([CredentialRef].self, forKey: .credentialsToInclude)
         issuer = try c.decodeIfPresent(String.self, forKey: .issuer)
         htm = try c.decodeIfPresent(String.self, forKey: .htm)
         htu = try c.decodeIfPresent(String.self, forKey: .htu)
@@ -737,8 +755,10 @@ public final class OpenID4xProfile: WmpProfile, WmpFlowHandler, WmpShutdownProfi
     }
 
     /// Run one `sign` / `match` child flow to its answer: `wmp.flow.complete` on the CHILD flow with the
-    /// response as `result`, or `wmp.flow.error` on the child flow with `data.reason` `rejected` when
-    /// the wallet declines or fails. The handler is told the PARENT flow id (`parent_flow_id`), the
+    /// response as `result`, or `wmp.flow.error` on the child flow — with `data.reason` `rejected` when
+    /// the wallet DELIBERATELY declines (``WmpSignRefused``), and a plain flow error when it otherwise
+    /// fails (never a `rejected` refusal; profile Section 3.2.5 after spec #102). The handler is told
+    /// the PARENT flow id (`parent_flow_id`), the
     /// issuance or presentation the request belongs to, which is what the wallet keys its state by.
     func runChildFlow(params: FlowStartParams, token: UUID = UUID()) async {
         let childId = params.flowId
@@ -798,9 +818,18 @@ public final class OpenID4xProfile: WmpProfile, WmpFlowHandler, WmpShutdownProfi
             let fallback = params.flowType == WmpSubFlowTypes.match ? "MATCH_ERROR" : "SIGN_ERROR"
             let code = (error as? WmpErrorCodeProviding)?.wmpErrorCode ?? fallback
             method = WmpMethods.flowError
+            // A DELIBERATE refusal is `rejected` (the engine answers the verifier
+            // `access_denied`); any other failure is a plain flow error — never a
+            // `rejected` refusal (profile Section 3.2.5 after spec #102: a wallet
+            // that has no recorded selection FAILS the sub-flow, and the verifier
+            // must not be told the user declined something they were never asked).
+            var data: [String: AnyCodable] = ["error_code": .string(code)]
+            if error is WmpSignRefused {
+                data["reason"] = .string("rejected")
+            }
             answer = [
                 "flow_id": .string(childId), "code": .int(FlowErrorParams.flowErrorCode), "message": .string(code),
-                "data": .object_(["reason": .string("rejected"), "error_code": .string(code)]),
+                "data": .object_(data),
             ]
         }
         // A flow that was cancelled gets no reply, whether its handler ignored the cancellation, threw

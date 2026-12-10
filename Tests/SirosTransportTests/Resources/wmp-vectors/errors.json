@@ -1,0 +1,584 @@
+[
+  {
+    "id": "error-session-not-found",
+    "description": "Message referencing a nonexistent session.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-001",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-nonexistent",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
+        "content_type": "text/plain",
+        "body": "Hello"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-001",
+      "error": {
+        "code": -31000,
+        "message": "Session not found"
+      }
+    }
+  },
+  {
+    "id": "error-encryption-required",
+    "description": "Unencrypted message for a capability in encrypted_capabilities.",
+    "conformance_level": "secure",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-002",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-mls-opt-001",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "to": [
+          "x509:san:dns:carol.example.com"
+        ],
+        "content_type": "application/json",
+        "body": {
+          "relay_target": "x509:san:dns:dave.example.com"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-002",
+      "error": {
+        "code": -31003,
+        "message": "Encryption required",
+        "data": {
+          "capability": "relay"
+        }
+      }
+    },
+    "notes": "Assumes relay is in encrypted_capabilities for this session. Message arrived without wmp.encrypted=true."
+  },
+  {
+    "id": "error-capability-not-supported",
+    "description": "Request using a capability not negotiated for the session.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "flow-err-001",
+      "method": "wmp.flow.start",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-basic001",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "flow_type": "oid4vci",
+        "flow_id": "flow-err-001",
+        "params": {}
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "flow-err-001",
+      "error": {
+        "code": -31005,
+        "message": "Capability not supported",
+        "data": {
+          "unsupported": "oid4vci"
+        }
+      }
+    },
+    "notes": "Session was created without oid4vci capability."
+  },
+  {
+    "id": "error-method-not-found",
+    "description": "Unknown method invocation.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-003",
+      "method": "wmp.nonexistent.method",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-003",
+      "error": {
+        "code": -32601,
+        "message": "Method not found"
+      }
+    }
+  },
+  {
+    "id": "error-version-different-major",
+    "description": "The initiator offers a MAJOR version the responder does not support.",
+    "conformance_level": "basic",
+    "setup": {
+      "supported_versions": [
+        "0.1"
+      ]
+    },
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "ver-err-001",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "1.0",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "capabilities_offered": {
+          "messaging": {
+            "max_size": 65536
+          }
+        },
+        "security": {
+          "mode": "tls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "ver-err-001",
+      "error": {
+        "code": -31013,
+        "message": "Version not supported",
+        "data": {
+          "supported_versions": [
+            "0.1"
+          ]
+        }
+      }
+    },
+    "notes": "data.supported_versions lists every version the responder supports."
+  },
+  {
+    "id": "error-version-below-responder-minimum",
+    "description": "The initiator offers a version lower than any the responder supports.",
+    "conformance_level": "basic",
+    "setup": {
+      "supported_versions": [
+        "0.2"
+      ]
+    },
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "ver-err-002",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "capabilities_offered": {
+          "messaging": {
+            "max_size": 65536
+          }
+        },
+        "security": {
+          "mode": "tls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "ver-err-002",
+      "error": {
+        "code": -31013,
+        "message": "Version not supported",
+        "data": {
+          "supported_versions": [
+            "0.2"
+          ]
+        }
+      }
+    },
+    "notes": "Same MAJOR, but the responder never selects a version higher than the one offered."
+  },
+  {
+    "id": "error-version-malformed",
+    "description": "A wmp.version that is not MAJOR.MINOR is invalid params.",
+    "conformance_level": "basic",
+    "setup": {
+      "supported_versions": [
+        "0.1"
+      ]
+    },
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "ver-err-003",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "v0.1",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "capabilities_offered": {
+          "messaging": {
+            "max_size": 65536
+          }
+        },
+        "security": {
+          "mode": "tls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "ver-err-003",
+      "error": {
+        "code": -32602,
+        "message": "Invalid params"
+      }
+    },
+    "notes": "Also for \"0.1.0\", \"0.01\", \"\" and an absent version member (not expressible here: the structural harnesses require wmp.version to be a string)."
+  },
+  {
+    "id": "error-unknown-flow-type",
+    "description": "A flow type no implemented profile defines is an unsupported capability.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "flow-err-002",
+      "method": "wmp.flow.start",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-basic001",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "flow_type": "no-such-flow",
+        "flow_id": "flow-err-002",
+        "params": {}
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "flow-err-002",
+      "error": {
+        "code": -31005,
+        "message": "Capability not supported",
+        "data": {
+          "unsupported": "no-such-flow"
+        }
+      }
+    },
+    "notes": "Core Section 3.8.1. Not -32602 and not -31006."
+  },
+  {
+    "id": "error-known-flow-type-invalid-params",
+    "description": "A known flow type with invalid params stays -32602.",
+    "conformance_level": "flows",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "flow-err-003",
+      "method": "wmp.flow.start",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-flows001",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "flow_type": "sign",
+        "flow_id": "flow-err-003",
+        "params": {
+          "action": "no-such-action"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "flow-err-003",
+      "error": {
+        "code": -32602,
+        "message": "Invalid params"
+      }
+    },
+    "notes": "Session ses-flows001 negotiated the flows and sign capabilities. Contrast with error-unknown-flow-type."
+  },
+  {
+    "id": "error-deliver-to-orchestrator-no-participant",
+    "description": "A wmp.message.deliver request in a session that did not negotiate messaging is -31005, not -31008.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-008",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-orch001",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
+        "content_type": "text/plain",
+        "body": "Hello"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-008",
+      "error": {
+        "code": -31005,
+        "message": "Capability not supported",
+        "data": {
+          "unsupported": "messaging"
+        }
+      }
+    },
+    "notes": "Core Section 5.1 and Section 3.8.1. Session ses-orch001 is a tls session whose only participant is the wallet, served by an orchestrator that runs flows and routes no messages; it negotiated flows and sign but not messaging. The message is not handed to the flow engine and is not acknowledged. An inbound wmp.message.ack or wmp.message.status notification to such a responder is logged and counted, produces no response, and is not routed to the flow engine. Contrast with error-deliver-to-orchestrator-no-recipient."
+  },
+  {
+    "id": "error-deliver-to-orchestrator-no-recipient",
+    "description": "A wmp.message.deliver request in a session that negotiated messaging and has no recipient is -31008.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-008b",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-orch002",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
+        "content_type": "text/plain",
+        "body": "Hello"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-008b",
+      "error": {
+        "code": -31008,
+        "message": "Participant not found"
+      }
+    },
+    "notes": "Core Section 5.1. Session ses-orch002 negotiated messaging but holds no participant the message can be delivered to. The message is not handed to the flow engine and is not acknowledged."
+  },
+  {
+    "id": "error-plaintext-hash-mismatch",
+    "description": "The decrypted plaintext does not hash to the sender's plaintext_hash commitment.",
+    "conformance_level": "secure",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-019",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-mlsopt001",
+          "sender": "x509:san:dns:alice.example.com",
+          "encrypted": true,
+          "epoch": 3
+        },
+        "ciphertext": "dGVzdC1jaXBoZXJ0ZXh0LWV4YW1wbGU",
+        "plaintext_hash": {
+          "algorithm": "sha-256",
+          "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-019",
+      "error": {
+        "code": -31019,
+        "message": "Plaintext hash mismatch"
+      }
+    },
+    "notes": "Core Section 3.8.2. The recipient decrypted the ciphertext (a placeholder here, as in message-deliver-encrypted-plaintext-hash), hashed the plaintext content object and got something other than plaintext_hash.value. It does not acknowledge, and error.data carries neither the recomputed hash nor plaintext. NOTE FOR HARNESS OWNERS: go-wmp and wmp-js do not define -31019 yet (go-wmp errors.go, wmp-js ErrorCode), so their structural error check fails on this vector until they do; merge this after both define it."
+  },
+  {
+    "id": "error-invitation-consumed",
+    "description": "A nonce that an earlier create consumed is refused as consumed, not as unknown.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-001",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "sender": "did:key:z6MkpTHR8VNs5zAqHJirMbFdV"
+        },
+        "participants": [
+          "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        ],
+        "invitation_nonce": "inv-7f3a9b2c4e5d6f1a",
+        "security": {
+          "mode": "tls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-001",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized",
+        "data": {
+          "reason": "invitation_consumed"
+        }
+      }
+    },
+    "notes": "Invitation Section 2.4 and 5.2. The responder keeps a tombstone until expires_at, so the replay is distinguishable from a nonce that was never issued."
+  },
+  {
+    "id": "error-invitation-credential-invalid",
+    "description": "A create with a valid nonce whose invitee credential fails is refused, and does not run as an anonymous session.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-002",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "sender": "x509:san:dns:bob.example.com"
+        },
+        "participants": [
+          "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        ],
+        "invitation_nonce": "inv-1c2d3e4f5a6b7c8d",
+        "security": {
+          "mode": "tls"
+        },
+        "auth": {
+          "type": "mtls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-002",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized",
+        "data": {
+          "reason": "invitation_credential_invalid"
+        }
+      }
+    },
+    "notes": "Invitation Section 5.4. The sender is an x509 identifier and the create asks for mtls authentication, but the TLS connection presented no client certificate. The nonce is spent (Section 5.2, rule 2) and no session is created. The nonce is never a credential for a later request."
+  },
+  {
+    "id": "error-invitation-join-session-mismatch",
+    "description": "A join create whose join_session_id differs from the session the invitation names is refused and spends the nonce.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-003",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "sender": "x509:san:dns:bob.example.com"
+        },
+        "participants": [
+          "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        ],
+        "invitation_nonce": "inv-9a8b7c6d5e4f3a2b",
+        "join_session_id": "ses-other999",
+        "security": {
+          "mode": "tls"
+        },
+        "auth": {
+          "type": "mtls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-003",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized",
+        "data": {
+          "reason": "invalid_invitation_nonce"
+        }
+      }
+    },
+    "notes": "Invitation Section 5.3. The invitation stored with the nonce names session ses-join001 and the TLS client certificate of x509:san:dns:bob.example.com verifies; join_session_id names ses-other999. The responder uses the stored session id and refuses the mismatch."
+  },
+  {
+    "id": "error-deliver-sender-not-principal",
+    "description": "A deliver whose wmp.sender is not the session's authenticated principal is refused.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-snd-001",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4",
+          "sender": "x509:san:dns:mallory.example.com"
+        },
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
+        "content_type": "text/plain",
+        "body": "Hello"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-snd-001",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized"
+      }
+    },
+    "notes": "Core Section 5.1. Session ses-a1b2c3d4 is bound to x509:san:dns:alice.example.com (Section 8.7.1). The message is neither stored nor forwarded."
+  },
+  {
+    "id": "error-flow-start-id-in-use",
+    "description": "A wmp.flow.start whose flow_id the session already used is refused and the flow is left alone.",
+    "conformance_level": "flows",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "flow-dup-001",
+      "method": "wmp.flow.start",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "flow_type": "oid4vp",
+        "flow_id": "flow-1"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "flow-dup-001",
+      "error": {
+        "code": -31006,
+        "message": "Flow error",
+        "data": {
+          "reason": "flow_id_in_use",
+          "retryable": false
+        }
+      }
+    },
+    "notes": "Core Section 6.1. flow-1 is live in ses-a1b2c3d4. It is not replaced."
+  }
+]

@@ -317,10 +317,11 @@ final class OpenID4xProfileTests: XCTestCase {
         }
     }
 
-    func testARefusedSignChildFlowIsAFlowErrorOnTheChildWithReasonRejected() async throws {
-        struct Refused: Error, WmpErrorCodeProviding { var wmpErrorCode: String? { "DECRYPT_FAILED" } }
+    func testADeliberatelyRefusedSignChildFlowIsAFlowErrorOnTheChildWithReasonRejected() async throws {
         let ctx = MockPeerContext()
-        let profile = OpenID4xProfile(config: OpenID4xConfig(onSignRequest: { _, _ in throw Refused() }))
+        let profile = OpenID4xProfile(config: OpenID4xConfig(onSignRequest: { _, _ in
+            throw WmpSignRefused("the user declined")
+        }))
         profile.initialize(ctx: ctx)
         await profile.runChildFlow(params: childStart(flowType: "sign", params: ["action": .string("sign_presentation")]))
         XCTAssertEqual(ctx.notifications.count, 1)
@@ -328,10 +329,29 @@ final class OpenID4xProfileTests: XCTestCase {
         let params = ctx.notifications[0].params
         XCTAssertEqual(params?["flow_id"], .string("child-1"))
         XCTAssertEqual(params?["code"], .int(-31006), "a number: go-wmp rejects a string code and the refusal would be lost")
-        XCTAssertEqual(params?["message"], .string("DECRYPT_FAILED"))
-        XCTAssertEqual(params?["data"]?.objectValue?["reason"], .string("rejected"))
-        XCTAssertEqual(params?["data"]?.objectValue?["error_code"], .string("DECRYPT_FAILED"))
+        XCTAssertEqual(params?["data"]?.objectValue?["reason"], .string("rejected"),
+                       "a DELIBERATE refusal is rejected: the engine answers the verifier access_denied")
         XCTAssertEqual(ctx.released, ["child-1"], "a finished child is no longer tracked by the peer")
+    }
+
+    /// A plain failure is a flow error WITHOUT the `rejected` reason (WMP
+    /// OpenID4x profile Section 3.2.5 after spec #102): a wallet that has no
+    /// recorded selection FAILS the sub-flow, and the verifier must not be
+    /// told the user declined something they were never asked.
+    func testAFailedSignChildFlowIsAPlainFlowErrorNeverARejectedRefusal() async throws {
+        struct Failed: Error, WmpErrorCodeProviding { var wmpErrorCode: String? { "SIGN_ERROR" } }
+        let ctx = MockPeerContext()
+        let profile = OpenID4xProfile(config: OpenID4xConfig(onSignRequest: { _, _ in throw Failed() }))
+        profile.initialize(ctx: ctx)
+        await profile.runChildFlow(params: childStart(flowType: "sign", params: ["action": .string("sign_presentation")]))
+        XCTAssertEqual(ctx.notifications.count, 1)
+        XCTAssertEqual(ctx.notifications[0].method, WmpMethods.flowError)
+        let params = ctx.notifications[0].params
+        XCTAssertEqual(params?["code"], .int(-31006))
+        XCTAssertEqual(params?["message"], .string("SIGN_ERROR"))
+        XCTAssertNil(params?["data"]?.objectValue?["reason"],
+                     "a plain failure is never a `rejected` refusal")
+        XCTAssertEqual(params?["data"]?.objectValue?["error_code"], .string("SIGN_ERROR"))
     }
 
     /// A child cancelled while its handler is suspended gets no reply, even when the handler returns normally.

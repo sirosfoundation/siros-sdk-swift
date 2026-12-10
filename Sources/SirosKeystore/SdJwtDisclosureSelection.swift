@@ -6,14 +6,15 @@
 /// `signVpToken` implementations crossed the duplication threshold - extracted here instead of repeated).
 ///
 /// - `disclosedClaims == nil`: no filter was given at all - disclose every disclosure the credential carries. The
-///   caller is responsible for that being correct: a consent-gated caller (`sign_presentation`) only ever reaches
-///   either keystore with a concrete list here, because `ConsentMatcher.claimsToDisclose` replaces a nil with the
-///   recorded consent before calling it - never passes a nil through.
+///   caller is responsible for that being correct: a consent-gated caller (`sign_presentation`) reaches either
+///   keystore with the wallet's own recorded selection (#344's `ConsentRecord`), whose claims are nil exactly when
+///   the whole credential was consented with no claim-level restriction - the record, never anything a request
+///   relays (a `sign_presentation` carries no selection any more, OpenID4x §3.2.5 after spec #102).
 /// - `disclosedClaims` non-nil, including EMPTY: a distinct, deliberate request. Review finding
 ///   (go-wallet-backend#502, first pass): a non-nil empty array used to collapse into the same "no filter" branch
-///   as nil here, the one shape `ConsentMatcher` itself lets through unchanged (an empty request is trivially
-///   within any consent) - so an explicit `disclosed_claims: []` was the one way to defeat the defense-in-depth
-///   check and still have everything disclosed.
+///   as nil here - the one shape the old consent-echo check itself let through unchanged (an empty request is
+///   trivially within any consent) - so an explicit empty list must stay its own "disclose nothing" decision,
+///   apart from nil's "disclose everything".
 ///
 /// An empty list is decided HERE, never handed to `filter` (review finding, second pass): `filter` fails OPEN on
 /// a disclosure it cannot parse as `[salt, claimName, value]` - a two-element SD-JWT array-disclosure
