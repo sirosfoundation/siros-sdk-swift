@@ -643,7 +643,6 @@ final class ExpiredCredentialMatchTests: XCTestCase {
                 "credentials": .array([.object_([
                     "id": .string("q1"),
                     "format": .string("dc+sd-jwt"),
-                    "claims": .array([.object_(["path": .array([.string("vct"), .string("given_name")])])]),
                     "meta": .object_(["vct_values": .array([.string("urn:example:vct")])]),
                 ])])
             ])
@@ -654,10 +653,11 @@ final class ExpiredCredentialMatchTests: XCTestCase {
         let record = try XCTUnwrap(e.wallet.consentRecordsByFlow["flow-record"],
                                     "the match answer is the flow's recorded selection")
         XCTAssertEqual(record.selections, [
-            // The query id it answers, the claims that query asked for
-            // (only the last segment of each path), and the wallet's own
-            // credential id — none of which travel in the match answer.
-            ConsentedSelection(queryId: "q1", credentialId: "2", claims: ["given_name"]),
+            // The query id it answers and the wallet's own credential id —
+            // neither travels in the match answer. The query names no
+            // claims, so the recorded claims are nil: the whole credential
+            // was consented, no claim-level restriction.
+            ConsentedSelection(queryId: "q1", credentialId: "2", claims: nil),
         ])
     }
 
