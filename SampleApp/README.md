@@ -184,11 +184,10 @@ after a dependency change, on a Mac:
 cd SampleApp
 xcodegen generate
 xcodebuild -resolvePackageDependencies -project SirosSampleApp.xcodeproj -scheme SirosSampleApp
-git add -f SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+git add SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 ```
 
-`-f` is needed only the first time: the file sits in a gitignored directory,
-and git keeps tracking it once added.
+`.gitignore` ignores the rest of the generated project but not this file.
 
 ### One-time setup
 
