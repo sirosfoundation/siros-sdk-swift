@@ -67,6 +67,10 @@ targets:
       path: Resources/Info.plist
       properties:
         CFBundleDisplayName: SIROS Sample
+        # actool also writes it under CFBundleIcons from
+        # ASSETCATALOG_COMPILER_APPICON_NAME; stated here so the source plist
+        # carries it too (ITMS-90713).
+        CFBundleIconName: AppIcon
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
