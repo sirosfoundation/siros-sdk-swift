@@ -1,0 +1,5 @@
+event: message
+id: 1
+data: {"jsonrpc":"2.0","method":"wmp.message.deliver","params":{}}
+
+retry: 100
