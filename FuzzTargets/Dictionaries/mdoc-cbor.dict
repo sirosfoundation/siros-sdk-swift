@@ -1,0 +1,18 @@
+# mdoc/ISO 18013-5 CBOR vocabulary: the map keys every parser in these
+# targets looks for, plus the engagement URI prefix and base64url symbols.
+"mdoc:"
+"version"
+"docRequests"
+"itemsRequest"
+"readerAuth"
+"docType"
+"nameSpaces"
+"issuerSigned"
+"issuerAuth"
+"documents"
+"org.iso.18013.5.1"
+"org.iso.18013.5.1.mDL"
+"1.0"
+"iso.org:18013:deviceengagement"
+"Hs"
+"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz1234567890-_"

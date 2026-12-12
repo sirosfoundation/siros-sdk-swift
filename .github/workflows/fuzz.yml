@@ -1,0 +1,126 @@
+# Coverage-guided fuzzing (libFuzzer): the SDK's untrusted-input parsers.
+#
+# Two layers, no manual steps:
+#   1. Regression replay runs inside the normal CI test job (swift.yml): the
+#      FuzzRegressionTests in each test target replay every checked-in
+#      crash input (FuzzTargets/FailCases/) on the stock toolchain. A crash
+#      input checked in after a finding gates every future PR forever.
+#   2. This workflow builds the FuzzTargets executables with the libFuzzer
+#      runtime (which Xcode's bundled toolchain does not ship - a swift.org
+#      toolchain is installed first) and runs them live:
+#        - main pushes: a short smoke per target (proves live mode).
+#        - every release tag (v*): the extended per-release hunt, per
+#          docs/testing/TEST-STRATEGY.md.
+#        - nightly: the extended budget against main.
+#
+# Corpus: seed corpora are checked in (FuzzTargets/Corpus/); runtime growth
+# stays in that directory (gitignored) and is carried between runs by the
+# cache action. Crash inputs are written into FailCases/ (artifact_prefix)
+# and upload as artifacts; after triage they are committed there.
+name: fuzz
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Sources/**"
+      - "FuzzTargets/**"
+      - ".github/workflows/fuzz.yml"
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "Sources/**"
+      - "FuzzTargets/**"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "0 3 * * *"  # nightly, 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Per-target fuzzing budget, seconds (e.g. 300, 1800)"
+        required: false
+        default: "300"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Must match what the macOS CI host job already builds the package with
+  # (Xcode 26.3 == Swift 6.3.x) so the fuzz package resolves the same graph.
+  SWIFT_ORG_VERSION: "6.3.2"
+
+jobs:
+  fuzz:
+    name: fuzz (${{ matrix.target.name }})
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - { name: MdocQrEngagementFuzzer, dict: mdoc-cbor.dict }
+          - { name: MdocNfcHandoverFuzzer, dict: mdoc-cbor.dict }
+          - { name: MdocCborFuzzer, dict: mdoc-cbor.dict }
+          - { name: StrictJsonFuzzer, dict: dcapi.dict }
+          - { name: DeviceRequestParserFuzzer, dict: mdoc-cbor.dict }
+          - { name: WmpCodecFuzzer, dict: wmp-json.dict }
+          - { name: SseEventParserFuzzer, dict: wmp-json.dict }
+          - { name: DCAPIRequestParserFuzzer, dict: dcapi.dict }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the swift.org toolchain (libFuzzer)
+        run: |
+          curl -fsSL -o /tmp/swift.pkg \
+            "https://download.swift.org/swift-${SWIFT_ORG_VERSION}-release/xcode/swift-${SWIFT_ORG_VERSION}-RELEASE/swift-${SWIFT_ORG_VERSION}-RELEASE-osx.pkg"
+          sudo installer -pkg /tmp/swift.pkg -target /
+
+      - name: Resolve the fuzz budget (seconds)
+        id: budget
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "seconds=${{ inputs.seconds }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "seconds=900" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "schedule" ]]; then
+            echo "seconds=900" >> "$GITHUB_OUTPUT"
+          else
+            echo "seconds=45" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore the fuzz corpus
+        uses: actions/cache@v4
+        with:
+          path: FuzzTargets/Corpus/${{ matrix.target.name }}
+          key: fuzz-corpus-${{ matrix.target.name }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-${{ matrix.target.name }}-
+
+      - name: Build the fuzz targets
+        run: |
+          xcrun --toolchain swift swift build --package-path FuzzTargets -c debug \
+            --sanitize=fuzzer --sanitize=address
+
+      - name: Fuzz
+        run: |
+          cd FuzzTargets
+          .build/debug/${{ matrix.target.name }} \
+            -max_total_time=${{ steps.budget.outputs.seconds }} \
+            -dict=Dictionaries/${{ matrix.target.dict }} \
+            -artifact_prefix=FailCases/${{ matrix.target.name }}/ \
+            "Corpus/${{ matrix.target.name }}"
+
+      - name: Upload findings
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-findings-${{ matrix.target.name }}-${{ github.run_id }}
+          path: |
+            FuzzTargets/FailCases/${{ matrix.target.name }}/
+            FuzzTargets/Corpus/${{ matrix.target.name }}/
+          if-no-files-found: warn
+          retention-days: 90

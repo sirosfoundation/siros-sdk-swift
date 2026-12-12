@@ -1,0 +1,1 @@
+{"protocol":"openid4vp-v1-unsigned","data":{"response_type":"vp_token","nonce":"dc-nonce-1","response_mode":"dc_api","state":"verifier-session-state","dcql_query":{"credentials":[{"id":"query1","format":"dc+sd-jwt"}]}}}

@@ -12,3 +12,8 @@ xcuserdata/
 # macOS
 .DS_Store
 .claude/
+
+# Fuzzing: runtime corpus growth lands next to the checked-in seed corpora
+# (committed seeds stay tracked - they are already in the index; new seeds
+# are added with `git add -f`, see FuzzTargets/README.md).
+FuzzTargets/Corpus/
