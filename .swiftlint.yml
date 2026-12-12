@@ -21,6 +21,7 @@ excluded:
   - .build
   - Package.swift
   - Tests/
+  - FuzzTargets/
   - Sources/SirosKeystore/Generated
   - Sources/SirosTransport/Generated
   - Sources/EngineAdapterSdk
