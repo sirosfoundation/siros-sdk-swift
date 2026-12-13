@@ -59,8 +59,9 @@ extension SirosWallet {
             return
         }
 
+        _ = try WmpInvitationSecurity.providerURL(provider)
         let peer = try await joinPeerFor(provider: provider, invitation: invitation)
-        // The cold join: discovery + token mint CONCURRENT (one chain's
+        // The cold join: discovery + provider-scoped authentication CONCURRENT (one chain's
         // latency, not two serialized — the Kotlin parity), and
         // CANCELLATION-SAFE: a cancel mid-join (any navigation away) must
         // not leave a poisoned cache — the nonce is single-use, spent by the
@@ -70,7 +71,10 @@ extension SirosWallet {
         #if canImport(Darwin)
         if peer.currentState == .closed {
             do {
-                let token = try await freshBackendToken()
+                // Security audit fix: the configured backend token is never an
+                // invitation credential. Use only the invited provider's own AS;
+                // a provider without one uses the explicit nonce-only flow.
+                let token = try await joinBearerFor(provider: provider)
                 try await peer.connectWithInvitation(
                     authToken: token,
                     invitationNonce: nonce,
@@ -97,51 +101,41 @@ extension SirosWallet {
 
     /// The join peer for an invitation's OWN backend (issue #77): one cached
     /// peer per provider URL — the endpoints from the backend's own
-    /// well-known (path-preserving), the token fresh per request from the
-    /// wallet's own AS. The HTTP+SSE transport is Apple-only (URLSession
+    /// well-known (path-preserving), with authentication scoped to that
+    /// invited provider alone. The HTTP+SSE transport is Apple-only (URLSession
     /// async bytes): Linux fails closed with a clear error, the same
     /// boundary `makeWmpProviderTransport` carries for `remoteHttpSse`.
     private func joinPeerFor(provider: String, invitation: [String: Any]) async throws -> WmpPeer {
+        _ = try WmpInvitationSecurity.providerURL(provider)
         lock.lock()
         let cached = wmpJoinPeers[provider]
         lock.unlock()
         if let cached { return cached }
 
-        // The cold path: the discovery and the token mint run CONCURRENTLY
-        // (independent chains — one chain's latency, not two serialized
-        // TLS round trips; the Kotlin parity).
+        // The cold path discovers only the invited provider. No token from the
+        // wallet's configured backend participates in this flow.
         #if canImport(Darwin)
-        async let endpointsTask = discoverWmpEndpoints(provider)
-        async let tokenTask = freshBackendToken()
-        guard let endpoints = await endpointsTask else {
+        guard let endpoints = await discoverWmpEndpoints(provider) else {
             throw SirosError.wallet(
                 message: "The invitation's backend does not answer discovery " +
                     "(the well-known WMP configuration of \(provider)) — cannot join its group"
             )
         }
-        let _ = try? await tokenTask // warmed; the transport mints its own fresh per request
-        // The transport takes URLs (Foundation's own type): the discovery
-        // strings convert here — a malformed one refuses the join cleanly.
-        guard let send = Foundation.URL(string: endpoints.send),
-              let sse = Foundation.URL(string: endpoints.sse) else {
-            throw SirosError.wallet(
-                message: "The invitation's backend names malformed endpoints " +
-                    "(send=\(endpoints.send), sse=\(endpoints.sse)) — cannot join its group"
-            )
-        }
+        // Discovery is not authority to exfiltrate credentials to another
+        // origin. Bind both endpoints to the invitation provider before any
+        // session authentication or resumption material is transmitted.
+        let send = try WmpInvitationSecurity.endpointURL(endpoints.send, provider: provider)
+        let sse = try WmpInvitationSecurity.endpointURL(endpoints.sse, provider: provider)
         let transport = WmpHttpSseTransport(
             sendUrl: send,
             sseUrl: sse,
             tokenProvider: { [weak self] in
-                // Rung 3 (the strict flip): a token from the INVITED backend's
-                // OWN AS — discovered (RFC 8414), a client dynamically
-                // registered there (RFC 7591), minted per request. NOT the
-                // wallet's own AS token: a strict engine pins `iss` and
-                // refuses a foreign issuer. A backend without an AS falls
-                // back to the wallet's own token (the subject is advisory
-                // in the no-AS mode).
+                // Only a token minted by the INVITED backend's own AS may
+                // authenticate this transport. Nil means the explicit
+                // invitation-only flow; AS/DCR/mint failures propagate and
+                // must never fall back to another backend's credential.
                 guard let self else { return nil }
-                return try? await self.joinBearerFor(provider: provider)
+                return try await self.joinBearerFor(provider: provider)
             }
         )
         let peer = WmpPeer(session: WmpSession(transport: transport))
@@ -173,18 +167,6 @@ extension SirosWallet {
             wmpJoinGroupNames[provider] = groupName
         }
         lock.unlock()
-    }
-
-    /// A backend token for the join (the wallet's own AS — fresh per call:
-    /// the binding is stateless and the AS's tokens live minutes).
-    private func freshBackendToken() async throws -> String {
-        lock.lock()
-        let tokens = authTokens
-        lock.unlock()
-        guard let tokens else {
-            throw SirosError.wallet(message: "No authorization tokens to join an invited backend with")
-        }
-        return try await tokens.ensureBackendToken().raw
     }
 
     /// The WMP endpoints a backend's well-known configuration names (WMP
@@ -226,6 +208,7 @@ extension SirosWallet {
 
     /// Read the backend's RFC 8414 metadata (`/.well-known/oauth-authorization-server`).
     private func discoverAsMetadata(_ backendBase: String) async -> AsMetadata? {
+        guard (try? WmpInvitationSecurity.providerURL(backendBase)) != nil else { return nil }
         let url = backendBase.trimmingCharacters(in: CharacterSet(charactersIn: "/")) +
             "/.well-known/oauth-authorization-server"
         guard let base = Foundation.URL(string: url) else { return nil }
@@ -235,9 +218,11 @@ extension SirosWallet {
                   let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let token = parsed["token_endpoint"] as? String,
                   !token.isEmpty,
-                  let tokenUrl = Foundation.URL(string: token) else { return nil }
+                  let tokenUrl = try? WmpInvitationSecurity.authorizationServerURL(token) else { return nil }
             let registration = (parsed["registration_endpoint"] as? String)
-            let registrationUrl = registration.flatMap { $0.isEmpty ? nil : Foundation.URL(string: $0) }
+            let registrationUrl = try registration.flatMap {
+                $0.isEmpty ? nil : try WmpInvitationSecurity.authorizationServerURL($0)
+            }
             return AsMetadata(
                 tokenEndpoint: tokenUrl,
                 registrationEndpoint: registrationUrl
@@ -298,21 +283,19 @@ extension SirosWallet {
         }
     }
 
-    /// A bearer for the invited backend (rung 3): a token from THAT backend's
-    /// own AS — discovered (RFC 8414), a client registered (RFC 7591), minted
-    /// and cached until near expiry. Falls back to the wallet's own AS token
-    /// when the backend publishes no AS (the no-AS mode: any bearer rides,
-    /// the subject is advisory) or the DCR/mint path fails.
-    private func joinBearerFor(provider: String) async throws -> String {
+    /// A bearer for the invited backend: a token from THAT backend's own AS,
+    /// discovered (RFC 8414), registered (RFC 7591), minted and cached until
+    /// near expiry. A backend with no AS returns nil for the explicit
+    /// invitation-only create. Every AS/DCR/mint failure throws: there is no
+    /// fallback to the configured backend's bearer token.
+    private func joinBearerFor(provider: String) async throws -> String? {
         lock.lock()
         let cachedToken = wmpJoinAsTokens[provider]
         lock.unlock()
         if let cachedToken, cachedToken.expAtMs > Date().timeIntervalSince1970 * 1000 {
             return cachedToken.token
         }
-        guard let meta = await discoverAsMetadata(provider) else {
-            return try await freshBackendToken()
-        }
+        guard let meta = await discoverAsMetadata(provider) else { return nil }
         lock.lock()
         let cachedClient = wmpJoinAsClients[provider]
         lock.unlock()
@@ -322,7 +305,7 @@ extension SirosWallet {
         } else {
             guard let registration = meta.registrationEndpoint,
                   let registered = await dcrRegister(registrationEndpoint: registration, clientName: "siros-wallet-ios") else {
-                return try await freshBackendToken()
+                throw SirosError.wallet(message: "The invited provider's authorization server could not register this wallet")
             }
             lock.lock()
             wmpJoinAsClients[provider] = registered
@@ -330,7 +313,7 @@ extension SirosWallet {
             client = registered
         }
         guard let minted = await tokenViaClientCredentials(tokenEndpoint: meta.tokenEndpoint, client: client) else {
-            return try await freshBackendToken()
+            throw SirosError.wallet(message: "The invited provider's authorization server could not mint a provider-scoped token")
         }
         lock.lock()
         wmpJoinAsTokens[provider] = minted
@@ -565,8 +548,8 @@ extension SirosWallet {
     /// re-consuming the invitation's single-use nonce.
     public func resumeWmpJoin(record: WmpJoinRecord) async -> Bool {
         #if canImport(Darwin)
-        guard let sendUrl = Foundation.URL(string: record.sendUrl),
-              let sseUrl = Foundation.URL(string: record.sseUrl) else { return false }
+        guard let sendUrl = try? WmpInvitationSecurity.endpointURL(record.sendUrl, provider: record.providerUrl),
+              let sseUrl = try? WmpInvitationSecurity.endpointURL(record.sseUrl, provider: record.providerUrl) else { return false }
         // HTTPS sessions belong to the authenticated principal, not to the
         // bearer string (wmp-transport §4.3.1). Reuse the join's registered
         // client so a renewed token still names that principal; a fresh DCR
@@ -593,7 +576,7 @@ extension SirosWallet {
             tokenProvider: { [weak self] in
                 guard await gate.on else { return nil }
                 guard let self else { return nil }
-                return try? await self.joinBearerFor(provider: record.providerUrl)
+                return try await self.joinBearerFor(provider: record.providerUrl)
             }
         )
         let peer = WmpPeer(session: WmpSession(transport: transport))
@@ -604,14 +587,11 @@ extension SirosWallet {
                     resumptionToken: record.resumptionToken
                 )
             } catch {
-                // A front redeploy can wipe its AS's client registry: the
-                // stored client's mint then fails, the bearer falls back to
-                // the wallet's OWN token, and a strict engine refuses the
-                // foreign issuer (-31002 "Not authorized") exactly as it
-                // refuses an unknown principal (-31000 "Session not found").
-                // Retry once with NO Authorization; the front then supplies
-                // the SAME anonymous principal its proxy used at the join.
-                // The resumption token remains mandatory either way.
+                // A front redeploy can wipe its AS's client registry. Retry a
+                // refused resume once with NO Authorization; the front may
+                // supply the same invitation-flow principal its proxy used at
+                // the join. The resumption token remains mandatory either way,
+                // and no configured-backend bearer is ever substituted.
                 let message = (error as? WmpSessionError)?.errorDescription
                     ?? String(describing: error)
                 let refusal = message.contains("Session not found") ||
