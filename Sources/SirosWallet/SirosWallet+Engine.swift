@@ -1150,6 +1150,11 @@ extension SirosWallet {
         transactionData: TransactionDataBinding? = nil,
         transactionKid: String? = nil
     ) async throws -> String {
+        // Final policy gate immediately before any raw signing: UI choices and
+        // verifier queries never override non-disclosability.
+        let disclosedClaims = try PresentationDisclosurePolicy.allowedClaims(
+            credential: cred, requestedClaims: ref.disclosedClaims
+        )
         if transactionData != nil, cred.format == "mso_mdoc" {
             // The pipeline refuses non-SD-JWT credentials before this point.
             throw SirosError.transactionData(TransactionDataError(.unsupportedFormat))
@@ -1161,7 +1166,7 @@ extension SirosWallet {
             }
             let deviceResponse = try await keystore.signMdocPresentation(
                 credentialBytes: credBytes,
-                disclosedClaims: ref.disclosedClaims,
+                disclosedClaims: disclosedClaims,
                 nonce: nonce,
                 audience: audience,
                 responseUri: context.responseUri ?? "",
@@ -1177,7 +1182,7 @@ extension SirosWallet {
             if let transactionData {
                 return try await signTransactionVpToken(
                     credential: cred.raw,
-                    disclosedClaims: ref.disclosedClaims,
+                    disclosedClaims: disclosedClaims,
                     nonce: nonce,
                     audience: audience,
                     transactionData: transactionData,
@@ -1186,7 +1191,7 @@ extension SirosWallet {
             }
             return try await keystore.signVpToken(
                 credential: cred.raw,
-                disclosedClaims: ref.disclosedClaims,
+                disclosedClaims: disclosedClaims,
                 nonce: nonce,
                 audience: audience,
                 kid: cred.kid

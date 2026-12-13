@@ -7,7 +7,7 @@ import SirosCredentials
 /// Malformed disclosures and malformed selection paths throw: neither the
 /// software keystore nor the WSCD adapter is allowed to disclose "unknown"
 /// material by default.
-enum SdJwtDisclosureSelection {
+public enum SdJwtDisclosureSelection {
     private enum Kind {
         case object(name: String)
         case arrayElement
@@ -60,6 +60,34 @@ enum SdJwtDisclosureSelection {
             }
         }
         return disclosures.filter { included.contains(SdJwtDisclosureDigest.sha256Base64Url($0)) }
+    }
+
+    /// Every disclosure-backed value path in a stored SD-JWT. Wallet policy
+    /// uses this to turn an unrestricted presentation into an explicit set
+    /// when non-disclosable claims must be excluded.
+    public static func disclosurePaths(in credential: String) throws -> [DcqlClaimPath] {
+        let parts = credential.split(separator: "~", omittingEmptySubsequences: false).map(String.init)
+        guard let issuerJwt = parts.first else { return [] }
+        let disclosures = parts.dropFirst().filter { !$0.isEmpty }
+        var byDigest: [String: Disclosure] = [:]
+        for encoded in disclosures {
+            let parsed = try parse(encoded)
+            let digest = SdJwtDisclosureDigest.sha256Base64Url(encoded)
+            guard byDigest[digest] == nil else { throw KeystoreError.invalidParameter("Duplicate SD-JWT disclosure") }
+            byDigest[digest] = parsed
+        }
+        let payload = try issuerPayload(issuerJwt)
+        var parents: [String: String] = [:]
+        var available: [AvailablePath] = []
+        var active: Set<String> = []
+        try walk(payload, path: [], parent: nil, nodes: &byDigest, parents: &parents,
+                 available: &available, active: &active)
+        var seen: Set<DcqlClaimPath> = []
+        return try available.compactMap { candidate in
+            guard candidate.nearestDisclosure != nil, !candidate.path.isEmpty else { return nil }
+            let path = try DcqlClaimPath(components: candidate.path)
+            return seen.insert(path).inserted ? path : nil
+        }
     }
 
     private static func parse(_ encoded: String) throws -> Disclosure {
