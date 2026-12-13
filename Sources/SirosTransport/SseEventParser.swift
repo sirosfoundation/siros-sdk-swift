@@ -35,11 +35,17 @@ public struct SseEventParser: Sendable {
     /// The `id` field of the block being read (nil when it has none).
     private var pendingId: String?
     private var atStartOfResponse = true
+    private var eventBytes = 0
+    private let maximumEventBytes: Int
+    /// Sticky until the next response: the current event exceeded its hard byte bound.
+    public private(set) var exceeded = false
     /// The last COMMITTED event id of this stream, for `Last-Event-ID` on reconnect. Nil when none, or after
     /// an empty `id` reset it.
     public private(set) var lastEventId: String?
 
-    public init() {}
+    public init(maximumEventBytes: Int = WmpCodec.maximumMessageBytes) {
+        self.maximumEventBytes = maximumEventBytes
+    }
 
     /// Starts a new HTTP response: discards a block the previous response left unfinished (its data, event
     /// type and pending id; joining it with the next response's data would corrupt both), and expects the
@@ -49,6 +55,8 @@ public struct SseEventParser: Sendable {
         eventType = nil
         pendingId = nil
         atStartOfResponse = true
+        eventBytes = 0
+        exceeded = false
     }
 
     /// Feeds one line. Returns an event when the line is the blank line that dispatches one.
@@ -57,6 +65,14 @@ public struct SseEventParser: Sendable {
     /// space are scalars, and a combining mark after either belongs to the value, not to the delimiter
     /// (`id:\u{0301}x` is the field `id` with the value `\u{0301}x`).
     public mutating func feed(line rawLine: String) -> SseEvent? {
+        eventBytes += rawLine.utf8.count + 1
+        guard eventBytes <= maximumEventBytes else {
+            exceeded = true
+            dataLines = []
+            eventType = nil
+            pendingId = nil
+            return nil
+        }
         var scalars = Substring(rawLine).unicodeScalars
         if atStartOfResponse {
             atStartOfResponse = false
@@ -87,7 +103,7 @@ public struct SseEventParser: Sendable {
     }
 
     private mutating func dispatch() -> SseEvent? {
-        defer { dataLines = []; eventType = nil; pendingId = nil }
+        defer { dataLines = []; eventType = nil; pendingId = nil; eventBytes = 0 }
         // The id is committed by the blank line, also for a block that carries no data; an empty id resets the cursor.
         if let pendingId { lastEventId = pendingId.isEmpty ? nil : pendingId }
         // An event with no data is not dispatched.
@@ -129,11 +145,17 @@ public struct SseReplayFilter: Sendable {
 public struct SseLineSplitter: Sendable {
     private var buffer: [UInt8] = []
     private var previousWasCR = false
+    private let maximumLineBytes: Int
+    /// Sticky once a line exceeds the hard limit; the transport must abort this response.
+    public private(set) var exceeded = false
 
-    public init() {}
+    public init(maximumLineBytes: Int = 64 * 1024) {
+        self.maximumLineBytes = maximumLineBytes
+    }
 
     /// Feeds one byte; returns a completed line (without its terminator) or nil.
     public mutating func feed(byte: UInt8) -> String? {
+        guard !exceeded else { return nil }
         if previousWasCR {
             previousWasCR = false
             if byte == 0x0A { return nil } // the LF of a CRLF: the line was already emitted at the CR
@@ -145,6 +167,11 @@ public struct SseLineSplitter: Sendable {
             previousWasCR = true
             return takeLine()
         default:
+            guard buffer.count < maximumLineBytes else {
+                buffer.removeAll(keepingCapacity: false)
+                exceeded = true
+                return nil
+            }
             buffer.append(byte)
             return nil
         }

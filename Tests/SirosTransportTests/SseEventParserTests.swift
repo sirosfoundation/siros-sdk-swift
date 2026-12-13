@@ -15,6 +15,22 @@ final class SseEventParserTests: XCTestCase {
         return out
     }
 
+    func testLineAndEventOverflowAreStickyAndBounded() {
+        var splitter = SseLineSplitter(maximumLineBytes: 4)
+        for byte in Array("12345".utf8) { XCTAssertNil(splitter.feed(byte: byte)) }
+        XCTAssertTrue(splitter.exceeded)
+        XCTAssertNil(splitter.feed(byte: 0x0A), "an oversized unterminated line must abort, not resume buffering")
+
+        var parser = SseEventParser(maximumEventBytes: 12)
+        XCTAssertNil(parser.feed(line: "data: 1234567890"))
+        XCTAssertTrue(parser.exceeded)
+        XCTAssertNil(parser.feed(line: ""), "the oversized event must not dispatch")
+        parser.beginResponse()
+        XCTAssertFalse(parser.exceeded)
+        XCTAssertEqual(parser.feed(line: "data: ok"), nil)
+        XCTAssertEqual(parser.feed(line: "")?.data, "ok")
+    }
+
     func testBlankLinesAreKeptSoEventsDispatch() {
         let out = events("id: 7\ndata: {\"a\":1}\n\ndata: x\ndata: y\n\n")
         XCTAssertEqual(out, [SseEvent(id: "7", event: nil, data: "{\"a\":1}"), SseEvent(id: nil, event: nil, data: "x\ny")])

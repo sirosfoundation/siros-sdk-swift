@@ -76,6 +76,17 @@ final class WmpCodecTests: XCTestCase {
         XCTAssertEqual(response.error?.message, "Session not found")
     }
 
+    func testReceivePathsRejectMessagesAboveTheHardCapBeforeDecoding() {
+        let oversized = Data(repeating: 0x20, count: WmpCodec.maximumMessageBytes + 1)
+        XCTAssertThrowsError(try codec.decodeMessage(oversized)) { error in
+            guard case .some(WmpCodecError.messageTooLarge) = error as? WmpCodecError else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+        XCTAssertThrowsError(try codec.decodeRequest(oversized))
+        XCTAssertThrowsError(try codec.decodeResponse(oversized))
+    }
+
     func testEncodeParamsSerializesSessionCreateParams() throws {
         let params = SessionCreateParams(
             wmp: WmpMeta(sender: "test-sender"),
