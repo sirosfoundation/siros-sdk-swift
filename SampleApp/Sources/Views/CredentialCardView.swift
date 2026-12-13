@@ -1,8 +1,8 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import SwiftUI
+import UIKit
 import SirosCredentials
-import SVGView
 
 /// Whether every instance in a batch has already been used in a
 /// presentation (`sigCount > 0`) - the single canonical definition of
@@ -97,11 +97,16 @@ struct CredentialCardView: View {
 
         let card = Group {
             switch svgState {
-            case .loaded(let svgText):
-                SVGView(string: svgText)
-                    .aspectRatio(1.6, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+            case .loaded(let png):
+                if let image = UIImage(data: png) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(1.6, contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                } else {
+                    flatCard(meta: meta, bgColor: bgColor, fgColor: fgColor)
+                }
             case .loading:
                 RoundedRectangle(cornerRadius: 16)
                     .fill(bgColor)
@@ -268,9 +273,14 @@ struct CredentialCardView: View {
         // to templates[0], preferredScheme wouldn't reflect what was
         // actually resolved/rendered, splitting what should be one cache
         // entry across two different keys.
-        let cacheKey = svgRenderCacheKey(credentialId: credential.id, templateUri: template.uri, colorScheme: template.colorScheme ?? "default")
+        let cacheKey = svgRenderCacheKey(
+            credentialId: credential.id,
+            templateUri: template.uri,
+            integrity: template.uriIntegrity ?? "",
+            colorScheme: template.colorScheme ?? "default"
+        )
         if let cached = svgRenderCache.object(forKey: cacheKey) {
-            svgState = .loaded(cached as String)
+            svgState = .loaded(cached as Data)
             return
         }
 
@@ -279,25 +289,39 @@ struct CredentialCardView: View {
         // above caused an unnecessary state flicker on cache hits.
         svgState = .loading
 
-        guard let url = URL(string: template.uri) else {
+        guard let integrity = template.uriIntegrity, !integrity.isEmpty,
+              let data = await templateData(uri: template.uri),
+              Integrity.matches(data, integrity) else {
             svgState = .failed
             return
         }
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let svgText = String(data: data, encoding: .utf8) else {
-                svgState = .failed
-                return
-            }
-            let claims = CredentialUtils.extractClaims(credential)
-            let substituted = SvgTemplateRenderer.substitute(svgText, claims: claims)
-            let rendered = ensureSvgImageHeight(ensureSvgViewBox(substituted))
-            svgRenderCache.setObject(rendered as NSString, forKey: cacheKey)
-            svgState = .loaded(rendered)
-        } catch {
+        let claims = CredentialUtils.extractClaims(credential)
+        guard let text = String(data: data, encoding: .utf8) else {
             svgState = .failed
+            return
         }
+        let substituted = SvgTemplateRenderer.substitute(text, claims: claims)
+        let rendered = ensureSvgImageHeight(ensureSvgViewBox(substituted))
+        guard let renderedData = rendered.data(using: .utf8),
+              case .success(.image(let png)) = SvgTemplateRenderer.sanitize(renderedData, claims: []) else {
+            svgState = .failed
+            return
+        }
+        svgRenderCache.setObject(png as NSData, forKey: cacheKey)
+        svgState = .loaded(png)
+    }
+
+    private func templateData(uri: String) async -> Data? {
+        if uri.lowercased().hasPrefix("https:"), let url = URL(string: uri) {
+            return await SecureDocumentFetcher().fetch(url, maxBytes: LogoSanitizer.maxDecodedBytes)
+        }
+        guard uri.lowercased().hasPrefix("data:image/svg+xml;base64,"), let comma = uri.firstIndex(of: ",") else {
+            return nil
+        }
+        let payload = String(uri[uri.index(after: comma)...])
+        guard payload.utf8.count <= (LogoSanitizer.maxDecodedBytes / 3 + 1) * 4,
+              let data = Data(base64Encoded: payload), data.count <= LogoSanitizer.maxDecodedBytes else { return nil }
+        return data
     }
 }
 
@@ -311,14 +335,14 @@ struct CredentialCardView: View {
 /// pressure, so a leaked entry can't accumulate unboundedly - matches the
 /// Kotlin sample app's similarly-bounded (64-entry `LruCache`)
 /// `svgRenderCache` in `CredentialCard.kt`.
-private let svgRenderCache: NSCache<NSString, NSString> = {
-    let cache = NSCache<NSString, NSString>()
+private let svgRenderCache: NSCache<NSString, NSData> = {
+    let cache = NSCache<NSString, NSData>()
     cache.countLimit = 64
     return cache
 }()
 
-private func svgRenderCacheKey(credentialId: Int64, templateUri: String, colorScheme: String) -> NSString {
-    "\(credentialId)|\(templateUri)|\(colorScheme)" as NSString
+private func svgRenderCacheKey(credentialId: Int64, templateUri: String, integrity: String, colorScheme: String) -> NSString {
+    "\(credentialId)|\(templateUri)|\(integrity)|\(colorScheme)" as NSString
 }
 
 /// Loading state for a credential card's VCTM SVG template rendering.
@@ -327,7 +351,7 @@ private enum SvgLoadState: Equatable {
     case notApplicable
     /// Fetch/substitution in progress - show a spinner, not the flat card.
     case loading
-    case loaded(String)
+    case loaded(Data)
     /// Fetch or render failed - fall back to the flat card.
     case failed
 }
