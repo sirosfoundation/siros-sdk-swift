@@ -193,16 +193,12 @@ private final class FakeMdocBleCandidate: MdocBleCandidate, @unchecked Sendable 
     }
 
     func send(message: [UInt8]) async throws {
-        lock.lock()
-        messages.append(message)
-        lock.unlock()
+        lock.withLock { messages.append(message) }
     }
 
     func receive() async throws -> [UInt8] { [] }
 
     func close() async {
-        lock.lock()
-        closes += 1
-        lock.unlock()
+        lock.withLock { closes += 1 }
     }
 }
