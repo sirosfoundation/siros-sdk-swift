@@ -162,7 +162,7 @@ private final class SlowAwaitableNotifier: AwaitableCredentialNotifier, @uncheck
 private final class Listener: WalletEventListener, @unchecked Sendable {
     var errors: [String] = []
     var completed: [String] = []
-    func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+    func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
     func onFlowError(flowId: String, errorMessage: String, redirectUri: String?) { errors.append(errorMessage) }
     func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) { completed.append(flowId) }
 }

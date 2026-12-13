@@ -66,7 +66,8 @@ extension WalletViewModel {
         return PresentationRequest(
             verifierName: detail?.verifierName ?? detail?.verifierId,
             candidates: selections.compactMap { sel in creds.first { $0.id == sel.credentialId } },
-            requestedClaims: selections.map { $0.claims ?? [] }
+            requestedClaims: selections.map { $0.claims ?? [] },
+            requestedClaimPaths: selections.flatMap { $0.claimPaths ?? [] }
         )
     }
 
@@ -83,7 +84,7 @@ extension WalletViewModel {
         /// The claim names, flat (the fallback rendering).
         let requestedClaims: [String]
         /// The answer channel.
-        let answer: CheckedContinuation<Bool, Never>
+        let answer: CheckedContinuation<WmpConsentDecision, Never>
     }
 
     /// A credential-match ambiguity awaiting the user's ruling.
@@ -97,23 +98,38 @@ extension WalletViewModel {
 
     // MARK: - Presentation
 
-    func acceptPresentation(_ selectedIds: [Int64]) {
-        // The full consent view bridged from a WMP ask: its Share answers
-        // THAT ask (consent: agree; ambiguity: the picked credential as
-        // UserChoice).
+    func acceptPresentation(_ selections: [PresentationSelection]) {
+        // The full consent view bridged from a WMP ask: Share returns the
+        // exact claim choices as well as the picked credentials.
         if let bridge = consentAskBridge {
             consentAskBridge = nil
             pendingPresentation = nil
             switch bridge {
-            case .consent(let ask): ask.answer.resume(returning: true)
+            case .consent(let ask):
+                ask.answer.resume(returning: .consented(wmpSelections(selections, from: ask.selections)))
             case .ambiguity(let ask):
-                ask.answer.resume(returning: .userChoice(ask.matches.filter { selectedIds.contains($0.credentialId) }))
+                ask.answer.resume(returning: .userChoice(wmpSelections(selections, from: ask.matches)))
             }
             return
         }
         pendingPresentation = nil
-        presentationContinuation?.resume(returning: selectedIds)
+        presentationContinuation?.resume(returning: selections)
         presentationContinuation = nil
+    }
+
+    private func wmpSelections(
+        _ selected: [PresentationSelection],
+        from offered: [WmpConsentSelection]
+    ) -> [WmpConsentSelection] {
+        selected.compactMap { selection in
+            guard let base = offered.first(where: { $0.credentialId == selection.credentialId }) else { return nil }
+            return WmpConsentSelection(
+                credentialId: selection.credentialId,
+                credentialName: base.credentialName,
+                claims: selection.claimPaths?.map { $0.displayComponents.joined(separator: ".") },
+                claimPaths: selection.claimPaths
+            )
+        }
     }
 
     func declinePresentation() {
@@ -123,7 +139,7 @@ extension WalletViewModel {
             consentAskBridge = nil
             pendingPresentation = nil
             switch bridge {
-            case .consent(let ask): ask.answer.resume(returning: false)
+            case .consent(let ask): ask.answer.resume(returning: .declined)
             case .ambiguity(let ask): ask.answer.resume(returning: .declined)
             }
             return
@@ -139,7 +155,7 @@ extension WalletViewModel {
     func answerConsentAsk(_ ask: PendingConsentAsk, agreed: Bool) {
         guard pendingConsentAsk?.id == ask.id else { return }
         pendingConsentAsk = nil
-        ask.answer.resume(returning: agreed)
+        ask.answer.resume(returning: agreed ? .consented(ask.selections) : .declined)
     }
 
     /// The user's ruling on a credential-match ambiguity: these picks.
@@ -175,13 +191,13 @@ extension WalletViewModel {
         verifierName: String?,
         verifierId: String?,
         selections: [WmpConsentSelection]
-    ) async -> Bool {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+    ) async -> WmpConsentDecision {
+        await withCheckedContinuation { (continuation: CheckedContinuation<WmpConsentDecision, Never>) in
             Task { @MainActor in
                 if self.pendingConsentAsk != nil {
                     // A second ask while one is up: the first is cancelled
                     // (its flow ended) - answer it declined, take this one.
-                    self.pendingConsentAsk?.answer.resume(returning: false)
+                    self.pendingConsentAsk?.answer.resume(returning: .declined)
                 }
                 self.pendingConsentAsk = PendingConsentAsk(
                     verifierName: verifierName ?? purpose,
@@ -216,7 +232,7 @@ extension WalletViewModel {
     nonisolated func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) {
         Task { @MainActor in
             // Any pending ask belonged to a flow that just ended: decline it.
-            self.pendingConsentAsk?.answer.resume(returning: false)
+            self.pendingConsentAsk?.answer.resume(returning: .declined)
             self.pendingConsentAsk = nil
             self.pendingAmbiguity?.answer.resume(returning: .declined)
             self.pendingAmbiguity = nil

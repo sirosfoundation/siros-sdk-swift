@@ -64,7 +64,7 @@ final class IssuanceTrustGateTests: XCTestCase {
         private(set) var errors: [String] = []
         private(set) var completed: [String] = []
         private(set) var received = 0
-        func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+        func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
         func onCredentialReceived(credential: StoredCredential) { lock.lock(); received += 1; lock.unlock() }
         func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) { lock.lock(); completed.append(flowId); lock.unlock() }
         func onFlowError(flowId: String, errorMessage: String, redirectUri: String?) { lock.lock(); errors.append(errorMessage); lock.unlock() }

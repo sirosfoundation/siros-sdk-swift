@@ -408,9 +408,9 @@ final class SirosWalletAccountDeletionTests: XCTestCase {
         let gate = ConsentGate()
         let choose: Int64
         init(choose: Int64) { self.choose = choose }
-        func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] {
+        func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] {
             await gate.park()
-            return [choose]
+            return [PresentationSelection(credentialId: choose)]
         }
         func onCredentialReceived(credential: StoredCredential) {}
         func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) {}

@@ -68,7 +68,7 @@ struct PresentationConsentView: View {
                             previewStep(request, displayCandidates: displayCandidates, isExhausted: isExhausted)
                         } else if currentStep <= displayCandidates.count {
                             let cred = displayCandidates[currentStep - 1]
-                            claimSelectionStep(credential: cred, requestedClaims: request.requestedClaims)
+                            claimSelectionStep(credential: cred, requestedClaimPaths: request.requestedClaimPaths)
                         } else {
                             summaryStep(request, displayCandidates: displayCandidates)
                         }
@@ -107,7 +107,16 @@ struct PresentationConsentView: View {
                             .tint(SirosTheme.brand)
                         } else {
                             Button(action: {
-                                viewModel.acceptPresentation(Array(eligibleIds))
+                                let selections = eligibleIds.sorted().map { id in
+                                    let paths = request.requestedClaimPaths.filter {
+                                        claimSelections["\(id):\($0.encoded)"] ?? true
+                                    }
+                                    return PresentationSelection(
+                                        credentialId: id,
+                                        claimPaths: request.requestedClaimPaths.isEmpty ? nil : paths
+                                    )
+                                }
+                                viewModel.acceptPresentation(selections)
                             }) {
                                 HStack {
                                     Image(systemName: "checkmark")
@@ -127,7 +136,7 @@ struct PresentationConsentView: View {
                 .padding(.top, 16)
                 .navigationTitle(L10n.string("presentation.title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .onAppear { initializeSelections(displayCandidates, requestedClaims: request.requestedClaims) }
+                .onAppear { initializeSelections(request.candidates, requestedClaimPaths: request.requestedClaimPaths) }
             }
         )
     }
@@ -221,11 +230,11 @@ struct PresentationConsentView: View {
     // MARK: - Step 2: Per-Credential Claim Selection
 
     @ViewBuilder
-    private func claimSelectionStep(credential: StoredCredential, requestedClaims: [[String]]) -> some View {
+    private func claimSelectionStep(credential: StoredCredential, requestedClaimPaths: [DcqlClaimPath]) -> some View {
         let claimMetaMap = Dictionary(
             uniqueKeysWithValues: (credential.metadata?.claims ?? []).map { ($0.path.joined(separator: "."), $0) }
         )
-        let claims = requestedClaims.flatMap { $0 }.uniqued()
+        let claims = requestedClaimPaths.uniqued()
 
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
@@ -238,9 +247,10 @@ struct PresentationConsentView: View {
                     .fontWeight(.semibold)
 
                 ForEach(claims, id: \.self) { claim in
-                    let meta = claimMetaMap[claim]
+                    let displayPath = claim.displayComponents.joined(separator: ".")
+                    let meta = claimMetaMap[displayPath]
                     let isRequired = meta?.mandatory == true || meta?.sd == "always"
-                    let key = "\(credential.id):\(claim)"
+                    let key = "\(credential.id):\(claim.encoded)"
                     let isOn = claimSelections[key] ?? true
 
                     HStack(spacing: 8) {
@@ -257,7 +267,7 @@ struct PresentationConsentView: View {
                         .disabled(isRequired)
 
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(meta?.label ?? formatClaimName(claim))
+                            Text(meta?.label ?? formatClaimName(displayPath))
                                 .font(.body)
                                 .fontWeight(.medium)
                             if isRequired {
@@ -330,16 +340,17 @@ struct PresentationConsentView: View {
                     let claimMetaMap = Dictionary(
                         uniqueKeysWithValues: (cred.metadata?.claims ?? []).map { ($0.path.joined(separator: "."), $0) }
                     )
-                    let disclosedClaims = request.requestedClaims.flatMap { $0 }.uniqued()
-                        .filter { claimSelections["\(cred.id):\($0)"] ?? true }
+                    let disclosedClaims = request.requestedClaimPaths.uniqued()
+                        .filter { claimSelections["\(cred.id):\($0.encoded)"] ?? true }
 
                     VStack(alignment: .leading, spacing: 4) {
                         CredentialCardView(credential: cred, instances: instances(for: cred))
                         if !disclosedClaims.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
                                 ForEach(disclosedClaims, id: \.self) { claim in
-                                    let meta = claimMetaMap[claim]
-                                    Text("✓ \(meta?.label ?? formatClaimName(claim))")
+                                    let displayPath = claim.displayComponents.joined(separator: ".")
+                                    let meta = claimMetaMap[displayPath]
+                                    Text("✓ \(meta?.label ?? formatClaimName(displayPath))")
                                         .font(.caption)
                                         .foregroundColor(SirosTheme.onSurfaceVariant)
                                 }
@@ -360,14 +371,15 @@ struct PresentationConsentView: View {
 
     // MARK: - Helpers
 
-    private func initializeSelections(_ displayCandidates: [StoredCredential], requestedClaims: [[String]]) {
-        for cred in displayCandidates {
+    private func initializeSelections(_ candidates: [StoredCredential], requestedClaimPaths: [DcqlClaimPath]) {
+        for cred in candidates {
             let claimMetaMap = Dictionary(
                 uniqueKeysWithValues: (cred.metadata?.claims ?? []).map { ($0.path.joined(separator: "."), $0) }
             )
-            for claim in requestedClaims.flatMap({ $0 }) {
-                let meta = claimMetaMap[claim]
-                let key = "\(cred.id):\(claim)"
+            for claim in requestedClaimPaths {
+                let displayPath = claim.displayComponents.joined(separator: ".")
+                let meta = claimMetaMap[displayPath]
+                let key = "\(cred.id):\(claim.encoded)"
                 let isRequired = meta?.mandatory == true || meta?.sd == "always"
                 claimSelections[key] = isRequired || meta?.sd != "never"
             }

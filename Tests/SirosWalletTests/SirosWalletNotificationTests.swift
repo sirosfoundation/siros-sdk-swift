@@ -123,7 +123,7 @@ final class SirosWalletNotificationTests: XCTestCase {
 
     private final class FlowListener: WalletEventListener, @unchecked Sendable {
         var errors: [String] = [], completed: [String] = []
-        func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+        func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
         func onFlowError(flowId: String, errorMessage: String, redirectUri: String?) { errors.append(errorMessage) }
         func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) { completed.append(flowId) }
     }
@@ -190,7 +190,7 @@ final class SirosWalletNotificationTests: XCTestCase {
     private final class PausingListener: WalletEventListener, @unchecked Sendable {
         let entered = DispatchSemaphore(value: 0)
         let resume = DispatchSemaphore(value: 0)
-        func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+        func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
         func onCredentialReceived(credential: StoredCredential) {
             entered.signal()
             resume.wait()

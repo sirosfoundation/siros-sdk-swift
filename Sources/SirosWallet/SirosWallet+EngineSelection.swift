@@ -17,6 +17,8 @@ extension SirosWallet {
         let matchResults: [CredentialMatcher.MatchResult]
         let candidates: [StoredCredential]
         let selectedIds: [Int64]
+        /// The exact per-credential claim choices returned by the listener.
+        let consentedSelections: [ConsentedSelection]
         /// False if the listener returned an id the active policy/keystore
         /// no longer considers usable.
         let allSelectedEligible: Bool
@@ -59,14 +61,14 @@ extension SirosWallet {
         let eligible = eligibleInstances(from: candidates)
 
         lock.lock(); let listener = eventListener; lock.unlock()
-        let selectedIds: [Int64]
+        let userSelections: [PresentationSelection]
         // Note `eligible`, not `candidates`: the listener is deliberately
         // shown exhausted copies too (so an app can offer a renewal), but a
         // request it was never possible to satisfy is not one the user
         // refused, whatever they then tapped.
         let couldHaveConsented = listener != nil && !eligible.isEmpty
         if let listener, !candidates.isEmpty {
-            selectedIds = await listener.onCredentialSelectionRequired(
+            userSelections = await listener.onCredentialSelectionRequired(
                 request: PresentationRequest(
                     verifierName: verifierName,
                     trustResult: trustResult,
@@ -78,19 +80,20 @@ extension SirosWallet {
         } else {
             // Security audit fix: never turn an integration mistake (no consent
             // listener) into an affirmative selection of every credential.
-            selectedIds = []
+            userSelections = []
         }
+        let selectedIds = userSelections.map(\.credentialId)
+        let consent = Self.consentedSelections(matchResults: matchResults, userSelections: userSelections)
 
-        // The app is trusted to only return IDs it was offered, but shouldn't
-        // be the only thing enforcing consumption - re-validate here too
-        // (defense in depth). Computed once here rather than in each caller
-        // so the two engine handlers can't apply different rules.
+        // Re-validate both credential eligibility and every returned path. A
+        // buggy or hostile UI must not widen the verifier's requested set.
         let eligibleIds = Set(eligible.map(\.id))
         return EngineSelection(
             matchResults: matchResults,
             candidates: candidates,
             selectedIds: selectedIds,
-            allSelectedEligible: selectedIds.allSatisfy { eligibleIds.contains($0) },
+            consentedSelections: consent.selections,
+            allSelectedEligible: consent.valid && selectedIds.allSatisfy { eligibleIds.contains($0) },
             couldHaveConsented: couldHaveConsented
         )
     }
@@ -267,16 +270,51 @@ extension SirosWallet {
         matchResults: [CredentialMatcher.MatchResult],
         selectedIds: [Int64]
     ) -> [ConsentedSelection] {
-        selectedIds.map { id in
-            let matchResult = matchResults.first(where: { result in result.candidates.contains(where: { $0.id == id }) })
-            var seen = Set<String>()
-            let claims = Set((matchResult?.requestedClaimPaths ?? []).map(\.encoded).filter { seen.insert($0).inserted })
+        consentedSelections(
+            matchResults: matchResults,
+            userSelections: selectedIds.map { PresentationSelection(credentialId: $0) }
+        ).selections
+    }
+
+    /// Converts the listener's exact answer into the consent record. A nil
+    /// claim selection inherits the request's restriction (or unrestricted
+    /// nil); an explicit empty selection stays an empty, non-nil set.
+    static func consentedSelections(
+        matchResults: [CredentialMatcher.MatchResult],
+        userSelections: [PresentationSelection]
+    ) -> (selections: [ConsentedSelection], valid: Bool) {
+        var seenIds: Set<Int64> = []
+        var valid = true
+        let selections = userSelections.map { selection -> ConsentedSelection in
+            guard seenIds.insert(selection.credentialId).inserted,
+                  let matchResult = matchResults.first(where: {
+                      $0.candidates.contains(where: { $0.id == selection.credentialId })
+                  }) else {
+                valid = false
+                return ConsentedSelection(queryId: nil, credentialId: String(selection.credentialId), claims: [])
+            }
+            let requested = matchResult.requestedClaimPaths
+            let requestedEncoded = Set(requested.map(\.encoded))
+            if let selected = selection.claimPaths {
+                guard selected.allSatisfy({ requested.contains($0) }) else {
+                    valid = false
+                    return ConsentedSelection(
+                        queryId: matchResult.queryId, credentialId: String(selection.credentialId), claims: []
+                    )
+                }
+                return ConsentedSelection(
+                    queryId: matchResult.queryId,
+                    credentialId: String(selection.credentialId),
+                    claims: Set(selected.map(\.encoded))
+                )
+            }
             return ConsentedSelection(
-                queryId: matchResult?.queryId,
-                credentialId: String(id),
-                claims: claims.isEmpty ? nil : claims
+                queryId: matchResult.queryId,
+                credentialId: String(selection.credentialId),
+                claims: requestedEncoded.isEmpty ? nil : requestedEncoded
             )
         }
+        return (selections, valid)
     }
 
     /// Records what was actually consented for `selectedIds` of this flow
@@ -310,9 +348,10 @@ extension SirosWallet {
     @discardableResult
     func recordConsent(
         flowId: String, matchResults: [CredentialMatcher.MatchResult], selectedIds: [Int64],
+        exactSelections: [ConsentedSelection]? = nil,
         token: TeardownToken? = nil, epoch: Int? = nil, flowSeq: Int? = nil
     ) -> Bool {
-        let selections = Self.consentedSelections(matchResults: matchResults, selectedIds: selectedIds)
+        let selections = exactSelections ?? Self.consentedSelections(matchResults: matchResults, selectedIds: selectedIds)
         lock.lock()
         defer { lock.unlock() }
         if let token, !isCurrentLocked(token) { return false }

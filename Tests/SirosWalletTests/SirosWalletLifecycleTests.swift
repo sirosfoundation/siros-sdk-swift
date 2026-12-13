@@ -112,7 +112,7 @@ private final class ActiveIdRestoringStorage: AccountRegistryStorage, @unchecked
 private final class RecordingListener: WalletEventListener, @unchecked Sendable {
     var reauthenticationRequired = false
     var blocked: (reason: SirosError.WalletLifecycleRefusal, message: String?)?
-    func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+    func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
     func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) {}
     func onReauthenticationRequired() { reauthenticationRequired = true }
     func onWalletLifecycleBlocked(reason: SirosError.WalletLifecycleRefusal, message: String?) {

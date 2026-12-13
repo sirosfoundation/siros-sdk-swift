@@ -37,13 +37,27 @@ public struct WmpConsentSelection: Sendable {
     public let credentialId: Int64
     /// The credential's title (type — holder), the picker/consent label.
     public let credentialName: String?
-    /// THIS credential's claim names; nil = the whole credential.
+    /// THIS credential's claim names for display; nil = the whole credential.
     public let claims: [String]?
-    public init(credentialId: Int64, credentialName: String?, claims: [String]?) {
+    /// The exact full paths authorized by the user; empty shares no claims.
+    public let claimPaths: [DcqlClaimPath]?
+    public init(
+        credentialId: Int64,
+        credentialName: String?,
+        claims: [String]?,
+        claimPaths: [DcqlClaimPath]? = nil
+    ) {
         self.credentialId = credentialId
         self.credentialName = credentialName
         self.claims = claims
+        self.claimPaths = claimPaths ?? claims?.compactMap { try? DcqlClaimPath(names: [$0]) }
     }
+}
+
+/// The WMP consent answer, including the exact claim scope when accepted.
+public enum WmpConsentDecision: Sendable {
+    case declined
+    case consented([WmpConsentSelection])
 }
 
 /// The `onCredentialAmbiguity` answer: who picks among several matches.
@@ -56,13 +70,27 @@ public enum WmpCredentialAmbiguity: Sendable {
     case declined
 }
 
+/// The credential and exact claim paths the user approved for presentation.
+/// `claimPaths == nil` means an unrestricted credential only when the request
+/// itself had no claim restriction; an explicitly empty array shares nothing.
+public struct PresentationSelection: Sendable, Equatable {
+    public let credentialId: Int64
+    public let claimPaths: [DcqlClaimPath]?
+
+    public init(credentialId: Int64, claimPaths: [DcqlClaimPath]? = nil) {
+        self.credentialId = credentialId
+        self.claimPaths = claimPaths
+    }
+}
+
 /// Callback protocol for wallet events that require user interaction.
 ///
 /// Implement this and pass it to `SirosWallet.setEventListener()`.
 public protocol WalletEventListener: AnyObject, Sendable {
-    /// A verifier has requested credentials. Return the IDs the user consented to share.
-    /// Return an empty list to cancel the presentation.
-    func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64]
+    /// A verifier has requested credentials. Return the exact credential and
+    /// claim-path selections the user consented to share. Return an empty list
+    /// to cancel the presentation.
+    func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection]
 
     /// A new credential has been received from an issuer.
     func onCredentialReceived(credential: StoredCredential)
@@ -264,7 +292,8 @@ public extension WalletEventListener {
     ///   - flowId: The presentation flow asking.
     ///   - purpose: The scope the verifier asked for.
     ///   - requestedClaims: The claim names the query would disclose.
-    /// - Returns: Whether the user consents to the presentation.
+    /// - Returns: The user's decision and, when accepted, the exact per-
+    ///   credential claim paths approved. The default declines.
     ///
     ///   `async`, the Kotlin `suspend` twin's shape: the answer comes from
     ///   the user, and the engine's call site already awaited it.
@@ -275,7 +304,7 @@ public extension WalletEventListener {
         verifierName: String?,
         verifierId: String?,
         selections: [WmpConsentSelection]
-    ) async -> Bool { false }
+    ) async -> WmpConsentDecision { .declined }
 
     /// A WMP credential match produced more than one candidate: the wallet may
     /// keep its own first pick (`.walletChoice`, the default - the

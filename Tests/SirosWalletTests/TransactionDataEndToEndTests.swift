@@ -156,7 +156,7 @@ private final class ErrorListener: WalletEventListener, @unchecked Sendable {
     private var _logFailures = 0
     var errors: [String] { lock.lock(); defer { lock.unlock() }; return _errors }
     var logFailures: Int { lock.lock(); defer { lock.unlock() }; return _logFailures }
-    func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+    func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
     func onFlowError(flowId: String, errorMessage: String, redirectUri: String?) { lock.lock(); _errors.append(errorMessage); lock.unlock() }
     func onTransactionLogFailure() { lock.lock(); _logFailures += 1; lock.unlock() }
 }
