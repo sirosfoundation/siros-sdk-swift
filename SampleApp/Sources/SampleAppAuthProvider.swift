@@ -30,17 +30,8 @@ final class SampleAppAuthProvider: WscdAuthProvider, @unchecked Sendable {
     /// The SDK's PIN interface with a kind: it owns the choose/confirm/compare logic for a NEW PIN and calls this
     /// once per prompt; this app only shows the sheet.
     func requestPin(pluginId: String, request: PinRequest) throws -> Data {
-        guard pluginId == "fido2" else {
-            // Every non-FIDO2 plugin (currently just "r2ps") uses a fixed
-            // debug-only test PIN in this sample app - matches the Kotlin
-            // sample app's `AuthProvider.requestPin` fallback exactly. See
-            // `WscdAuthProvider.requestPin`'s doc comment for why dispatch
-            // MUST be on `pluginId` and not ambient state: a real hardware
-            // PIN was silently sent to the wrong plugin for an entire
-            // hardware-testing session before that fix.
-            return Data("test-pin-1234".utf8)
-        }
-
+        // Every plugin, including R2PS, uses the same user-mediated secret
+        // prompt. There is deliberately no compiled-in knowledge factor.
         let semaphore = DispatchSemaphore(value: 0)
         var result: Result<Data, Error> = .failure(FfiWscdError.AuthCancelled(msg: "No WalletViewModel"))
 
