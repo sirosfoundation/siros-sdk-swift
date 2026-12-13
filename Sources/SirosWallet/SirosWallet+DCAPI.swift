@@ -65,6 +65,8 @@ extension SirosWallet {
             selectedRequestIndex: platformSelection.requestIndex,
             selectedProtocol: platformSelection.protocolIdentifier
         )
+        // Reject cross-origin replay before trust evaluation or credential matching.
+        try DCAPIOriginBinding.validate(request: request, origin: origin)
         // The account this request belongs to is fixed BEFORE the first await (trust evaluation, credential load).
         let accountGeneration = currentAccountGeneration()
         // And the teardown token, for the same reason: a signing that resumes after an account deletion records nothing.
@@ -192,7 +194,11 @@ extension SirosWallet {
                 keyMaterialType: request.keyMaterial?.x5c != nil ? "x5c" : (request.keyMaterial?.jwk != nil ? "jwk" : nil),
                 x5c: request.keyMaterial?.x5c,
                 jwk: request.keyMaterial?.jwk,
-                context: nil
+                context: [
+                    "origin": origin,
+                    "client_id_scheme": request.clientIdScheme ?? "unsigned",
+                ],
+                clientIdScheme: request.clientIdScheme
             )
         } catch {
             // Fail closed: no earlier answer stands in for a failed evaluation.
@@ -546,7 +552,8 @@ extension SirosWallet {
         keyMaterialType: String?,
         x5c: [String]?,
         jwk: [String: Any]?,
-        context: [String: Any]?
+        context: [String: Any]?,
+        clientIdScheme: String? = nil
     ) async throws -> TrustResult {
         lock.lock(); let client = apiClient; lock.unlock()
         guard let client else { throw SirosError.wallet(message: "Not connected") }
@@ -580,7 +587,7 @@ extension SirosWallet {
             reason: (respContext?["reason"] as? String) ?? (respContext?["message"] as? String),
             entityName: respContext?["entity_name"] as? String,
             entityLogo: respContext?["logo_uri"] as? String,
-            clientIdScheme: nil,
+            clientIdScheme: clientIdScheme,
             identifier: subjectId,
             domain: respContext?["domain"] as? String
         )

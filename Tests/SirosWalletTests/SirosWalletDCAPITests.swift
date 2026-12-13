@@ -471,6 +471,7 @@ final class SirosWalletDCAPITests: XCTestCase {
             headerJwkPublicKey: verifierSigningKey.publicKey,
             claims: [
                 "client_id": "https://relying-party.example",
+                "client_id_scheme": "redirect_uri",
                 "nonce": "dc-nonce-signed",
                 "response_mode": "dc_api",
             ]
@@ -493,6 +494,42 @@ final class SirosWalletDCAPITests: XCTestCase {
         let capturedJson = try XCTUnwrap(try JSONSerialization.jsonObject(with: capturedBody) as? [String: Any])
         let subject = capturedJson["subject"] as? [String: Any]
         XCTAssertEqual(subject?["id"] as? String, "https://relying-party.example")
+        let context = capturedJson["context"] as? [String: Any]
+        XCTAssertEqual(context?["origin"] as? String, "https://relying-party.example")
+        XCTAssertEqual(context?["client_id_scheme"] as? String, "redirect_uri")
+    }
+
+    /// Security audit fix: a valid JAR captured from verifier A cannot be
+    /// replayed by origin B, whose audience would otherwise receive the VP.
+    func testHandleDCAPIRequestSignedRequestOriginMismatchIsRefusedBeforeTrustOrMatching() async throws {
+        let store = InMemoryCredentialStore()
+        await store.save(makeCredential(id: 1, format: "dc+sd-jwt", raw: "raw", name: "X"))
+        let keystore = FakeKeystoreManager()
+        let capture = RequestCapture()
+        let wallet = makeWallet(store: store, keystore: keystore, capture: capture)
+        let key = P256.Signing.PrivateKey()
+        let jwt = try signTestJwt(
+            privateKey: key,
+            headerJwkPublicKey: key.publicKey,
+            claims: [
+                "client_id": "https://relying-party.example",
+                "client_id_scheme": "redirect_uri",
+                "nonce": "n",
+                "response_mode": "dc_api",
+            ]
+        )
+        let requestJson = wrapDCAPIRequest(protocolIdentifier: "openid4vp-v1-signed", data: ["request": jwt])
+
+        do {
+            _ = try await wallet.handleDCAPIRequest(
+                rawRequestJson: requestJson,
+                origin: "https://attacker.example",
+                platformSelection: platformSelection(protocolIdentifier: "openid4vp-v1-signed")
+            )
+            XCTFail("cross-origin signed-request replay must be refused")
+        } catch is DCAPIRequestException { /* origin binding fails closed */ }
+        XCTAssertNil(capture.lastBody, "origin mismatch is rejected before trust evaluation")
+        XCTAssertTrue(keystore.signVpTokenCalls.isEmpty)
     }
 
     /// Header advertises the legitimate key, but the JWT is actually signed
@@ -545,6 +582,7 @@ final class SirosWalletDCAPITests: XCTestCase {
                 headerJwkPublicKey: key.publicKey,
                 claims: [
                     "client_id": "https://relying-party.example",
+                    "client_id_scheme": "redirect_uri",
                     "nonce": "dc-nonce-signed",
                     "response_mode": "dc_api",
                     "transaction_data": value,

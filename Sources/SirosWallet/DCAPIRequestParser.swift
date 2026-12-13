@@ -45,6 +45,7 @@ public struct DCAPIRequestKeyMaterial: @unchecked Sendable {
 /// variant's `clientId` is backed by a JWS-verified `keyMaterial`.
 public struct DCAPIRequest: @unchecked Sendable {
     public let clientId: String?
+    public let clientIdScheme: String?
     public let responseMode: String
     public let nonce: String
     public let dcqlQuery: [String: Any]?
@@ -75,6 +76,7 @@ public struct DCAPIRequest: @unchecked Sendable {
 
     public init(
         clientId: String?,
+        clientIdScheme: String? = nil,
         responseMode: String,
         nonce: String,
         dcqlQuery: [String: Any]?,
@@ -86,6 +88,7 @@ public struct DCAPIRequest: @unchecked Sendable {
         transactionData: [String]? = nil
     ) {
         self.clientId = clientId
+        self.clientIdScheme = clientIdScheme
         self.responseMode = responseMode
         self.nonce = nonce
         self.dcqlQuery = dcqlQuery
@@ -190,6 +193,7 @@ public enum DCAPIRequestParser {
         }
         return DCAPIRequest(
             clientId: obj["client_id"] as? String,
+            clientIdScheme: obj["client_id_scheme"] as? String,
             responseMode: (obj["response_mode"] as? String) ?? "dc_api",
             nonce: nonce,
             dcqlQuery: obj["dcql_query"] as? [String: Any],
@@ -231,6 +235,7 @@ public enum DCAPIRequestParser {
 
         return DCAPIRequest(
             clientId: payload["client_id"] as? String,
+            clientIdScheme: payload["client_id_scheme"] as? String,
             responseMode: (payload["response_mode"] as? String) ?? "dc_api.jwt",
             nonce: nonce,
             dcqlQuery: payload["dcql_query"] as? [String: Any],
