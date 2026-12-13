@@ -35,10 +35,9 @@ extension SirosWallet {
     /// path exercised by redirect-flow/haip-vp:// presentations). Filters
     /// `allCreds` against `dcqlQuery` (`nil` matches everything, preserving
     /// each caller's prior no-DCQL fallback behavior), offers the matched
-    /// candidates to `eventListener` for consent when one is registered, and
-    /// falls back to auto-selecting every currently-eligible candidate
-    /// otherwise - mirrors Kotlin's identical fallback in each of its three
-    /// equivalent collectors/handlers.
+    /// candidates to `eventListener` for affirmative consent. With no listener
+    /// installed, or with no candidates to present, this returns an empty
+    /// selection: absence of UI is never treated as consent.
     func matchAndSelectCredentials(
         dcqlQuery: [String: Any]?,
         allCreds: [StoredCredential],
@@ -76,7 +75,9 @@ extension SirosWallet {
                 )
             )
         } else {
-            selectedIds = eligible.map(\.id)
+            // Security audit fix: never turn an integration mistake (no consent
+            // listener) into an affirmative selection of every credential.
+            selectedIds = []
         }
 
         // The app is trusted to only return IDs it was offered, but shouldn't

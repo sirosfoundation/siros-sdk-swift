@@ -582,6 +582,25 @@ final class ExpiredCredentialMatchTests: XCTestCase {
         return "eyJ.\(payload).sig"
     }
 
+    /// Security audit fix: an integrator that forgot to install the consent
+    /// listener must get no selection, never automatic disclosure of every match.
+    func testMatchAndSelect_withoutConsentListener_selectsNothing() async throws {
+        let e = env()
+        await e.store.save(StoredCredential(
+            id: 1, format: "dc+sd-jwt", raw: jwtRaw(exp: now() + 3600),
+            kid: "k1", expiresAt: now() + 3600, batchId: 1, instanceId: 0
+        ))
+        let all = await e.wallet.getCredentials()
+
+        let selection = await e.wallet.matchAndSelectCredentials(
+            dcqlQuery: nil, allCreds: all, verifierName: nil, trustResult: nil
+        )
+
+        XCTAssertFalse(selection.candidates.isEmpty)
+        XCTAssertTrue(selection.selectedIds.isEmpty)
+        XCTAssertFalse(selection.couldHaveConsented)
+    }
+
     func testWmpMatchRequest_doesNotOfferExpiredCredentials() async throws {
         let e = env()
         await e.store.save(StoredCredential(
