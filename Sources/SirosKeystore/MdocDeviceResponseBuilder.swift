@@ -133,8 +133,27 @@ public final class MdocDeviceResponseBuilder: @unchecked Sendable {
 
     private func parseAndFilter(_ disclosedClaims: [String]?) throws -> DocumentMdoc {
         let document = try MdocCbor.parseStoredCredential(credentialBytes)
-        guard let disclosedClaims else { return document }
-        let filteredNameSpaces = try filterNamespaces(document.issuerSigned.nameSpaces, disclosedClaims: disclosedClaims)
+        var effectiveClaims = disclosedClaims
+        if document.docType.lowercased().contains("nym_auth") {
+            let prohibited: Set<String> = ["ssc", "psc", "secret_seed", "birth_date"]
+            if let disclosedClaims {
+                for path in try disclosedClaims.map(DcqlClaimPath.decode) {
+                    if case .name(let leaf)? = path.components.last, prohibited.contains(leaf) {
+                        throw KeystoreError.invalidParameter("nym_auth secrets are not disclosable in a raw mdoc presentation")
+                    }
+                }
+            } else {
+                // An unrestricted query excludes the prohibited fields instead
+                // of defaulting to the raw credential's whole contents.
+                effectiveClaims = try document.issuerSigned.nameSpaces.flatMap { namespace, items in
+                    try items.filter { !prohibited.contains($0.item.elementIdentifier) }.map {
+                        try DcqlClaimPath(names: [namespace, $0.item.elementIdentifier]).encoded
+                    }
+                }
+            }
+        }
+        guard let effectiveClaims else { return document }
+        let filteredNameSpaces = try filterNamespaces(document.issuerSigned.nameSpaces, disclosedClaims: effectiveClaims)
         return DocumentMdoc(
             docType: document.docType,
             issuerSigned: IssuerSignedMdoc(nameSpaces: filteredNameSpaces, issuerAuth: document.issuerSigned.issuerAuth)

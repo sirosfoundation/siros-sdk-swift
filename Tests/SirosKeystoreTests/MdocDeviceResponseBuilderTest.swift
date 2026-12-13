@@ -33,11 +33,16 @@ final class MdocDeviceResponseBuilderTest: XCTestCase {
     }
 
     /// Build a synthetic stored-credential envelope: DeviceResponseMdoc{documents:[{docType, issuerSigned}]}.
-    private func buildStoredCredential() -> [UInt8] {
+    private func buildStoredCredential(docType requestedDocType: String? = nil, includeNymSecret: Bool = false) -> [UInt8] {
+        let docType = requestedDocType ?? self.docType
         let familyNameItem = buildItem(digestId: 0, elementIdentifier: "family_name", elementValue: "Doe")
         let givenNameItem = buildItem(digestId: 1, elementIdentifier: "given_name", elementValue: "Jane")
         let issueDateItem = buildItem(digestId: 2, elementIdentifier: "issue_date", elementValue: "2020-01-01")
-        let mdlNamespace: CBOR = .array([familyNameItem, givenNameItem, issueDateItem])
+        var mdlItems = [familyNameItem, givenNameItem, issueDateItem]
+        if includeNymSecret {
+            mdlItems.append(buildItem(digestId: 3, elementIdentifier: "birth_date", elementValue: "2000-01-01"))
+        }
+        let mdlNamespace: CBOR = .array(mdlItems)
 
         // Same leaf name in another namespace: full-path selection must never
         // disclose this cross-namespace lookalike.
@@ -154,6 +159,33 @@ final class MdocDeviceResponseBuilderTest: XCTestCase {
             ) { _ in Data(repeating: 0, count: 64) }
             XCTFail("a bare leaf cannot authorize disclosure from two namespaces")
         } catch { /* ambiguous legacy selection fails closed */ }
+    }
+
+    func testBuild_nymAuthRawSigningRefusesSecretAndFiltersItWhenUnrestricted() async throws {
+        let builder = MdocDeviceResponseBuilder(
+            credentialBytes: buildStoredCredential(docType: "org.siros.nym_auth", includeNymSecret: true)
+        )
+        do {
+            _ = try await builder.build(
+                nonce: "n", audience: "aud", responseUri: "https://verifier.example/response",
+                verifierJwkThumbprint: nil, disclosedClaims: fullPaths(namespace, ["birth_date"])
+            ) { _ in Data(repeating: 0, count: 64) }
+            XCTFail("nym_auth birth_date must never be raw-presented")
+        } catch { /* central signing policy refuses the prohibited query */ }
+
+        let response = try await builder.build(
+            nonce: "n", audience: "aud", responseUri: "https://verifier.example/response",
+            verifierJwkThumbprint: nil, disclosedClaims: nil
+        ) { _ in Data(repeating: 0, count: 64) }
+        let decoded = try XCTUnwrap(CBOR.decode([UInt8](response)))
+        let items = decoded["documents"]?[0]?["issuerSigned"]?["nameSpaces"]?[.utf8String(namespace)]
+        guard case .array(let disclosed)? = items else { return XCTFail("expected filtered namespace") }
+        XCTAssertEqual(disclosed.count, 3)
+        for item in disclosed {
+            guard case .tagged(_, .byteString(let bytes)) = item,
+                  let inner = try CBOR.decode(bytes) else { return XCTFail("malformed item") }
+            XCTAssertNotEqual(inner["elementIdentifier"], .utf8String("birth_date"))
+        }
     }
 
     func testBuild_nullDisclosedClaims_keepsAllNamespacesAndElements() async throws {
