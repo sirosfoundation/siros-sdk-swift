@@ -52,8 +52,19 @@ extension SirosWallet {
     /// - Throws: `DCAPIRequestException` if the request is malformed or (for
     ///   the signed variant) fails JWS verification; `SirosError.wallet` if
     ///   no credential in the wallet is eligible to satisfy it.
-    public func handleDCAPIRequest(rawRequestJson: String, origin: String) async throws -> DCAPIPresentationResult {
-        let request = try DCAPIRequestParser.parse(rawRequestJson)
+    public func handleDCAPIRequest(
+        rawRequestJson: String,
+        origin: String,
+        platformSelection: DCAPIPlatformSelection? = nil
+    ) async throws -> DCAPIPresentationResult {
+        guard let platformSelection, !platformSelection.credentialRegistrationIds.isEmpty else {
+            throw SirosError.wallet(message: "DC API requires the platform-selected request and credential registration ID")
+        }
+        let request = try DCAPIRequestParser.parse(
+            rawRequestJson,
+            selectedRequestIndex: platformSelection.requestIndex,
+            selectedProtocol: platformSelection.protocolIdentifier
+        )
         // The account this request belongs to is fixed BEFORE the first await (trust evaluation, credential load).
         let accountGeneration = currentAccountGeneration()
         // And the teardown token, for the same reason: a signing that resumes after an account deletion records nothing.
@@ -82,7 +93,11 @@ extension SirosWallet {
         // expired credential can never satisfy the sign step that follows
         // the consent (Kotlin #451's twin).
         let allCreds = await getCredentials()
-        let selection = try dcapiSelectCandidates(request: request, allCreds: allCreds)
+        let selection = try dcapiSelectCandidates(
+            request: request,
+            allCreds: allCreds,
+            selectedRegistrationIds: platformSelection.credentialRegistrationIds
+        )
         let matchResults = selection.matchResults
         let selectedIds = selection.selectedIds
 
@@ -236,7 +251,8 @@ extension SirosWallet {
     /// that function's doc comment for the overall flow.
     private func dcapiSelectCandidates(
         request: DCAPIRequest,
-        allCreds: [StoredCredential]
+        allCreds: [StoredCredential],
+        selectedRegistrationIds: [String]
     ) throws -> DCAPISelection {
         let dcqlOutput: CredentialMatcher.DcqlMatchOutput
         if let dcqlQuery = request.dcqlQuery {
@@ -260,16 +276,23 @@ extension SirosWallet {
 
         let matchResultByCredentialId = Self.firstMatchByCredentialId(candidates: candidates, matchResults: matchResults)
 
-        // Unlike the QR/redirect flow, credential selection and consent
-        // already happened natively - the OS's own credential picker showed
-        // the matching registered entries and the user picked one before
-        // this call was ever reached. Routing through eventListener's
-        // interactive onCredentialSelectionRequired here would suspend
-        // waiting for an in-app consent screen that this headless flow
-        // never shows.
+        // The OS picker already obtained consent, but its exact registration
+        // choice is authoritative. Never turn that into "every eligible match".
+        let requestedIds = Set(selectedRegistrationIds)
+        guard requestedIds.count == selectedRegistrationIds.count else {
+            throw SirosError.wallet(message: "DC API credential selection contains duplicate registration IDs")
+        }
         let eligible = eligibleInstances(from: candidates)
-        let selectedIds = eligible.map(\.id)
-
+        let selectedIds = eligible.map(\.id).filter { requestedIds.contains(String($0)) }
+        guard selectedIds.count == requestedIds.count else {
+            if candidates.isEmpty {
+                throw SirosError.wallet(message: "No credential in the wallet matches the request")
+            }
+            if selectedIds.isEmpty, !eligible.isEmpty {
+                throw SirosError.wallet(message: "The platform-selected credential is not an eligible match for this request")
+            }
+            throw SirosError.wallet(message: "No eligible copies of the selected credential remain - renew it to get more")
+        }
         if selectedIds.isEmpty {
             throw SirosError.wallet(message: candidates.isEmpty
                 ? "No credential in the wallet matches the request"

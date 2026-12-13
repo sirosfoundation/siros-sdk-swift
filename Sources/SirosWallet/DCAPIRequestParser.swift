@@ -98,6 +98,20 @@ public struct DCAPIRequest: @unchecked Sendable {
     }
 }
 
+/// The platform picker's unambiguous choice for one DC API invocation.
+/// Registration IDs are the wallet credential IDs registered with the platform.
+public struct DCAPIPlatformSelection: Sendable, Equatable {
+    public let requestIndex: Int
+    public let protocolIdentifier: String
+    public let credentialRegistrationIds: [String]
+
+    public init(requestIndex: Int, protocolIdentifier: String, credentialRegistrationIds: [String]) {
+        self.requestIndex = requestIndex
+        self.protocolIdentifier = protocolIdentifier
+        self.credentialRegistrationIds = credentialRegistrationIds
+    }
+}
+
 /// Parses the raw request data string handed to the wallet by the OS/browser
 /// for a `navigator.credentials.get({digital: {requests: [{protocol, data}]}})`
 /// call - either a raw OpenID4VP authorization request JSON object (the
@@ -121,30 +135,38 @@ public struct DCAPIRequest: @unchecked Sendable {
 /// throws a clear `DCAPIRequestException` rather than silently mis-verifying.
 public enum DCAPIRequestParser {
 
-    public static func parse(_ rawRequestJson: String) throws -> DCAPIRequest {
+    public static func parse(
+        _ rawRequestJson: String,
+        selectedRequestIndex: Int? = nil,
+        selectedProtocol: String? = nil
+    ) throws -> DCAPIRequest {
         guard let data = rawRequestJson.data(using: .utf8),
               let outer = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw DCAPIRequestException("DC API request is not valid JSON")
         }
 
-        // [GetDigitalCredentialOption.requestJson] (Android) / this SDK's
-        // equivalent is the FULL request handed to
-        // navigator.credentials.get({digital: {requests: [{protocol,
-        // data}]}}) - {"requests": [{"protocol": ..., "data": {...}}, ...]} -
-        // not a single request's `data` object on its own. The platform
-        // picker only surfaces an entry after matching it against one of our
-        // registered protocols, so the first (and in practice only, since
-        // the caller picks one best protocol before invoking the API) entry
-        // is the one that was selected; its `data` is what the rest of this
-        // parser (signed vs. unsigned) actually operates on.
+        // The platform, not the requester, chooses which entry is answered.
+        // Multiple entries without an attested index/protocol are ambiguous
+        // and must never silently fall back to the attacker's first entry.
         guard let requestEntries = outer["requests"] as? [[String: Any]] else {
             throw DCAPIRequestException("DC API request missing 'requests' array")
         }
-        guard let requestEntry = requestEntries.first else {
+        guard !requestEntries.isEmpty else {
             throw DCAPIRequestException("DC API request's 'requests' array is empty")
         }
+        if requestEntries.count > 1, selectedRequestIndex == nil || selectedProtocol == nil {
+            throw DCAPIRequestException("DC API multi-entry request requires the platform-selected index and protocol")
+        }
+        let requestIndex = selectedRequestIndex ?? 0
+        guard requestEntries.indices.contains(requestIndex) else {
+            throw DCAPIRequestException("DC API platform-selected request index is out of bounds")
+        }
+        let requestEntry = requestEntries[requestIndex]
+        if let selectedProtocol, requestEntry["protocol"] as? String != selectedProtocol {
+            throw DCAPIRequestException("DC API platform-selected protocol does not match the selected entry")
+        }
         guard let entryData = requestEntry["data"] as? [String: Any] else {
-            throw DCAPIRequestException("DC API request's first entry is missing 'data'")
+            throw DCAPIRequestException("DC API request's selected entry is missing 'data'")
         }
 
         let requestJwt = entryData["request"] as? String

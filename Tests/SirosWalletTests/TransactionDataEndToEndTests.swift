@@ -10,6 +10,12 @@ import SirosTransport
 #if canImport(CryptoKit)
 import CryptoKit
 
+private func selectedDcapiCredential() -> DCAPIPlatformSelection {
+    DCAPIPlatformSelection(
+        requestIndex: 0, protocolIdentifier: "openid4vp-v1-unsigned", credentialRegistrationIds: ["1"]
+    )
+}
+
 private final class NoAuth: AuthProvider, @unchecked Sendable {
     struct E: Error {}
     func register(options: RegisterOptions) async throws -> RegisterResult { throw E() }
@@ -632,7 +638,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         XCTAssertEqual(wmp.events.all, ["consent", "sign"], "WMP")
 
         let dc = try await fixture()
-        _ = try await dc.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example")
+        _ = try await dc.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example", platformSelection: selectedDcapiCredential())
         XCTAssertEqual(dc.events.all, ["consent", "sign"], "DC API")
     }
 
@@ -643,7 +649,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
             switch transport {
             case "engine": await f.wallet.handleSignRequest(engine: Sender(), msg: try engineMessage())
             case "wmp": _ = try? await f.wallet.wmpTransactionPresentation(flowId: "f1", params: try wmpParams())
-            default: _ = try? await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example")
+            default: _ = try? await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example", platformSelection: selectedDcapiCredential())
             }
             XCTAssertTrue(f.events.all.isEmpty, "\(transport): no consent prompt and no signing: \(f.events.all)")
         }
@@ -708,7 +714,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testDcApiLogsConsentOnlyOnceThePresentationExists() async throws {
         let f = try await fixture()
-        _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example")
+        _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example", platformSelection: selectedDcapiCredential())
         let log = await f.wallet.transactionLog()
         XCTAssertEqual(log.map(\.outcome), [.consented])
     }
@@ -1028,7 +1034,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         XCTAssertEqual(log.first?.reason, "disabled")
         // The DC API's own pre-pipeline refusals too.
         let dc = try await fixture(enabled: false)
-        _ = try? await dc.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example")
+        _ = try? await dc.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example", platformSelection: selectedDcapiCredential())
         let dcLog = await dc.wallet.transactionLog()
         XCTAssertEqual(dcLog.count, 1)
         // A refusal inside the pipeline is logged by the service, not twice.
@@ -1251,7 +1257,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
 
     func testDcApiProducesAContractKbJwt() async throws {
         let f = try await fixture()
-        let result = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example")
+        let result = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example", platformSelection: selectedDcapiCredential())
         let envelope = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.responseJson.utf8)) as? [String: Any])
         let vp = try XCTUnwrap((envelope["data"] as? [String: Any])?["vp_token"] as? [String: [String]])
         let claims = try kbClaims(try XCTUnwrap(vp["pay"]?.first))
@@ -1263,7 +1269,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         for (enabled, handler) in [(false, true), (true, false), (false, false)] {
             let f = try await fixture(enabled: enabled, handler: handler)
             do {
-                _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example")
+                _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example", platformSelection: selectedDcapiCredential())
                 XCTFail("must refuse enabled=\(enabled) handler=\(handler)")
             } catch SirosError.transactionData(let e) {
                 XCTAssertEqual(e.verifierErrorCode, "invalid_transaction_data")
@@ -1276,7 +1282,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         let f = try await fixture()
         for bad in ["5", #"[1,2]"#, "[]", #"["!!!"]"#] {
             do {
-                _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: bad), origin: "https://shop.example")
+                _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: bad), origin: "https://shop.example", platformSelection: selectedDcapiCredential())
                 XCTFail("must refuse \(bad)")
             } catch SirosError.transactionData {}
         }
@@ -1293,7 +1299,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         ))
         let req = #"{"requests":[{"protocol":"openid4vp-v1-unsigned","data":{"nonce":"n","response_mode":"dc_api","transaction_data":["\#(raw)"],"dcql_query":{"credentials":[{"id":"pay","format":"dc+sd-jwt","multiple":true}]}}}]}"#
         do {
-            _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: req, origin: "https://shop.example")
+            _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: req, origin: "https://shop.example", platformSelection: selectedDcapiCredential())
             XCTFail("must refuse")
         } catch SirosError.transactionData(let e) { XCTAssertEqual(e.reason, .invalidEntry) }
         XCTAssertEqual(f.keystore.scaCalls, 0)
@@ -1302,7 +1308,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
     func testDcApiRefusesAnMdocCredential() async throws {
         let f = try await fixture(format: "mso_mdoc")
         let req = #"{"requests":[{"protocol":"openid4vp-v1-unsigned","data":{"nonce":"n","response_mode":"dc_api","transaction_data":["\#(raw)"],"dcql_query":{"credentials":[{"id":"pay","format":"mso_mdoc"}]}}}]}"#
-        do { _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: req, origin: "https://shop.example"); XCTFail() } catch SirosError.transactionData {}
+        do { _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: req, origin: "https://shop.example", platformSelection: selectedDcapiCredential()); XCTFail() } catch SirosError.transactionData {}
     }
 
     /// Gap 5 of #199, DC API side: `handleDCAPIRequest` has no network transport of its own inside
@@ -1316,7 +1322,7 @@ final class TransactionDataEndToEndTests: XCTestCase {
         let f = try await fixture()
         f.keystore.signer.scaError = TransactionDataError(.declined, detail: "the user cancelled the authentication")
         do {
-            _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example")
+            _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: dcapiRequest(transactionData: #"["\#(raw)"]"#), origin: "https://shop.example", platformSelection: selectedDcapiCredential())
             XCTFail("must not produce a token")
         } catch SirosError.transactionData(let e) {
             XCTAssertEqual(e.reason, .declined)
