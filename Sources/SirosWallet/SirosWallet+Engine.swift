@@ -619,8 +619,7 @@ extension SirosWallet {
         // record (not anything the engine relays: a sign_presentation
         // carries no selection of its own) is the answer's whole basis, and a
         // flow with no record fails the sub-flow. Each offered credential is
-        // recorded under the query it answers, with the claims that query
-        // asked for (the LAST segment of each requestedClaims path, deduped);
+        // recorded under the query it answers, with its complete DCQL paths;
         // empty/absent means the whole credential, recorded as nil, not an
         // empty set (mdoc's signer reads an empty, non-nil list as "disclose
         // nothing" - the opposite of nil's "disclose everything").
@@ -634,7 +633,7 @@ extension SirosWallet {
             consentRecordsByFlow[flowId] = ConsentRecord(selections: eligibleCreds.map { cred in
                 let matchResult = matchResults.first(where: { result in result.candidates.contains(where: { $0.id == cred.id }) })
                 var seen = Set<String>()
-                let claims = Set((matchResult?.requestedClaims ?? []).compactMap(\.last).filter { seen.insert($0).inserted })
+                let claims = Set((matchResult?.requestedClaimPaths ?? []).map(\.encoded).filter { seen.insert($0).inserted })
                 return ConsentedSelection(
                     queryId: matchResult?.queryId,
                     credentialId: String(cred.id),

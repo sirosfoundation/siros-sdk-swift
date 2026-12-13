@@ -336,7 +336,7 @@ extension SirosWallet {
             // here, so the ZK-vs-raw decision can't drift between the two.
             let matchResult = matchResultByCredentialId[id]
             let queryId = matchResult?.queryId ?? "_default"
-            let disclosedClaims = matchResult?.requestedClaims.compactMap(\.last)
+            let disclosedClaims = matchResult?.requestedClaimPaths.map(\.encoded)
 
             let token = try await dcapiSignSingleToken(
                 cred: cred,
@@ -434,7 +434,7 @@ extension SirosWallet {
         for id in selection.selectedIds {
             guard let cred = allCreds.first(where: { $0.id == id }) else { continue }
             let queryId = selection.matchResultByCredentialId[id]?.queryId ?? "_default"
-            let claims = selection.matchResultByCredentialId[id]?.requestedClaims.compactMap(\.last) ?? []
+            let claims = selection.matchResultByCredentialId[id]?.requestedClaimPaths.map { $0.displayComponents.joined(separator: ".") } ?? []
             if sca.credentials[queryId] != nil {
                 guard !boundQueries.contains(queryId) else {
                     let refusal = TransactionDataError(.invalidEntry, detail: "more than one credential answers a query the transaction is bound to")

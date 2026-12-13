@@ -1,6 +1,7 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import Foundation
+import SirosCredentials
 @preconcurrency import SwiftCBOR
 
 /// Parses an ISO 18013-5 §8.3.2.1.2.1/§8.3.2.1.2.2 `DeviceRequest`, decrypted
@@ -58,10 +59,12 @@ public enum DeviceRequestParser {
             self.itemsRequestTaggedBytes = itemsRequestTaggedBytes
         }
 
-        /// Flattened element identifiers across all namespaces - the shape
-        /// `MdocDeviceResponseBuilder`'s `disclosedClaims` expects.
+        /// Full `[namespace, elementIdentifier]` paths in the lossless form
+        /// `MdocDeviceResponseBuilder.disclosedClaims` carries.
         public func disclosedClaims() -> [String] {
-            requestedItems.values.flatMap { $0 }
+            requestedItems.flatMap { namespace, elements in
+                elements.compactMap { try? DcqlClaimPath(names: [namespace, $0]).encoded }
+            }
         }
     }
 

@@ -30,11 +30,13 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
         )
     }
 
-    /// A single matched query with a plain (non-ZK) mdoc candidate: the
-    /// recorded selection carries the query it answers and the claim names
-    /// trimmed to each path's LAST segment - the signer takes element ids,
-    /// never raw paths.
-    func testConsentedSelections_trimsClaimPathsToLastSegment() {
+    private func encodedPath(_ components: String...) -> String {
+        try! DcqlClaimPath(names: components).encoded
+    }
+
+    /// A single matched query with a plain (non-ZK) mdoc candidate: consent
+    /// retains the complete namespace-qualified claim paths for signing.
+    func testConsentedSelections_preservesFullClaimPaths() {
         let cred = makeCredential(id: 42)
         let matchResults = [
             CredentialMatcher.MatchResult(
@@ -51,7 +53,10 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
         let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [42])
 
         XCTAssertEqual(selections, [
-            ConsentedSelection(queryId: "pid-query", credentialId: "42", claims: ["given_name", "family_name"]),
+            ConsentedSelection(queryId: "pid-query", credentialId: "42", claims: [
+                encodedPath("eu.europa.ec.eudi.pid.1", "given_name"),
+                encodedPath("eu.europa.ec.eudi.pid.1", "family_name"),
+            ]),
         ])
     }
 
@@ -75,8 +80,12 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
         let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [1, 2])
 
         XCTAssertEqual(selections, [
-            ConsentedSelection(queryId: "pid-query", credentialId: "1", claims: ["given_name"]),
-            ConsentedSelection(queryId: "mdl-query", credentialId: "2", claims: ["document_number"]),
+            ConsentedSelection(queryId: "pid-query", credentialId: "1", claims: [
+                encodedPath("eu.europa.ec.eudi.pid.1", "given_name"),
+            ]),
+            ConsentedSelection(queryId: "mdl-query", credentialId: "2", claims: [
+                encodedPath("org.iso.18013.5.1", "document_number"),
+            ]),
         ])
     }
 
@@ -90,14 +99,14 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
                 queryId: "q", format: "mso_mdoc", candidates: [cred],
                 requestedClaims: [
                     ["eu.europa.ec.eudi.pid.1", "given_name"],
-                    ["some.other.ns", "given_name"],
+                    ["eu.europa.ec.eudi.pid.1", "given_name"],
                 ]
             ),
         ]
 
         let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [7])
 
-        XCTAssertEqual(selections.first?.claims, ["given_name"])
+        XCTAssertEqual(selections.first?.claims, [encodedPath("eu.europa.ec.eudi.pid.1", "given_name")])
     }
 
     /// No requested claims at all (a `"_default"` fallback query with no

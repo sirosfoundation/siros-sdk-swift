@@ -39,7 +39,9 @@ final class MdocDeviceResponseBuilderTest: XCTestCase {
         let issueDateItem = buildItem(digestId: 2, elementIdentifier: "issue_date", elementValue: "2020-01-01")
         let mdlNamespace: CBOR = .array([familyNameItem, givenNameItem, issueDateItem])
 
-        let otherNamespaceItem = buildItem(digestId: 0, elementIdentifier: "some_other_claim", elementValue: "value")
+        // Same leaf name in another namespace: full-path selection must never
+        // disclose this cross-namespace lookalike.
+        let otherNamespaceItem = buildItem(digestId: 0, elementIdentifier: "given_name", elementValue: "Attacker")
         let otherNamespace: CBOR = .array([otherNamespaceItem])
 
         let nameSpaces: CBOR = .map([
@@ -63,6 +65,10 @@ final class MdocDeviceResponseBuilderTest: XCTestCase {
             .utf8String("status"): .unsignedInt(0),
         ])
         return envelope.encode()
+    }
+
+    private func fullPaths(_ namespace: String, _ elements: [String]) -> [String] {
+        elements.map { try! DcqlClaimPath(names: [namespace, $0]).encoded }
     }
 
     func testParseStoredCredential_unwrapsEnvelopeAndDecodesItems() throws {
@@ -92,7 +98,7 @@ final class MdocDeviceResponseBuilderTest: XCTestCase {
             audience: "https://verifier.example.com",
             responseUri: "https://verifier.example.com/response",
             verifierJwkThumbprint: "thumbprint-abc",
-            disclosedClaims: ["family_name", "given_name"]
+            disclosedClaims: fullPaths(namespace, ["family_name", "given_name"])
         ) { _ in Data((0..<64).map { UInt8($0) }) }
 
         guard let decoded = try CBOR.decode([UInt8](response)) else {
@@ -132,6 +138,24 @@ final class MdocDeviceResponseBuilderTest: XCTestCase {
         XCTAssertEqual(4, issuerAuth.count)
     }
 
+    func testBuild_crossNamespaceLookalikeIsAbsentAndLegacyLeafIsRefused() async throws {
+        let builder = MdocDeviceResponseBuilder(credentialBytes: buildStoredCredential())
+        let response = try await builder.build(
+            nonce: "n", audience: "aud", responseUri: "https://verifier.example/response",
+            verifierJwkThumbprint: nil, disclosedClaims: fullPaths(namespace, ["given_name"])
+        ) { _ in Data(repeating: 0, count: 64) }
+
+        let decoded = try XCTUnwrap(CBOR.decode([UInt8](response)))
+        XCTAssertNil(decoded["documents"]?[0]?["issuerSigned"]?["nameSpaces"]?[.utf8String("com.example.other")])
+        do {
+            _ = try await builder.build(
+                nonce: "n", audience: "aud", responseUri: "https://verifier.example/response",
+                verifierJwkThumbprint: nil, disclosedClaims: ["given_name"]
+            ) { _ in Data(repeating: 0, count: 64) }
+            XCTFail("a bare leaf cannot authorize disclosure from two namespaces")
+        } catch { /* ambiguous legacy selection fails closed */ }
+    }
+
     func testBuild_nullDisclosedClaims_keepsAllNamespacesAndElements() async throws {
         let credentialBytes = buildStoredCredential()
         let builder = MdocDeviceResponseBuilder(credentialBytes: credentialBytes, algorithm: "ES256")
@@ -168,7 +192,7 @@ final class MdocDeviceResponseBuilderTest: XCTestCase {
             audience: "aud",
             responseUri: "https://verifier.example.com/response",
             verifierJwkThumbprint: nil,
-            disclosedClaims: ["family_name"]
+            disclosedClaims: fullPaths(namespace, ["family_name"])
         ) { _ in Data(repeating: 0, count: 64) }
 
         guard let decoded = try CBOR.decode([UInt8](response)),
@@ -188,7 +212,7 @@ final class MdocDeviceResponseBuilderTest: XCTestCase {
             nonce: "dc-api-nonce",
             origin: "https://relying-party.example",
             encryptionPublicJwkThumbprint: "enc-thumbprint",
-            disclosedClaims: ["family_name", "given_name"]
+            disclosedClaims: fullPaths(namespace, ["family_name", "given_name"])
         ) { _ in Data((0..<64).map { UInt8($0) }) }
 
         guard let decoded = try CBOR.decode([UInt8](response)),

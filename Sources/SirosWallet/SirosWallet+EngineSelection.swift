@@ -71,7 +71,8 @@ extension SirosWallet {
                     verifierName: verifierName,
                     trustResult: trustResult,
                     candidates: candidates,
-                    requestedClaims: matchResults.flatMap { $0.requestedClaims }
+                    requestedClaims: matchResults.flatMap { $0.requestedClaims },
+                    requestedClaimPaths: matchResults.flatMap { $0.requestedClaimPaths }
                 )
             )
         } else {
@@ -255,9 +256,10 @@ extension SirosWallet {
     /// ids, so the credential picks and the claim names stay in the record,
     /// never on any wire). One entry per selected id, in selection order;
     /// each carries the DCQL query it answers and the claims that query asked
-    /// for — the LAST segment of each path in `requestedClaims`, deduped (the
-    /// signer takes element ids, never raw paths). Empty/absent
-    /// `requestedClaims` means the whole credential was consented, recorded
+    /// for — complete, losslessly encoded DCQL paths, deduplicated. Mdoc paths
+    /// retain `(namespace, elementIdentifier)` and SD-JWT paths retain every
+    /// object/array component. Empty/absent requested claims means the whole
+    /// credential was consented, recorded
     /// as nil, not an empty set (mdoc's signer reads an empty, non-nil
     /// disclosed-claims list as "disclose nothing" — the opposite of nil's
     /// "disclose everything").
@@ -268,7 +270,7 @@ extension SirosWallet {
         selectedIds.map { id in
             let matchResult = matchResults.first(where: { result in result.candidates.contains(where: { $0.id == id }) })
             var seen = Set<String>()
-            let claims = Set((matchResult?.requestedClaims ?? []).compactMap(\.last).filter { seen.insert($0).inserted })
+            let claims = Set((matchResult?.requestedClaimPaths ?? []).map(\.encoded).filter { seen.insert($0).inserted })
             return ConsentedSelection(
                 queryId: matchResult?.queryId,
                 credentialId: String(id),
