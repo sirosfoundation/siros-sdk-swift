@@ -189,13 +189,23 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
         XCTAssertNil(reason)
     }
 
-    func testAcceptsWhenNoMetadataWasResolvedToCheck() async {
-        // Nothing was applied, so nothing was tampered with.
-        let w = makeWallet()
+    func testRefusesWhenPinnedMetadataCannotBeResolved() async {
+        let store = InMemoryCredentialStore()
+        let config = WalletConfig(backendUrl: "https://example.invalid", credentialStore: store)
+        let w = SirosWallet(config: config, authProvider: StubAuthProvider(), keystore: StubKeystoreManager(), accountRegistry: .inMemory())!
         w.activeVctmDocument = nil
         let raw = sdJwt(vct: "urn:eudi:pid:1", integrity: digest(of: #"{"vct":"urn:eudi:pid:1"}"#))
-        let reason = await w.verifyVctIntegrity(format: "dc+sd-jwt", payload: payload(raw), offer: w.activeOffer, document: w.activeVctmDocument).reason
-        XCTAssertNil(reason)
+        let reason = await w.verifyVctIntegrity(format: "dc+sd-jwt", payload: payload(raw), offer: nil, document: nil).reason
+        XCTAssertNotNil(reason, "a declared integrity pin must never fail open")
+
+        let outcome = await w.storeIssuedCredential(
+            credentialResult(format: "dc+sd-jwt", credential: raw), index: 0, flowId: "flow-pin",
+            offer: nil, vctm: nil, vctmDocument: nil, attestedKeyIds: nil, batchId: 91
+        )
+        XCTAssertFalse(outcome.stored)
+        XCTAssertNotNil(outcome.failureReason)
+        let stored = await store.getAll()
+        XCTAssertTrue(stored.isEmpty, "an unverifiable credential must not be stored or acknowledged")
     }
 
     // MARK: - re-resolution against the pin

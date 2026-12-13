@@ -429,13 +429,13 @@ extension SirosWallet {
         }
 
         if document == nil {
-            // Nothing was applied, so nothing was tampered with - but say so,
-            // because a credential asking to be checked and not being checked
-            // is exactly the state this method exists to make visible.
+            // A declared pin is a mandatory authenticity check, not an optional
+            // display enhancement. Unavailability is a refusal: never store the
+            // credential or acknowledge it as accepted without checking the pin.
             #if canImport(os)
-            logger.warning("Credential pinned vct#integrity but no type metadata could be resolved to check it against")
+            logger.warning("Refusing credential: its pinned type metadata could not be resolved")
             #endif
-            return (nil, nil)
+            return ("The issuer's pinned type metadata could not be resolved", nil)
         }
 
         return ("The issuer's type metadata does not match what it published", nil)
