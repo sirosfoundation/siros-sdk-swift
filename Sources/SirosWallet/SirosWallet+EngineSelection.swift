@@ -61,6 +61,12 @@ extension SirosWallet {
         let eligible = eligibleInstances(from: candidates)
 
         lock.lock(); let listener = eventListener; lock.unlock()
+        var requestedById: [Int64: [DcqlClaimPath]] = [:]
+        for result in matchResults {
+            for candidate in result.candidates where requestedById[candidate.id] == nil {
+                requestedById[candidate.id] = result.requestedClaimPaths
+            }
+        }
         let userSelections: [PresentationSelection]
         // Note `eligible`, not `candidates`: the listener is deliberately
         // shown exhausted copies too (so an app can offer a renewal), but a
@@ -74,7 +80,8 @@ extension SirosWallet {
                     trustResult: trustResult,
                     candidates: candidates,
                     requestedClaims: matchResults.flatMap { $0.requestedClaims },
-                    requestedClaimPaths: matchResults.flatMap { $0.requestedClaimPaths }
+                    requestedClaimPaths: matchResults.flatMap { $0.requestedClaimPaths },
+                    requestedClaimPathsByCredentialId: requestedById
                 )
             )
         } else {

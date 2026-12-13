@@ -13,13 +13,17 @@ public struct PresentationRequest: Sendable {
     /// Lossless DCQL paths for consent answers and signing. Unlike the legacy
     /// display-oriented `requestedClaims`, array indexes/wildcards survive.
     public var requestedClaimPaths: [DcqlClaimPath]
+    /// The claim paths belonging to each matched credential/query, so a UI
+    /// never returns another credential's paths for its selection.
+    public var requestedClaimPathsByCredentialId: [Int64: [DcqlClaimPath]]
 
     public init(
         verifierName: String? = nil,
         trustResult: TrustResult? = nil,
         candidates: [StoredCredential],
         requestedClaims: [[String]] = [],
-        requestedClaimPaths: [DcqlClaimPath]? = nil
+        requestedClaimPaths: [DcqlClaimPath]? = nil,
+        requestedClaimPathsByCredentialId: [Int64: [DcqlClaimPath]] = [:]
     ) {
         self.verifierName = verifierName
         self.trustResult = trustResult
@@ -28,6 +32,7 @@ public struct PresentationRequest: Sendable {
         self.requestedClaimPaths = requestedClaimPaths ?? requestedClaims.compactMap {
             try? DcqlClaimPath(names: $0)
         }
+        self.requestedClaimPathsByCredentialId = requestedClaimPathsByCredentialId
     }
 }
 

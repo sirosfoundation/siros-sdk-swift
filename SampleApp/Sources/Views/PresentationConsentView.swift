@@ -68,7 +68,7 @@ struct PresentationConsentView: View {
                             previewStep(request, displayCandidates: displayCandidates, isExhausted: isExhausted)
                         } else if currentStep <= displayCandidates.count {
                             let cred = displayCandidates[currentStep - 1]
-                            claimSelectionStep(credential: cred, requestedClaimPaths: request.requestedClaimPaths)
+                            claimSelectionStep(credential: cred, requestedClaimPaths: claimPaths(for: cred.id, in: request))
                         } else {
                             summaryStep(request, displayCandidates: displayCandidates)
                         }
@@ -108,12 +108,13 @@ struct PresentationConsentView: View {
                         } else {
                             Button(action: {
                                 let selections = eligibleIds.sorted().map { id in
-                                    let paths = request.requestedClaimPaths.filter {
+                                    let requested = claimPaths(for: id, in: request)
+                                    let paths = requested.filter {
                                         claimSelections["\(id):\($0.encoded)"] ?? true
                                     }
                                     return PresentationSelection(
                                         credentialId: id,
-                                        claimPaths: request.requestedClaimPaths.isEmpty ? nil : paths
+                                        claimPaths: requested.isEmpty ? nil : paths
                                     )
                                 }
                                 viewModel.acceptPresentation(selections)
@@ -136,7 +137,7 @@ struct PresentationConsentView: View {
                 .padding(.top, 16)
                 .navigationTitle(L10n.string("presentation.title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .onAppear { initializeSelections(request.candidates, requestedClaimPaths: request.requestedClaimPaths) }
+                .onAppear { initializeSelections(request) }
             }
         )
     }
@@ -340,7 +341,7 @@ struct PresentationConsentView: View {
                     let claimMetaMap = Dictionary(
                         uniqueKeysWithValues: (cred.metadata?.claims ?? []).map { ($0.path.joined(separator: "."), $0) }
                     )
-                    let disclosedClaims = request.requestedClaimPaths.uniqued()
+                    let disclosedClaims = claimPaths(for: cred.id, in: request).uniqued()
                         .filter { claimSelections["\(cred.id):\($0.encoded)"] ?? true }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -371,12 +372,16 @@ struct PresentationConsentView: View {
 
     // MARK: - Helpers
 
-    private func initializeSelections(_ candidates: [StoredCredential], requestedClaimPaths: [DcqlClaimPath]) {
-        for cred in candidates {
+    private func claimPaths(for credentialId: Int64, in request: PresentationRequest) -> [DcqlClaimPath] {
+        request.requestedClaimPathsByCredentialId[credentialId] ?? request.requestedClaimPaths
+    }
+
+    private func initializeSelections(_ request: PresentationRequest) {
+        for cred in request.candidates {
             let claimMetaMap = Dictionary(
                 uniqueKeysWithValues: (cred.metadata?.claims ?? []).map { ($0.path.joined(separator: "."), $0) }
             )
-            for claim in requestedClaimPaths {
+            for claim in claimPaths(for: cred.id, in: request) {
                 let displayPath = claim.displayComponents.joined(separator: ".")
                 let meta = claimMetaMap[displayPath]
                 let key = "\(cred.id):\(claim.encoded)"

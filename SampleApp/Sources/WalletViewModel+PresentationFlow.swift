@@ -67,7 +67,11 @@ extension WalletViewModel {
             verifierName: detail?.verifierName ?? detail?.verifierId,
             candidates: selections.compactMap { sel in creds.first { $0.id == sel.credentialId } },
             requestedClaims: selections.map { $0.claims ?? [] },
-            requestedClaimPaths: selections.flatMap { $0.claimPaths ?? [] }
+            requestedClaimPaths: selections.flatMap { $0.claimPaths ?? [] },
+            requestedClaimPathsByCredentialId: Dictionary(
+                selections.map { ($0.credentialId, $0.claimPaths ?? []) },
+                uniquingKeysWith: { first, _ in first }
+            )
         )
     }
 
