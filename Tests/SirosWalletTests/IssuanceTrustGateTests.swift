@@ -7,6 +7,9 @@ import SirosCredentials
 import SirosKeystore
 import SirosTransport
 import SwiftCBOR
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 @testable import SirosWallet
 
 /// Issuer trust is a gate on issuance (Kotlin SDK #276): a credential is stored
@@ -95,10 +98,15 @@ final class IssuanceTrustGateTests: XCTestCase {
         let listener: RecordingListener
     }
 
-    private func makeHarness() -> Harness {
+    private func makeHarness(allowNoPdp: Bool = true) -> Harness {
         let store = InMemoryCredentialStore()
-        let config = WalletConfig(backendUrl: "https://example.invalid", credentialStore: store)
+        let config = WalletConfig(
+            backendUrl: "https://example.invalid",
+            credentialStore: store,
+            allowNoPdpIssuance: allowNoPdp
+        )
         let wallet = SirosWallet(config: config, authProvider: NoopAuthProvider(), keystore: StubKeystoreManager())!
+        wallet.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         let notifier = RecordingNotifier()
         let listener = RecordingListener()
         wallet.credentialNotifier = notifier
@@ -160,17 +168,34 @@ final class IssuanceTrustGateTests: XCTestCase {
         XCTAssertEqual(refusal, "issuer trust evaluation by the wallet backend was negative: nope")
     }
 
-    func testNoEngineReportIsNotTreatedAsUntrusted() async {
-        // The engine emits none in its permissive no-PDP mode.
-        let refusal = await issuanceTrustRefusal(
-            credentials: credentials(["vc+sd-jwt"]), engineTrust: nil, mdocTrust: { _ in nil }
+    func testNoEngineReportRefusesUnlessNoPdpModeIsExplicitlySelected() async {
+        let refused = await issuanceTrustRefusal(
+            credentials: credentials(["vc+sd-jwt"]), engineTrust: nil, mdocTrust: { _ in nil },
+            sdJwtTrust: { _ in TrustResult(trusted: true) }
         )
-        XCTAssertNil(refusal)
+        XCTAssertNotNil(refused)
+        let noPdp = await issuanceTrustRefusal(
+            credentials: credentials(["vc+sd-jwt"]), engineTrust: nil,
+            requireEngineTrustReport: false,
+            mdocTrust: { _ in nil },
+            sdJwtTrust: { _ in TrustResult(trusted: true) }
+        )
+        XCTAssertNil(noPdp)
+    }
+
+    func testMissingEngineReportRefusesStorageByDefault() async {
+        let h = makeHarness(allowNoPdp: false)
+        await h.wallet.handleFlowComplete(msg: flowComplete(credentials: [sdJwtCredential]))
+        let stored = await h.store.getAll()
+        XCTAssertTrue(stored.isEmpty)
+        XCTAssertEqual(h.notifier.events.map(\.event), [CredentialNotificationEvent.failure])
+        XCTAssertTrue(h.listener.completed.isEmpty)
     }
 
     func testAnMdocWhoseIssuerAuthCannotBeVerifiedRefuses() async {
         let refusal = await issuanceTrustRefusal(
-            credentials: credentials(["mso_mdoc"]), engineTrust: nil, mdocTrust: { _ in nil }
+            credentials: credentials(["mso_mdoc"]), engineTrust: nil,
+            requireEngineTrustReport: false, mdocTrust: { _ in nil }
         )
         XCTAssertEqual(refusal, "mdoc issuerAuth is missing or could not be verified")
     }
@@ -178,6 +203,7 @@ final class IssuanceTrustGateTests: XCTestCase {
     func testAnMdocWithANegativeIssuerTrustRefuses() async {
         let refusal = await issuanceTrustRefusal(
             credentials: credentials(["mso_mdoc"]), engineTrust: nil,
+            requireEngineTrustReport: false,
             mdocTrust: { _ in TrustResult(trusted: false, reason: "root not configured") }
         )
         XCTAssertEqual(refusal, "mdoc issuer is not trusted: root not configured")
@@ -195,7 +221,9 @@ final class IssuanceTrustGateTests: XCTestCase {
         var calls = 0
         let refusal = await issuanceTrustRefusal(
             credentials: credentials(["mso_mdoc", "vc+sd-jwt", "mso_mdoc"]), engineTrust: nil,
-            mdocTrust: { _ in calls += 1; return TrustResult(trusted: calls == 1) }
+            requireEngineTrustReport: false,
+            mdocTrust: { _ in calls += 1; return TrustResult(trusted: calls == 1) },
+            sdJwtTrust: { _ in TrustResult(trusted: true) }
         )
         XCTAssertNotNil(refusal)
         XCTAssertEqual(calls, 2, "non-mdoc credentials are not evaluated as mdocs")
@@ -802,4 +830,46 @@ final class IssuanceTrustGateTests: XCTestCase {
         XCTAssertFalse(unreachable(400, ""))
         XCTAssertFalse(unreachable(0, ""))
     }
+
+    #if canImport(CryptoKit)
+    private func b64(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    private func signedSdJwt(key: P256.Signing.PrivateKey, payload: [String: Any]) throws -> String {
+        let header = b64(try JSONSerialization.data(withJSONObject: ["alg": "ES256"]))
+        let body = b64(try JSONSerialization.data(withJSONObject: payload))
+        let input = Data("\(header).\(body)".utf8)
+        let signature = try key.signature(for: input).rawRepresentation
+        return "\(header).\(body).\(b64(signature))~"
+    }
+
+    func testSdJwtIssuerJwsIsVerifiedAgainstTheResolvedIssuerKey() async throws {
+        let h = makeHarness()
+        h.wallet.sdJwtIssuanceTrustHook = nil
+        let key = P256.Signing.PrivateKey()
+        let point = key.publicKey.x963Representation
+        let jwk: [String: Any] = [
+            "kty": "EC", "crv": "P-256",
+            "x": b64(point.dropFirst().prefix(32)), "y": b64(point.suffix(32)),
+        ]
+        let issuer = "did:jwk:" + b64(try JSONSerialization.data(withJSONObject: jwk))
+        let offer = CredentialOffer(
+            credentialConfigurationId: "pid", credentialIssuerIdentifier: issuer,
+            credentialName: "PID", issuerName: "Issuer", vct: "urn:eudi:pid:1"
+        )
+        let raw = try signedSdJwt(key: key, payload: ["iss": issuer, "vct": "urn:eudi:pid:1"])
+        let credential = CredentialResult(format: "vc+sd-jwt", credential: raw)
+        let trusted = await h.wallet.sdJwtIssuanceTrustResult(credential, offer: offer)
+        XCTAssertEqual(trusted?.trusted, true)
+
+        let wrongKey = P256.Signing.PrivateKey()
+        let forged = try signedSdJwt(key: wrongKey, payload: ["iss": issuer, "vct": "urn:eudi:pid:1"])
+        let refused = await h.wallet.sdJwtIssuanceTrustResult(
+            CredentialResult(format: "vc+sd-jwt", credential: forged), offer: offer
+        )
+        XCTAssertNil(refused, "a signature by any other key must not be accepted")
+    }
+    #endif
 }

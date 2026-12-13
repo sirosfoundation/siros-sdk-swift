@@ -586,6 +586,8 @@ public final class SirosWallet: @unchecked Sendable {
     /// evaluation the issuance trust gate runs on each issued mdoc, so a test
     /// can drive the gate without CryptoKit or a backend. Nil in production.
     var mdocIssuanceTrustHook: ((CredentialResult) async -> TrustResult?)?
+    /// Test seam for transport-independent SD-JWT issuer-JWS verification.
+    var sdJwtIssuanceTrustHook: ((CredentialResult, CredentialOffer?) async -> TrustResult?)?
 
     /// Test seams for `resumeAuthorization`: replace the token step, the reconnect step and the
     /// final `resumeIssuance` send. Nil in production.

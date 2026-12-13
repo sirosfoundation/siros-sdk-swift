@@ -108,11 +108,18 @@ public struct MddlRendering: Codable, Sendable, Equatable {
 
 public struct MddlSvgTemplate: Codable, Sendable, Equatable {
     public let uri: String
+    public let uriIntegrity: String?
     public let properties: MddlSvgProperties?
 
-    public init(uri: String, properties: MddlSvgProperties? = nil) {
+    public init(uri: String, uriIntegrity: String? = nil, properties: MddlSvgProperties? = nil) {
         self.uri = uri
+        self.uriIntegrity = uriIntegrity
         self.properties = properties
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case uri, properties
+        case uriIntegrity = "uri#integrity"
     }
 }
 

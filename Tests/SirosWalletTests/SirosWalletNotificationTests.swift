@@ -47,9 +47,10 @@ final class SirosWalletNotificationTests: XCTestCase {
     }
 
     private func makeWallet(store: InMemoryCredentialStore) -> SirosWallet {
-        let config = WalletConfig(backendUrl: "https://example.invalid", credentialStore: store)
+        let config = WalletConfig(backendUrl: "https://example.invalid", credentialStore: store, allowNoPdpIssuance: true)
         let wallet = SirosWallet(config: config, authProvider: StubAuthProvider(), accountRegistry: .inMemory())
         XCTAssertNotNil(wallet, "wallet should initialise with default keystore on CryptoKit platforms")
+        wallet?.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         return wallet!
     }
 
