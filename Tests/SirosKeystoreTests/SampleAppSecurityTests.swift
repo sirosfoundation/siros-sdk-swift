@@ -20,6 +20,14 @@ final class SampleAppSecurityTests: XCTestCase {
         XCTAssertFalse(source.contains(#"guard pluginId == "fido2""#))
     }
 
+    func testLocalEngineChecksLimitsBeforeAppending() throws {
+        let source = try source("SampleApp/Sources/LocalEngine.swift")
+        XCTAssertTrue(source.contains("response.expectedContentLength <= Int64(maxBytes)"))
+        XCTAssertTrue(source.contains("buffer.count + data.count > maxBytes"))
+        XCTAssertTrue(source.contains("timeoutIntervalForResource"))
+        XCTAssertFalse(source.contains("URLSession.shared.data(for:"))
+    }
+
     func testCredentialTemplatesNeverGoStraightToSvgView() throws {
         let source = try source("SampleApp/Sources/Views/CredentialCardView.swift")
         XCTAssertFalse(source.contains("SVGView(string:"))

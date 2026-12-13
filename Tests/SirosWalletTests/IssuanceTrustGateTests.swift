@@ -272,6 +272,21 @@ final class IssuanceTrustGateTests: XCTestCase {
         XCTAssertEqual(h.listener.untrusted.first?.reason, "mdoc issuer is not trusted: not in VICAL")
     }
 
+    func testWmpBatchWithAnUntrustedMdocStoresNothing() async {
+        let h = makeHarness()
+        h.wallet.mdocIssuanceTrustHook = { _ in TrustResult(trusted: false, reason: "not in VICAL") }
+        let entries: [AnyCodable] = [
+            .object_(["format": .string("mso_mdoc"), "credential": .string("bWQ"), "notification_id": .string("m-1")]),
+            .object_(["format": .string("vc+sd-jwt"), "credential": .string(sdJwt()), "notification_id": .string("s-1")]),
+        ]
+        await h.wallet.handleWmpFlowComplete(flowId: "wmp-trust", result: .object_(["credentials": .array(entries)]))
+
+        let stored = await h.store.getAll()
+        XCTAssertTrue(stored.isEmpty, "an untrusted entry refuses the whole WMP batch before storage")
+        XCTAssertEqual(h.listener.untrusted.count, 1)
+        XCTAssertTrue(h.listener.completed.isEmpty)
+    }
+
     // MARK: - Wallet-encrypted completions: the gate sees the DECRYPTED credentials
 
     /// A parseable mdoc (`docType`, one name space, an `issuerAuth` shell); trust is decided by the hook.
