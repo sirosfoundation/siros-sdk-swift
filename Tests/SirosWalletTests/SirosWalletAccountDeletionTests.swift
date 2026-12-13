@@ -434,10 +434,15 @@ final class SirosWalletAccountDeletionTests: XCTestCase {
         let keystore = RecordingKeystore()
         keystore.keyIds = ["k1"]
         let wallet = SirosWallet(
-            config: WalletConfig(backendUrl: "https://wallet.example.invalid", credentialStore: store),
+            config: WalletConfig(
+                backendUrl: "https://wallet.example.invalid",
+                credentialStore: store,
+                allowNoPdpIssuance: true
+            ),
             authProvider: RecordingAuthProvider(), sessionStore: InMemorySessionStore(), keystore: keystore,
             accountRegistry: .inMemory()
         )!
+        wallet.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         wallet.credentialConsumptionPolicy = .neverConsume
         let listener = ConsentListener(choose: 5)
         wallet.eventListener = listener
@@ -487,10 +492,15 @@ final class SirosWalletAccountDeletionTests: XCTestCase {
 
     private func gateWallet(store: CredentialStore, keystore: RecordingKeystore) -> SirosWallet {
         let wallet = SirosWallet(
-            config: WalletConfig(backendUrl: "https://wallet.example.invalid", credentialStore: store),
+            config: WalletConfig(
+                backendUrl: "https://wallet.example.invalid",
+                credentialStore: store,
+                allowNoPdpIssuance: true
+            ),
             authProvider: RecordingAuthProvider(), sessionStore: InMemorySessionStore(), keystore: keystore,
             accountRegistry: .inMemory()
         )!
+        wallet.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         wallet.credentialConsumptionPolicy = .neverConsume
         return wallet
     }

@@ -202,10 +202,11 @@ final class SirosWalletCredentialResponseEncryptionTests: XCTestCase {
 
     private func wallet(store: InMemoryCredentialStore = InMemoryCredentialStore()) -> SirosWallet {
         let w = SirosWallet(
-            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store),
+            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store, allowNoPdpIssuance: true),
             authProvider: StubAuthProvider(), keystore: StubKeystoreManager(), accountRegistry: .inMemory()
         )
         XCTAssertNotNil(w)
+        w?.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         return w!
     }
 

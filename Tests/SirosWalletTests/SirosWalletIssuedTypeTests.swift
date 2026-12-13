@@ -33,7 +33,7 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
     /// tests run on Linux as well as on Apple platforms: nothing here signs or
     /// unwraps anything, and the Kotlin original they mirror runs on the JVM.
     private func makeWallet() -> SirosWallet {
-        let config = WalletConfig(backendUrl: "https://example.invalid")
+        let config = WalletConfig(backendUrl: "https://example.invalid", allowNoPdpIssuance: true)
         let wallet = SirosWallet(
             config: config,
             authProvider: StubAuthProvider(),
@@ -41,6 +41,7 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
             accountRegistry: .inMemory()
         )
         XCTAssertNotNil(wallet)
+        wallet?.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         return wallet!
     }
 
@@ -313,9 +314,10 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
     func testAnIssuanceInFlightDuringAWipeDoesNotRestoreItsCredential() async {
         let store = InMemoryCredentialStore()
         let w = SirosWallet(
-            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store),
+            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store, allowNoPdpIssuance: true),
             authProvider: StubAuthProvider(), keystore: StubKeystoreManager(), accountRegistry: .inMemory()
         )!
+        w.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         let issuers = displayDocument("urn:eudi:pid:1", displayName: "PID")
         let staleDocument = displayDocument("urn:eudi:pid:1", displayName: "PID (old)")
         let parked = FetchPause()
@@ -349,9 +351,10 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
     func testABatchOvertakenByAWipeStoresNoCredentialAtAll() async throws {
         let store = InMemoryCredentialStore()
         let w = SirosWallet(
-            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store),
+            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store, allowNoPdpIssuance: true),
             authProvider: StubAuthProvider(), keystore: StubKeystoreManager(), accountRegistry: .inMemory()
         )!
+        w.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         let issuers = displayDocument("urn:eudi:pid:1", displayName: "PID")
         let staleDocument = displayDocument("urn:eudi:pid:1", displayName: "PID (old)")
         let parked = FetchPause()

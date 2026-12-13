@@ -9,6 +9,8 @@ import SirosTransport
 import SwiftCBOR
 #if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
 #endif
 @testable import SirosWallet
 
@@ -831,7 +833,7 @@ final class IssuanceTrustGateTests: XCTestCase {
         XCTAssertFalse(unreachable(0, ""))
     }
 
-    #if canImport(CryptoKit)
+    #if canImport(CryptoKit) || canImport(Crypto)
     private func b64(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
