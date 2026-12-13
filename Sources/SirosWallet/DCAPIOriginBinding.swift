@@ -11,7 +11,7 @@ enum DCAPIOriginBinding {
               let scheme = request.clientIdScheme, !scheme.isEmpty else {
             throw DCAPIRequestException("A signed DC API request requires client_id and client_id_scheme")
         }
-        guard let platformOrigin = normalizedOrigin(origin) else {
+        guard let platformOrigin = normalizedOrigin(origin, requireRootPath: true) else {
             throw DCAPIRequestException("DC API platform origin is not a valid HTTPS origin")
         }
 
@@ -46,13 +46,13 @@ enum DCAPIOriginBinding {
         }
     }
 
-    private static func normalizedOrigin(_ value: String) -> String? {
+    private static func normalizedOrigin(_ value: String, requireRootPath: Bool = false) -> String? {
         guard let components = URLComponents(string: value),
               components.scheme?.lowercased() == "https",
               let host = components.host?.lowercased(), !host.isEmpty,
               components.user == nil, components.password == nil,
               components.query == nil, components.fragment == nil,
-              components.path.isEmpty || components.path == "/" else { return nil }
+              !requireRootPath || components.path.isEmpty || components.path == "/" else { return nil }
         let port = components.port ?? 443
         return "https://\(host):\(port)"
     }
