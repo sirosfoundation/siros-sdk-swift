@@ -12,15 +12,18 @@ import Foundation
 /// compare). Pure and Foundation-only, so it is unit-testable without any
 /// live wallet or platform crypto.
 public enum ConsentMatcher {
-    /// The consented claim names for every credential a match covers: the LAST
-    /// segment of each path in `requestedClaims`, deduped — the SAME
-    /// derivation every recording site uses for the claims it records, so the
-    /// record and the answer never disagree about what "consented" means.
+    /// The consented claims for every credential a match covers: complete
+    /// paths encoded as JSON arrays, deduplicated — the SAME derivation every
+    /// recording site uses, so no namespace or ancestor component is lost.
     /// One entry per id in `credentialIds` (the credentials actually selected
     /// from this match).
     public static func consentedClaims(requestedClaims: [[String]], credentialIds: [String]) -> [String: Set<String>] {
         var seen = Set<String>()
-        let claims = Set(requestedClaims.compactMap(\.last).filter { seen.insert($0).inserted })
+        let claims = Set(requestedClaims.compactMap { path in
+            (try? JSONSerialization.data(withJSONObject: path)).flatMap {
+                String(data: $0, encoding: .utf8)
+            }
+        }.filter { seen.insert($0).inserted })
         var result: [String: Set<String>] = [:]
         for id in credentialIds { result[id] = claims }
         return result

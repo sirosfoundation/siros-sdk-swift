@@ -5,6 +5,9 @@ import Foundation
 /// JSON-RPC 2.0 codec for WMP messages.
 /// Handles serialization/deserialization and message ID generation.
 public final class WmpCodec: Sendable {
+    /// Hard receive bound for one JSON-RPC message (1 MiB).
+    public static let maximumMessageBytes = 1024 * 1024
+
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
@@ -52,16 +55,19 @@ public final class WmpCodec: Sendable {
 
     /// Decode a JSON-RPC response.
     public func decodeResponse(_ data: Data) throws -> JsonRpcResponse {
+        guard data.count <= Self.maximumMessageBytes else { throw WmpCodecError.messageTooLarge }
         return try decoder.decode(JsonRpcResponse.self, from: data)
     }
 
     /// Decode a JSON-RPC request.
     public func decodeRequest(_ data: Data) throws -> JsonRpcRequest {
+        guard data.count <= Self.maximumMessageBytes else { throw WmpCodecError.messageTooLarge }
         return try decoder.decode(JsonRpcRequest.self, from: data)
     }
 
     /// Discriminate an incoming message into Request, Notification, or Response.
     public func decodeMessage(_ data: Data) throws -> WmpMessage {
+        guard data.count <= Self.maximumMessageBytes else { throw WmpCodecError.messageTooLarge }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw WmpCodecError.invalidJSON
         }
@@ -96,12 +102,14 @@ public enum WmpMessage: Sendable {
 /// Errors from the WMP codec.
 public enum WmpCodecError: Error, Sendable {
     case invalidJSON
+    case messageTooLarge
 }
 
 extension WmpCodecError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .invalidJSON: return "Invalid JSON in WMP message"
+        case .messageTooLarge: return "WMP message exceeds the receive limit"
         }
     }
 }

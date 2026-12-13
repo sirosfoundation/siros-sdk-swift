@@ -40,7 +40,9 @@ extension SirosWallet {
         let refusal = await issuanceTrustRefusal(
             credentials: credentials,
             engineTrust: msg.issuerTrust,
-            mdocTrust: { await self.mdocIssuanceTrustResult($0) }
+            requireEngineTrustReport: !config.allowNoPdpIssuance,
+            mdocTrust: { await self.mdocIssuanceTrustResult($0) },
+            sdJwtTrust: { await self.sdJwtIssuanceTrustResult($0, offer: offer) }
         )
         guard let refusal else {
             return !isStillOwner(generation: generation, epoch: epoch, flowId: msg.flowId)
@@ -75,6 +77,39 @@ extension SirosWallet {
             return nil
         }
         return await verifyAndEvaluateIssuerTrust(document.issuerSigned.issuerAuth, docType: document.docType)
+    }
+
+    /// Verifies an SD-JWT issuer JWS against the issuer key resolved through
+    /// the authenticated DID/trust-resolution path (or the issuer's HTTPS
+    /// metadata). Parsing a payload is never treated as authenticity.
+    func sdJwtIssuanceTrustResult(_ credential: CredentialResult, offer: CredentialOffer?) async -> TrustResult? {
+        if let hook = sdJwtIssuanceTrustHook { return await hook(credential, offer) }
+        guard let raw = credential.credential, let expectedIssuer = offer?.credentialIssuerIdentifier,
+              let issuerJwt = raw.split(separator: "~", omittingEmptySubsequences: false).first,
+              !issuerJwt.isEmpty else { return nil }
+        let segments = issuerJwt.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard segments.count == 3, !segments[2].isEmpty,
+              let headerData = CredentialUtils.base64UrlDecode(segments[0]),
+              let payloadData = CredentialUtils.base64UrlDecode(segments[1]),
+              let signature = CredentialUtils.base64UrlDecode(segments[2]),
+              let header = try? JSONSerialization.jsonObject(with: headerData) as? [String: Any],
+              let payload = try? JSONSerialization.jsonObject(with: payloadData) as? [String: Any],
+              let issuer = payload["iss"] as? String, issuer == expectedIssuer,
+              let curve = JoseEcCurve(jwsAlgorithm: header["alg"] as? String) else { return nil }
+        guard let jwk = await Self.resolveIssuerSigningKey(
+            issuer: issuer,
+            kid: header["kid"] as? String,
+            resolver: didResolver,
+            profile: config.diipProfile
+        ), let publicKey = JoseEcdsa.x963(fromJwk: jwk, curve: curve) else { return nil }
+        let input = Data("\(segments[0]).\(segments[1])".utf8)
+        guard (try? JoseEcdsa.verify(
+            alg: header["alg"] as? String,
+            publicKeyX963: publicKey,
+            signature: signature,
+            signingInput: input
+        )) == true else { return nil }
+        return TrustResult(trusted: true)
     }
 
     /// Ends an issuance whose issuer trust was not established: nothing is

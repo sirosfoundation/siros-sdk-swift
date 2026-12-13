@@ -101,6 +101,30 @@ extension SirosWallet {
             // filled the wallet's own decrypted values where encrypted).
             let entryConfigurationIds = entries.map { $0.objectValue?["credential_configuration_id"]?.stringValue }
             let entryNotificationIds = entries.map { $0.objectValue?["notification_id"]?.stringValue }
+            // Preflight the WHOLE batch before the first store/supersede/token
+            // capture: WMP has exactly the legacy path's all-or-nothing trust gate.
+            var preflight: [CredentialResult] = []
+            for (index, entry) in entries.enumerated() {
+                let raw = entry.objectValue?["credential"]?.stringValue ?? ""
+                let format = await wmpCredentialFormat(
+                    raw: raw,
+                    entryConfigurationId: entryConfigurationIds[index] ?? activeOffer?.credentialConfigurationId,
+                    offer: activeOffer
+                )
+                preflight.append(CredentialResult(
+                    format: format,
+                    credential: raw,
+                    notificationId: entryNotificationIds[index] ?? nil
+                ))
+            }
+            if let refusal = await wmpTrustRefusal(credentials: preflight, offer: activeOffer) {
+                await refuseWmpIssuanceTrust(
+                    flowId: flowId,
+                    notificationIds: entryNotificationIds.compactMap { $0 },
+                    reason: refusal
+                )
+                return
+            }
             for (index, entry) in entries.enumerated() {
                 await handleWmpIssuanceComplete(
                     flowId: flowId, result: entry,
@@ -180,6 +204,36 @@ extension SirosWallet {
         let entryNotificationIds: [String?]
     }
 
+    private func wmpCredentialFormat(raw: String, entryConfigurationId: String?, offer: CredentialOffer?) async -> String {
+        if let offer,
+           let resolved = try? await fetchIssuerMetadata(issuerUrl: offer.credentialIssuerIdentifier),
+           let configured = entryConfigurationId.flatMap({ resolved.credentialConfigurationsSupported[$0]?.format }),
+           !configured.isEmpty {
+            return configured
+        }
+        return (raw.contains(".") || raw.contains("~")) ? "vc+sd-jwt" : "mso_mdoc"
+    }
+
+    private func wmpTrustRefusal(credentials: [CredentialResult], offer: CredentialOffer?) async -> String? {
+        await issuanceTrustRefusal(
+            credentials: credentials,
+            engineTrust: nil,
+            requireEngineTrustReport: !config.allowNoPdpIssuance,
+            mdocTrust: { await self.mdocIssuanceTrustResult($0) },
+            sdJwtTrust: { await self.sdJwtIssuanceTrustResult($0, offer: offer) }
+        )
+    }
+
+    private func refuseWmpIssuanceTrust(flowId: String, notificationIds: [String], reason: String) async {
+        for notificationId in notificationIds {
+            await wmpSendCredentialNotification(flowId: flowId, notificationId: notificationId, event: "credential_failure")
+        }
+        resetIssuanceGuards()
+        eventListener?.onIssuerNotTrusted(flowId: flowId, issuer: activeOffer?.credentialIssuerIdentifier, reason: reason)
+        eventListener?.onFlowError(flowId: flowId, errorMessage: issuerNotTrustedMessage, redirectUri: nil)
+        await returnToReadyState()
+    }
+
     private func handleWmpIssuanceComplete(
         flowId: String,
         result: AnyCodable?,
@@ -220,27 +274,31 @@ extension SirosWallet {
         let flowOffer = activeOffer
         let flowVctm = activeVctm
         lock.unlock()
+
+        // The credential's format: the offer's configuration is authoritative;
+        // the credential's own shape decides when no offer survived.
+        let format = await wmpCredentialFormat(raw: credential, entryConfigurationId: entryConfigurationId, offer: flowOffer)
+        // Batch completions were preflighted as one unit above. This also
+        // covers the single-credential legacy shape before any side effect.
+        if batchContext == nil,
+           let refusal = await wmpTrustRefusal(
+            credentials: [CredentialResult(format: format, credential: credential, notificationId: notificationId)],
+            offer: flowOffer
+           ) {
+            await refuseWmpIssuanceTrust(
+                flowId: flowId,
+                notificationIds: notificationId.map { [$0] } ?? [],
+                reason: refusal
+            )
+            return
+        }
+
         let batchId = Int64(Date().timeIntervalSince1970 * 1000)
         lock.lock(); let oldBatch = pendingRenewalSourceBatchId; pendingRenewalSourceBatchId = nil; lock.unlock()
         let allCredentials = await credentialStore.getAll()
         let oldRenewedClaims: [DisplayClaim]? = oldBatch.flatMap { oldBatchId -> [DisplayClaim]? in
             allCredentials.first(where: { $0.batchId == oldBatchId && $0.instanceId == 0 })
                 .map { CredentialUtils.extractClaims($0) }
-        }
-
-        // The credential's format: the offer's configuration is authoritative;
-        // the credential's own shape decides when no offer survived (a replay
-        // after a later start replaced the shared state).
-        let format: String
-        if let flowOffer,
-           let resolved = try? await fetchIssuerMetadata(issuerUrl: flowOffer.credentialIssuerIdentifier),
-           // The ENTRY's configuration (#28): a batch entry issues under its
-           // own configuration id, not the offer's single one.
-           let configured = entryConfigurationId.flatMap({ resolved.credentialConfigurationsSupported[$0]?.format }),
-           !configured.isEmpty {
-            format = configured
-        } else {
-            format = (credential.contains(".") || credential.contains("~")) ? "vc+sd-jwt" : "mso_mdoc"
         }
 
         let built = await wmpBuildStoredCredential(

@@ -32,18 +32,32 @@ let issuerNotTrustedMessage = "This issuer could not be verified as trusted, so 
 func issuanceTrustRefusal(
     credentials: [CredentialResult],
     engineTrust: IssuerTrustReport?,
-    mdocTrust: (CredentialResult) async -> TrustResult?
+    requireEngineTrustReport: Bool = true,
+    mdocTrust: (CredentialResult) async -> TrustResult?,
+    sdJwtTrust: (CredentialResult) async -> TrustResult? = { _ in nil }
 ) async -> String? {
     if let engineTrust, !engineTrust.trusted {
         return "issuer trust evaluation by the wallet backend was negative"
             + (engineTrust.reason.map { ": \($0)" } ?? "")
     }
-    for credential in credentials where credential.format == "mso_mdoc" {
-        guard let trust = await mdocTrust(credential) else {
-            return "mdoc issuerAuth is missing or could not be verified"
-        }
-        if !trust.trusted {
-            return "mdoc issuer is not trusted" + (trust.reason.map { ": \($0)" } ?? "")
+    if requireEngineTrustReport && engineTrust == nil && !credentials.isEmpty {
+        return "issuer trust evaluation is missing (no-PDP mode was not selected)"
+    }
+    for credential in credentials {
+        if credential.format == "mso_mdoc" {
+            guard let trust = await mdocTrust(credential) else {
+                return "mdoc issuerAuth is missing or could not be verified"
+            }
+            if !trust.trusted {
+                return "mdoc issuer is not trusted" + (trust.reason.map { ": \($0)" } ?? "")
+            }
+        } else if credential.format == "vc+sd-jwt" || credential.format == "dc+sd-jwt" {
+            guard let trust = await sdJwtTrust(credential) else {
+                return "SD-JWT issuer JWS is missing or could not be verified"
+            }
+            if !trust.trusted {
+                return "SD-JWT issuer is not trusted" + (trust.reason.map { ": \($0)" } ?? "")
+            }
         }
     }
     return nil

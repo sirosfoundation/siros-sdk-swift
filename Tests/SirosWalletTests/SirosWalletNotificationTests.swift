@@ -47,9 +47,10 @@ final class SirosWalletNotificationTests: XCTestCase {
     }
 
     private func makeWallet(store: InMemoryCredentialStore) -> SirosWallet {
-        let config = WalletConfig(backendUrl: "https://example.invalid", credentialStore: store)
+        let config = WalletConfig(backendUrl: "https://example.invalid", credentialStore: store, allowNoPdpIssuance: true)
         let wallet = SirosWallet(config: config, authProvider: StubAuthProvider(), accountRegistry: .inMemory())
         XCTAssertNotNil(wallet, "wallet should initialise with default keystore on CryptoKit platforms")
+        wallet?.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         return wallet!
     }
 
@@ -123,7 +124,7 @@ final class SirosWalletNotificationTests: XCTestCase {
 
     private final class FlowListener: WalletEventListener, @unchecked Sendable {
         var errors: [String] = [], completed: [String] = []
-        func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+        func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
         func onFlowError(flowId: String, errorMessage: String, redirectUri: String?) { errors.append(errorMessage) }
         func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) { completed.append(flowId) }
     }
@@ -190,7 +191,7 @@ final class SirosWalletNotificationTests: XCTestCase {
     private final class PausingListener: WalletEventListener, @unchecked Sendable {
         let entered = DispatchSemaphore(value: 0)
         let resume = DispatchSemaphore(value: 0)
-        func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+        func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
         func onCredentialReceived(credential: StoredCredential) {
             entered.signal()
             resume.wait()
@@ -229,6 +230,25 @@ final class SirosWalletNotificationTests: XCTestCase {
         XCTAssertEqual(stored.map(\.id), [1])
         let tokens = await wallet.exportCredentialRefreshTokens()
         XCTAssertEqual(tokens.keys.sorted(), [77])
+    }
+
+    func testWmpBatchWithAnUntrustedMdocStoresNothing() async {
+        let store = InMemoryCredentialStore()
+        let wallet = makeWallet(store: store)
+        let listener = FlowListener()
+        wallet.eventListener = listener
+        wallet.mdocIssuanceTrustHook = { _ in TrustResult(trusted: false, reason: "not in VICAL") }
+        let now = Int64(Date().timeIntervalSince1970)
+        let entries: [AnyCodable] = [
+            .object_(["format": .string("mso_mdoc"), "credential": .string("bWQ"), "notification_id": .string("m-1")]),
+            .object_(["format": .string("vc+sd-jwt"), "credential": .string(makeJwt(exp: now + 3600, iat: now))]),
+        ]
+        await wallet.handleWmpFlowComplete(flowId: "wmp-trust", result: .object_(["credentials": .array(entries)]))
+
+        let stored = await store.getAll()
+        XCTAssertTrue(stored.isEmpty, "an untrusted entry refuses the whole WMP batch before storage")
+        XCTAssertEqual(listener.errors.count, 1)
+        XCTAssertTrue(listener.completed.isEmpty)
     }
 
     /// WMP: a plain completion that names a credential entry without its value is an error, never a success —

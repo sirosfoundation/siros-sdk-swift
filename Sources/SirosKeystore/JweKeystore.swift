@@ -594,8 +594,8 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
 
         // See SdJwtDisclosureSelection.select's doc comment for the nil-vs-empty distinction (review finding,
         // go-wallet-backend#502).
-        let selectedDisclosures = SdJwtDisclosureSelection.select(
-            disclosures, disclosedClaims: disclosedClaims, filter: filterDisclosures
+        let selectedDisclosures = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuerJwt, disclosures: disclosures, disclosedClaims: disclosedClaims
         )
 
         // Build SD-JWT presentation (with trailing ~)
@@ -1068,20 +1068,6 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         let chosen = try keys.keys.min().flatMap { id in keys[id].map { (keyId: id, key: $0) } } ?? registerNewKey()
         defaultKeyId = chosen.keyId
         return chosen
-    }
-
-    private func filterDisclosures(_ disclosures: [String], claimNames: [String]) -> [String] {
-        let requested = Set(claimNames)
-        return disclosures.filter { disclosure in
-            let decoded = EncryptedContainer.base64UrlDecode(disclosure)
-            guard let str = String(data: decoded, encoding: .utf8),
-                  let arr = try? JSONSerialization.jsonObject(with: Data(str.utf8)) as? [Any],
-                  arr.count >= 2,
-                  let claimName = arr[1] as? String else {
-                return true // include unparseable disclosures to be safe
-            }
-            return requested.contains(claimName)
-        }
     }
 
     // MARK: - Wallet state

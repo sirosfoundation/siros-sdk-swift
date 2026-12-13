@@ -270,6 +270,11 @@ public struct WalletConfig: Sendable {
     /// while tolerating local reader trust at an offline checkpoint.
     public var issuerTrustEvaluationMode: MdocTrustEvaluationMode
 
+    /// Explicit no-PDP compatibility mode. False by default: an issuance with
+    /// no affirmative engine trust report is refused. Even when enabled, every
+    /// SD-JWT issuer JWS and every mdoc issuerAuth/chain must still verify locally.
+    public var allowNoPdpIssuance: Bool
+
     /// Forces `SirosWallet.evaluateIssuerTrust` to always use the local
     /// X.509 fallback (see `issuerTrustRootCertificatesPem`) instead of
     /// attempting the remote AuthZEN call first.
@@ -359,7 +364,8 @@ public struct WalletConfig: Sendable {
         diipProfile: DiipProfile = .latest,
         clockTolerance: TimeInterval = 60,
         bbsCredentialTypes: Set<String> = [],
-        trustDecisionCacheTtl: TimeInterval = 300
+        trustDecisionCacheTtl: TimeInterval = 300,
+        allowNoPdpIssuance: Bool = false
     ) {
         self.backendUrl = backendUrl
         self.tenantId = tenantId
@@ -396,6 +402,7 @@ public struct WalletConfig: Sendable {
         self.clockTolerance = clockTolerance
         self.bbsCredentialTypes = bbsCredentialTypes
         self.trustDecisionCacheTtl = trustDecisionCacheTtl
+        self.allowNoPdpIssuance = allowNoPdpIssuance
     }
 
     /// Discover the engine base URL from the backend's

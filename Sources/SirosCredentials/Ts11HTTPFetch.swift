@@ -19,27 +19,12 @@ func ts11FetchWithUrlSession(
     logPrefix: String
 ) async -> String? {
     guard let url = URL(string: urlString) else { return nil }
-    var request = URLRequest(url: url)
-    request.httpMethod = "GET"
-    request.timeoutInterval = 10
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-    do {
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            #if canImport(os)
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            Logger(subsystem: "org.siros.sdk", category: logCategory)
-                .warning("\(logPrefix) failed: \(statusCode) from \(urlString)")
-            #endif
-            return nil
-        }
-        return String(data: data, encoding: .utf8)
-    } catch {
+    guard let data = await SecureDocumentFetcher().fetch(url, maxBytes: 256 * 1024) else {
         #if canImport(os)
         Logger(subsystem: "org.siros.sdk", category: logCategory)
-            .warning("\(logPrefix) error from \(urlString): \(error.localizedDescription)")
+            .warning("\(logPrefix) refused or failed for \(urlString)")
         #endif
         return nil
     }
+    return String(data: data, encoding: .utf8)
 }

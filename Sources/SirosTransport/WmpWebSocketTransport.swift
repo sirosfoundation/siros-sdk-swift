@@ -28,11 +28,11 @@ public final class WmpWebSocketTransport: TransportProtocol, @unchecked Sendable
         self.session = URLSession(configuration: .default)
 
         var stateCont: AsyncStream<TransportState>.Continuation!
-        self.stateStream = AsyncStream { stateCont = $0 }
+        self.stateStream = AsyncStream(bufferingPolicy: .bufferingNewest(16)) { stateCont = $0 }
         self.stateContinuation = stateCont
 
         var incomingCont: AsyncStream<Data>.Continuation!
-        self._incoming = AsyncStream { incomingCont = $0 }
+        self._incoming = AsyncStream(bufferingPolicy: .bufferingNewest(16)) { incomingCont = $0 }
         self.incomingContinuation = incomingCont
     }
 
@@ -79,10 +79,20 @@ public final class WmpWebSocketTransport: TransportProtocol, @unchecked Sendable
                     let message = try await task.receive()
                     switch message {
                     case .string(let text):
+                        guard text.utf8.count <= WmpCodec.maximumMessageBytes else {
+                            task.cancel(with: .protocolError, reason: nil)
+                            self?.setState(.failed)
+                            return
+                        }
                         if let data = text.data(using: .utf8) {
                             self?.incomingContinuation.yield(data)
                         }
                     case .data(let data):
+                        guard data.count <= WmpCodec.maximumMessageBytes else {
+                            task.cancel(with: .protocolError, reason: nil)
+                            self?.setState(.failed)
+                            return
+                        }
                         self?.incomingContinuation.yield(data)
                     @unknown default:
                         break

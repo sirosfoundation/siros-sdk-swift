@@ -139,13 +139,16 @@ extension SirosWallet {
             // below is suppressed right along with it, since telling the
             // engine consent was granted while actually recording none
             // would be worse than neither.
-            guard recordConsent(flowId: flowId, matchResults: matchResults, selectedIds: selectedIds, token: token, epoch: epoch, flowSeq: flowSeq) else { return }
+            guard recordConsent(
+                flowId: flowId, matchResults: matchResults, selectedIds: selectedIds,
+                exactSelections: selection.consentedSelections,
+                token: token, epoch: epoch, flowSeq: flowSeq
+            ) else { return }
             let consentPayload: [String: AnyCodable]
             do {
                 consentPayload = try SelectCredentials.build(
                     consent: true,
-                    queryIds: Self.consentedSelections(matchResults: matchResults, selectedIds: selectedIds)
-                        .map { selection in
+                    queryIds: selection.consentedSelections.map { selection in
                             // The action names only the queries it answers - the
                             // record keeps the credential picks to the wallet
                             // itself. A selection whose query id is unknown to
@@ -281,7 +284,11 @@ extension SirosWallet {
         // Same recording as handleCredentialSelection - see recordConsent's doc comment. A stale write is
         // suppressed the same way (second pass review finding): no matches are reported for a round whose consent
         // could not actually be recorded.
-        guard recordConsent(flowId: msg.flowId, matchResults: matchResults, selectedIds: selectedIds, token: token, epoch: epoch, flowSeq: flowSeq) else { return }
+        guard recordConsent(
+            flowId: msg.flowId, matchResults: matchResults, selectedIds: selectedIds,
+            exactSelections: selection.consentedSelections,
+            token: token, epoch: epoch, flowSeq: flowSeq
+        ) else { return }
         let noMatchReason = matches.isEmpty ? Self.answerForEmptySelection(dcqlQuery: dcqlQuery, selection: selection).reason : nil
         engine.sendMatchResponse(flowId: msg.flowId, matches: matches, noMatchReason: noMatchReason)
     }

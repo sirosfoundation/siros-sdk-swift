@@ -608,6 +608,7 @@ public enum CredentialUtils {
         let svgTemplates: [SvgTemplateInfo]? = display?.rendering?.svgTemplates?.map { template in
             SvgTemplateInfo(
                 uri: template.uri,
+                uriIntegrity: template.uriIntegrity,
                 colorScheme: template.properties?.colorScheme,
                 contrast: template.properties?.contrast,
                 orientation: template.properties?.orientation
@@ -719,6 +720,7 @@ public enum CredentialUtils {
         let svgTemplates: [SvgTemplateInfo]? = vctmDisplay?.rendering?.svgTemplates?.map { template in
             SvgTemplateInfo(
                 uri: template.uri,
+                uriIntegrity: template.uriIntegrity,
                 colorScheme: template.properties?.colorScheme,
                 contrast: template.properties?.contrast,
                 orientation: template.properties?.orientation

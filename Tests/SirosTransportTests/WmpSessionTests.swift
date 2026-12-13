@@ -36,6 +36,32 @@ final class WmpSessionTests: XCTestCase {
         try await session.close()
     }
 
+    /// Security audit fix: an invitation-only create carries no configured
+    /// backend bearer in the JSON body. The nonce is the explicit invitation
+    /// flow, not an excuse to substitute an unrelated backend credential.
+    func testAnonymousInvitationCreateOmitsAuthAndBackendToken() async throws {
+        let transport = FakeTransport()
+        let session = WmpSession(
+            transport: transport,
+            config: WmpSessionConfig(requestTimeoutMs: 2_000)
+        )
+
+        let createTask = Task {
+            try await session.create(authToken: nil, invitationNonce: "invite-nonce")
+        }
+        try await waitForSentCount(transport, expected: 1)
+        let createReq = try codec.decodeRequest(transport.sentMessages.last!)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: transport.sentMessages.last!) as? [String: Any])
+        let params = try XCTUnwrap(body["params"] as? [String: Any])
+        XCTAssertNil(params["auth"])
+        XCTAssertEqual(params["invitation_nonce"] as? String, "invite-nonce")
+        XCTAssertFalse(String(decoding: transport.sentMessages.last!, as: UTF8.self).contains("configured-backend-token"))
+
+        transport.receiveFromServer(createSuccessResponse(requestId: createReq.id!).data(using: .utf8)!)
+        try await createTask.value
+        try await session.close()
+    }
+
     func testSendRequestTimesOutWithoutResponse() async {
         let transport = FakeTransport()
         let session = WmpSession(
