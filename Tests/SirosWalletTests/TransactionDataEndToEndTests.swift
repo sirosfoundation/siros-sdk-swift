@@ -10,9 +10,9 @@ import SirosTransport
 #if canImport(CryptoKit)
 import CryptoKit
 
-private func selectedDcapiCredential() -> DCAPIPlatformSelection {
+private func selectedDcapiCredential(_ ids: [String] = ["1"]) -> DCAPIPlatformSelection {
     DCAPIPlatformSelection(
-        requestIndex: 0, protocolIdentifier: "openid4vp-v1-unsigned", credentialRegistrationIds: ["1"]
+        requestIndex: 0, protocolIdentifier: "openid4vp-v1-unsigned", credentialRegistrationIds: ids
     )
 }
 
@@ -1299,7 +1299,10 @@ final class TransactionDataEndToEndTests: XCTestCase {
         ))
         let req = #"{"requests":[{"protocol":"openid4vp-v1-unsigned","data":{"nonce":"n","response_mode":"dc_api","transaction_data":["\#(raw)"],"dcql_query":{"credentials":[{"id":"pay","format":"dc+sd-jwt","multiple":true}]}}}]}"#
         do {
-            _ = try await f.wallet.handleDCAPIRequest(rawRequestJson: req, origin: "https://shop.example", platformSelection: selectedDcapiCredential())
+            _ = try await f.wallet.handleDCAPIRequest(
+                rawRequestJson: req, origin: "https://shop.example",
+                platformSelection: selectedDcapiCredential(["1", "2"])
+            )
             XCTFail("must refuse")
         } catch SirosError.transactionData(let e) { XCTAssertEqual(e.reason, .invalidEntry) }
         XCTAssertEqual(f.keystore.scaCalls, 0)

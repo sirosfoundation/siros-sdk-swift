@@ -147,20 +147,20 @@ final class DeviceRequestParserTests: XCTestCase {
             .utf8String("itemsRequest"): .tagged(.encodedCBORDataItem, .byteString(itemsRequest))
         ]).encode()
         let key = Array("docRequests".utf8)
-        let bytes = [0xa3]
-            + CBOR.utf8String("version").encode() + CBOR.utf8String("1.0").encode()
-            + [0x6b] + key + [0x81] + docRequest
-            + [0x78, 0x0b] + key + [0x80]
+        var bytes: [UInt8] = [0xa3]
+        bytes += CBOR.utf8String("version").encode() + CBOR.utf8String("1.0").encode()
+        bytes += [0x6b] + key + [0x81] + docRequest
+        bytes += [0x78, 0x0b] + key + [0x80]
 
         assertDuplicateKeysRefused(bytes)
     }
 
     func testParseDuplicateItemsRequestIntegerKeyEncodedTwoWaysThrows() {
-        let itemsRequest = [0xa4]
-            + CBOR.utf8String("docType").encode() + CBOR.utf8String("org.iso.18013.5.1.mDL").encode()
-            + CBOR.utf8String("nameSpaces").encode() + CBOR.map([:]).encode()
-            + [0x01, 0xf6]
-            + [0x18, 0x01, 0xf6]
+        var itemsRequest: [UInt8] = [0xa4]
+        itemsRequest += CBOR.utf8String("docType").encode() + CBOR.utf8String("org.iso.18013.5.1.mDL").encode()
+        itemsRequest += CBOR.utf8String("nameSpaces").encode() + CBOR.map([:]).encode()
+        itemsRequest += [0x01, 0xf6]
+        itemsRequest += [0x18, 0x01, 0xf6]
         let itemsRequestTagged = CBOR.tagged(
             .encodedCBORDataItem,
             .byteString(itemsRequest)
