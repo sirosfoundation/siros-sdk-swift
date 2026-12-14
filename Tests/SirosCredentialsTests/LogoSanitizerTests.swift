@@ -5,6 +5,7 @@ import XCTest
 #if canImport(ImageIO)
 import ImageIO
 import CoreGraphics
+import Darwin
 #endif
 
 final class LogoSanitizerTests: XCTestCase {
@@ -785,11 +786,16 @@ final class LogoSanitizerImageTests: XCTestCase {
         let circles = (0..<2000).map { "<circle cx=\"\($0 % 60)\" cy=\"\($0 / 60)\" r=\"2\" fill=\"url(#g)\" stroke=\"url(#g)\"/>" }.joined()
         let doc = svg(grad + cubics + zig + circles)
         XCTAssertLessThan(doc.utf8.count, LogoSanitizer.maxDecodedBytes)
-        let t0 = Date()
+        let wallStart = Date()
+        let cpuStart = clock()
         guard case .success(.image) = LogoSanitizer.sanitize(svgUri(doc)) else { return XCTFail("the largest admitted document must render") }
-        let elapsed = Date().timeIntervalSince(t0)
-        print("LARGEST-ADMITTED-DOC elapsed=\(elapsed)s bytes=\(doc.utf8.count)")
-        XCTAssertLessThan(elapsed, 5.0)
+        let wallElapsed = Date().timeIntervalSince(wallStart)
+        let cpuElapsed = TimeInterval(clock() - cpuStart) / TimeInterval(CLOCKS_PER_SEC)
+        print("LARGEST-ADMITTED-DOC wall=\(wallElapsed)s cpu=\(cpuElapsed)s bytes=\(doc.utf8.count)")
+        // This is a synchronous, CPU-bound operation. Process CPU time includes rendering worker
+        // threads but not time when a loaded CI runner deschedules this process, so extra guard or
+        // rasterization passes still fail without making ordinary CI scheduling look like a regression.
+        XCTAssertLessThan(cpuElapsed, 5.0)
     }
 
     /// Path segments, polygon/polyline points and shapes share ONE document-wide geometry cap.
