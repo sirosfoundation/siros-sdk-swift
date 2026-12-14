@@ -62,6 +62,30 @@ targets:
         CFBundleDisplayName: SIROS Sample
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # The app icon contract (App Store Connect ITMS-90713/90022/90023):
+        # the asset catalog is the primary carrier (ASSETCATALOG_COMPILER_
+        # APPICON_NAME = AppIcon), and these keys + the loose PNGs under
+        # Resources/Icons/ are the belt-and-braces the validator demands
+        # when a build line fails to compile the catalog: CFBundleIconName
+        # names the catalog set, CFBundleIconFiles references the bundle
+        # -root PNGs (Resources/ rides the resources build phase).
+        CFBundleIconName: AppIcon
+        CFBundleIconFiles:
+          - AppIcon-60@2x
+          - AppIcon-60@3x
+          - AppIcon-76@2x
+          - AppIcon-83.5@2x
+        # iPad multitasking requires all four orientations declared
+        # (ITMS-90474); iPhone keeps the usual three (no upside-down).
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UILaunchScreen: {}
         CFBundleURLTypes:
           - CFBundleURLSchemes:

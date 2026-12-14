@@ -5,6 +5,12 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.1] - 2026-12-14
+
+### Fixed (sample app)
+
+- **The App Store Connect delivery blockers** (ITMS-90022/90023/90474/90713, surfaced by the Xcode Cloud tag auto-publish): `UISupportedInterfaceOrientations` is now declared (iPhone: portrait + both landscapes; iPad: all four, required for iPad multitasking), `CFBundleIconName` names the asset-catalog set, and the validator-required icon PNGs (120×120, 152×152, plus 167×167 and 180×180) ship as loose bundle resources under `Resources/Icons/` with `CFBundleIconFiles` referencing them — belt-and-braces beside the asset catalog, per Apple's own error guidance for builds whose catalog icons don't reach the bundle. The stray unreferenced `Icon-1024.png` is removed from the appiconset. No library-code changes; the SDK artifacts are byte-equivalent to 0.25.0.
+
 ## [0.25.0] - 2026-12-14
 
 ### Security
