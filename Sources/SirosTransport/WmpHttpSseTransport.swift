@@ -22,7 +22,7 @@ public final class WmpHttpSseTransport: TransportProtocol, @unchecked Sendable {
     /// own request and the engine validates each one - so a token baked in at connect dies with its
     /// (~120 s) expiry. A nil return falls back to no Authorization header; extraHeaders' Authorization
     /// (if any) then applies.
-    private let tokenProvider: (@Sendable () async -> String?)?
+    private let tokenProvider: (@Sendable () async throws -> String?)?
 
     private var _state: TransportState = .disconnected
     public var currentState: TransportState { _state }
@@ -57,7 +57,7 @@ public final class WmpHttpSseTransport: TransportProtocol, @unchecked Sendable {
         sseUrl: URL,
         session: URLSession = .shared,
         extraHeaders: [String: String] = [:],
-        tokenProvider: (@Sendable () async -> String?)? = nil
+        tokenProvider: (@Sendable () async throws -> String?)? = nil
     ) {
         self.sendUrl = sendUrl
         self.sseUrl = sseUrl
@@ -66,11 +66,11 @@ public final class WmpHttpSseTransport: TransportProtocol, @unchecked Sendable {
         self.tokenProvider = tokenProvider
 
         var sc: AsyncStream<TransportState>.Continuation!
-        self.stateStream = AsyncStream { sc = $0 }
+        self.stateStream = AsyncStream(bufferingPolicy: .bufferingNewest(16)) { sc = $0 }
         self.stateCont = sc
 
         var ic: AsyncStream<Data>.Continuation!
-        self._incoming = AsyncStream { ic = $0 }
+        self._incoming = AsyncStream(bufferingPolicy: .bufferingNewest(16)) { ic = $0 }
         self.incomingCont = ic
 
         // The half-open socket's undertaker (#306): the kernel still calls
@@ -149,7 +149,9 @@ public final class WmpHttpSseTransport: TransportProtocol, @unchecked Sendable {
                 guard stillCurrent != nil else { return }
                 var splitter = SseLineSplitter()
                 for try await byte in bytes {
-                    guard let line = splitter.feed(byte: byte) else { continue }
+                    let line = splitter.feed(byte: byte)
+                    guard !splitter.exceeded else { throw WmpCodecError.messageTooLarge }
+                    guard let line else { continue }
                     // The parser and filter are touched only while this reader is the current one, and the gate
                     // is held for that whole step: a replaced or stopped reader never mutates its successor's state.
                     let delivered: Data?? = self.readerGate.ifCurrent(generation) { () -> Data? in
@@ -158,8 +160,12 @@ public final class WmpHttpSseTransport: TransportProtocol, @unchecked Sendable {
                         guard let event = self.eventParser.feed(line: line), self.replayFilter.admit(event) else { return Data?.none }
                         return event.data.data(using: .utf8)
                     }
+                    guard !self.eventParser.exceeded else { throw WmpCodecError.messageTooLarge }
                     guard let delivered else { break }          // stale: stop reading
-                    if let data = delivered { self.incomingCont.yield(data) }
+                    if let data = delivered {
+                        guard data.count <= WmpCodec.maximumMessageBytes else { throw WmpCodecError.messageTooLarge }
+                        self.incomingCont.yield(data)
+                    }
                 }
                 // Free the gate and publish the state as one step: a consumer that reconnects as soon as it sees
                 // `.disconnected` finds the gate open, and a stale reader never overwrites its successor's state.
@@ -221,7 +227,7 @@ public final class WmpHttpSseTransport: TransportProtocol, @unchecked Sendable {
     /// [extraHeaders], with the `Authorization` freshened from [tokenProvider] when it answers.
     private func requestHeaders() async throws -> [String: String] {
         var headers = extraHeaders
-        if let token = await tokenProvider?() {
+        if let token = try await tokenProvider?() {
             headers["Authorization"] = "Bearer \(token)"
         }
         return headers

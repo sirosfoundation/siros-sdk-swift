@@ -3,7 +3,7 @@
 import XCTest
 import SirosAuth
 import SirosCredentials
-import SirosKeystore
+@testable import SirosKeystore
 import SirosTransport
 @testable import SirosWallet
 
@@ -30,11 +30,31 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
         )
     }
 
-    /// A single matched query with a plain (non-ZK) mdoc candidate: the
-    /// recorded selection carries the query it answers and the claim names
-    /// trimmed to each path's LAST segment - the signer takes element ids,
-    /// never raw paths.
-    func testConsentedSelections_trimsClaimPathsToLastSegment() {
+    private func encodedPath(_ components: String...) -> String {
+        try! DcqlClaimPath(names: components).encoded
+    }
+
+    private func sdDisclosure(_ name: String, _ value: String) -> String {
+        let data = try! JSONSerialization.data(withJSONObject: ["salt-\(name)", name, value])
+        return data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    private func sdIssuer(disclosures: [String]) -> String {
+        let hashes = disclosures.map(SdJwtDisclosureDigest.sha256Base64Url)
+        let data = try! JSONSerialization.data(withJSONObject: ["_sd": hashes])
+        let payload = data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return "e.\(payload).s"
+    }
+
+    /// A single matched query with a plain (non-ZK) mdoc candidate: consent
+    /// retains the complete namespace-qualified claim paths for signing.
+    func testConsentedSelections_preservesFullClaimPaths() {
         let cred = makeCredential(id: 42)
         let matchResults = [
             CredentialMatcher.MatchResult(
@@ -51,7 +71,10 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
         let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [42])
 
         XCTAssertEqual(selections, [
-            ConsentedSelection(queryId: "pid-query", credentialId: "42", claims: ["given_name", "family_name"]),
+            ConsentedSelection(queryId: "pid-query", credentialId: "42", claims: [
+                encodedPath("eu.europa.ec.eudi.pid.1", "given_name"),
+                encodedPath("eu.europa.ec.eudi.pid.1", "family_name"),
+            ]),
         ])
     }
 
@@ -75,8 +98,12 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
         let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [1, 2])
 
         XCTAssertEqual(selections, [
-            ConsentedSelection(queryId: "pid-query", credentialId: "1", claims: ["given_name"]),
-            ConsentedSelection(queryId: "mdl-query", credentialId: "2", claims: ["document_number"]),
+            ConsentedSelection(queryId: "pid-query", credentialId: "1", claims: [
+                encodedPath("eu.europa.ec.eudi.pid.1", "given_name"),
+            ]),
+            ConsentedSelection(queryId: "mdl-query", credentialId: "2", claims: [
+                encodedPath("org.iso.18013.5.1", "document_number"),
+            ]),
         ])
     }
 
@@ -90,14 +117,58 @@ final class SirosWalletCredentialSelectionTests: XCTestCase {
                 queryId: "q", format: "mso_mdoc", candidates: [cred],
                 requestedClaims: [
                     ["eu.europa.ec.eudi.pid.1", "given_name"],
-                    ["some.other.ns", "given_name"],
+                    ["eu.europa.ec.eudi.pid.1", "given_name"],
                 ]
             ),
         ]
 
         let selections = SirosWallet.consentedSelections(matchResults: matchResults, selectedIds: [7])
 
-        XCTAssertEqual(selections.first?.claims, ["given_name"])
+        XCTAssertEqual(selections.first?.claims, [encodedPath("eu.europa.ec.eudi.pid.1", "given_name")])
+    }
+
+    func testConsentedSelections_explicitEmptyClaimChoiceStaysEmpty() {
+        let cred = makeCredential(id: 7, format: "dc+sd-jwt")
+        let results = [CredentialMatcher.MatchResult(
+            queryId: "q", format: "dc+sd-jwt", candidates: [cred],
+            requestedClaims: [["given_name"]]
+        )]
+        let converted = SirosWallet.consentedSelections(
+            matchResults: results,
+            userSelections: [PresentationSelection(credentialId: 7, claimPaths: [])]
+        )
+        XCTAssertTrue(converted.valid)
+        XCTAssertEqual(converted.selections.first?.claims, [])
+    }
+
+    /// Security audit fix, end to end from the listener's claim answer through
+    /// the consent record and SD-JWT presentation assembly: a toggled-off claim
+    /// is absent from the final VP token, not merely hidden in the UI summary.
+    func testDeselectedClaimIsAbsentFromFinalVpToken() throws {
+        let cred = makeCredential(id: 7, format: "dc+sd-jwt")
+        let results = [CredentialMatcher.MatchResult(
+            queryId: "q", format: "dc+sd-jwt", candidates: [cred],
+            requestedClaims: [["given_name"], ["ssn"]]
+        )]
+        let selectedPath = try DcqlClaimPath(names: ["given_name"])
+        let converted = SirosWallet.consentedSelections(
+            matchResults: results,
+            userSelections: [PresentationSelection(credentialId: 7, claimPaths: [selectedPath])]
+        )
+        XCTAssertTrue(converted.valid)
+        let record = ConsentRecord(selections: converted.selections)
+        let claims = try XCTUnwrap(record.claims(queryId: "q", credentialId: "7"))
+
+        let given = sdDisclosure("given_name", "Ada")
+        let ssn = sdDisclosure("ssn", "secret")
+        let issuer = sdIssuer(disclosures: [given, ssn])
+        let selected = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer, disclosures: [given, ssn], disclosedClaims: Array(claims)
+        )
+        let vpToken = ([issuer] + selected).joined(separator: "~") + "~"
+
+        XCTAssertTrue(vpToken.contains(given))
+        XCTAssertFalse(vpToken.contains(ssn), "the deselected claim never reaches the final VP token")
     }
 
     /// No requested claims at all (a `"_default"` fallback query with no
@@ -350,6 +421,7 @@ final class SirosWalletNoMatchingCredentialTests: XCTestCase {
             matchResults: [],
             candidates: candidates,
             selectedIds: selectedIds,
+            consentedSelections: [],
             allSelectedEligible: allSelectedEligible,
             couldHaveConsented: couldHaveConsented
         )
@@ -580,6 +652,25 @@ final class ExpiredCredentialMatchTests: XCTestCase {
             .base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         return "eyJ.\(payload).sig"
+    }
+
+    /// Security audit fix: an integrator that forgot to install the consent
+    /// listener must get no selection, never automatic disclosure of every match.
+    func testMatchAndSelect_withoutConsentListener_selectsNothing() async throws {
+        let e = env()
+        await e.store.save(StoredCredential(
+            id: 1, format: "dc+sd-jwt", raw: jwtRaw(exp: now() + 3600),
+            kid: "k1", expiresAt: now() + 3600, batchId: 1, instanceId: 0
+        ))
+        let all = await e.wallet.getCredentials()
+
+        let selection = await e.wallet.matchAndSelectCredentials(
+            dcqlQuery: nil, allCreds: all, verifierName: nil, trustResult: nil
+        )
+
+        XCTAssertFalse(selection.candidates.isEmpty)
+        XCTAssertTrue(selection.selectedIds.isEmpty)
+        XCTAssertFalse(selection.couldHaveConsented)
     }
 
     func testWmpMatchRequest_doesNotOfferExpiredCredentials() async throws {

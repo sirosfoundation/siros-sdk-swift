@@ -2,73 +2,118 @@
 
 import Foundation
 import XCTest
+import SirosCredentials
 @testable import SirosKeystore
 
-/// Pure Swift, no CryptoKit - unlike `JweKeystore`/`WscdKeystoreAdapter`'s own `signVpToken` tests, this runs (and
-/// is actually verified) on Linux too. Covers the nil-vs-empty decision `SdJwtDisclosureSelection.select` makes on
-/// behalf of both keystores (review finding, go-wallet-backend#502): see its doc comment.
 final class SdJwtDisclosureSelectionTests: XCTestCase {
-    func testNilDisclosedClaimsSkipsTheFilterEntirely() {
-        var filterCalls = 0
-        let result = SdJwtDisclosureSelection.select(["a", "b"], disclosedClaims: nil) { ds, claims in
-            filterCalls += 1
-            return []
-        }
-        XCTAssertEqual(result, ["a", "b"], "nil means no filter was given at all - disclose everything")
-        XCTAssertEqual(filterCalls, 0, "a nil disclosedClaims must never even reach the filter - it already means 'disclose all'")
-    }
-
-    /// Review finding (first pass): a non-nil EMPTY `disclosedClaims` used to take the SAME shortcut as `nil`
-    /// (disclose everything).
-    func testNonNilEmptyDisclosedClaimsSelectsNothing() {
-        let result = SdJwtDisclosureSelection.select(["a", "b"], disclosedClaims: []) { _, _ in
-            XCTFail("an explicit empty array must never reach a fail-open filter")
-            return ["a", "b"]
-        }
-        XCTAssertEqual(result, [], "disclosing zero claims when explicitly asked for zero")
-    }
-
-    /// Review finding (second pass, go-wallet-backend#502): short-circuiting on `disclosedClaims == nil` alone is
-    /// not enough - `filter` must never even be CALLED for an empty list either, because a real filter (like
-    /// `JweKeystore.filterDisclosures`) fails open on a disclosure shape it cannot parse as a named claim (a
-    /// two-element SD-JWT array-disclosure whose value isn't itself a string, e.g. `["salt", {"ssn": "..."}]`) -
-    /// which would leak that disclosure through even with an empty `claimNames`. Reproduces that exact fail-open
-    /// filter here to prove the empty case never reaches it, regardless of what a given `filter` would do with it.
-    func testEmptyDisclosedClaimsNeverReachesAFailOpenFilterEvenForAnUnparseableDisclosure() {
-        // `JweKeystore.filterDisclosures`, reproduced faithfully enough to matter: base64url-decode, parse as a
-        // JSON array, and - the exact shape that leaked - treat a value that isn't itself a `String` (here, an
-        // object, as a two-element SD-JWT array-disclosure's value can be) as "cannot tell", which it answers with
-        // `true`, i.e. included no matter what `claimNames` says.
-        func failOpenFilterLikeJweKeystore(_ disclosures: [String], claimNames: [String]) -> [String] {
-            let requested = Set(claimNames)
-            return disclosures.filter { disclosure in
-                guard let data = Data(base64Encoded: disclosure),
-                      let arr = try? JSONSerialization.jsonObject(with: data) as? [Any],
-                      arr.count >= 2,
-                      let claimName = arr[1] as? String else {
-                    return true // include unparseable disclosures to be safe
-                }
-                return requested.contains(claimName)
-            }
-        }
-        let twoElementValueIsAnObject = Data(#"["salt", {"ssn": "secret"}]"#.utf8).base64EncodedString()
-        let result = SdJwtDisclosureSelection.select(
-            [twoElementValueIsAnObject], disclosedClaims: [],
-            filter: failOpenFilterLikeJweKeystore
+    func testNilDisclosedClaimsSelectsEveryValidDisclosure() throws {
+        let disclosure = try disclosure(["salt", "given_name", "Ada"])
+        let result = try SdJwtDisclosureSelection.select(
+            issuerJwt: try issuerJwt(["_sd": [digest(disclosure)]]),
+            disclosures: [disclosure], disclosedClaims: nil
         )
-        XCTAssertEqual(result, [], "an empty request must win over any filter's fail-open behavior")
+        XCTAssertEqual(result, [disclosure])
     }
 
-    func testNonEmptyDisclosedClaimsIsPassedThroughToTheFilterUnchanged() {
-        var capturedDisclosures: [String]?
-        var capturedClaims: [String]?
-        let result = SdJwtDisclosureSelection.select(["a", "b", "c"], disclosedClaims: ["given_name"]) { ds, claims in
-            capturedDisclosures = ds
-            capturedClaims = claims
-            return ["a"]
-        }
-        XCTAssertEqual(capturedDisclosures, ["a", "b", "c"])
-        XCTAssertEqual(capturedClaims, ["given_name"])
-        XCTAssertEqual(result, ["a"], "the filter's own result is returned unchanged")
+    func testNonNilEmptyDisclosedClaimsSelectsNothing() throws {
+        let disclosure = try disclosure(["salt", "given_name", "Ada"])
+        let result = try SdJwtDisclosureSelection.select(
+            issuerJwt: try issuerJwt(["_sd": [digest(disclosure)]]),
+            disclosures: [disclosure], disclosedClaims: []
+        )
+        XCTAssertEqual(result, [])
+    }
+
+    /// Security audit fix: malformed input is never emitted as an "unknown"
+    /// disclosure, including for an otherwise unrestricted presentation.
+    func testMalformedDisclosureFailsClosed() throws {
+        let valid = try disclosure(["salt", "given_name", "Ada"])
+        XCTAssertThrowsError(try SdJwtDisclosureSelection.select(
+            issuerJwt: try issuerJwt(["_sd": [digest(valid)]]),
+            disclosures: [valid, "not-base64!"], disclosedClaims: nil
+        ))
+        XCTAssertThrowsError(try SdJwtDisclosureSelection.select(
+            issuerJwt: try issuerJwt(["_sd": [digest(valid)]]),
+            disclosures: [valid, try disclosure(["salt"])], disclosedClaims: ["given_name"]
+        ))
+    }
+
+    /// A two-element array disclosure whose value is an object used to bypass
+    /// the named-claim filter. It is now emitted only for its exact array path.
+    func testObjectValuedArrayEntryRequiresAffirmativeArrayPathSelection() throws {
+        let safe = try disclosure(["safe-salt", "safe", "ok"])
+        let sensitive = try disclosure(["array-salt", ["ssn": "secret"]])
+        let issuer = try issuerJwt([
+            "_sd": [digest(safe)],
+            "items": [["...": digest(sensitive)]],
+        ])
+        let unselected = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer, disclosures: [safe, sensitive], disclosedClaims: [path("safe")]
+        )
+        XCTAssertEqual(unselected, [safe])
+
+        let selected = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer, disclosures: [safe, sensitive], disclosedClaims: [path("items", 0)]
+        )
+        XCTAssertEqual(selected, [sensitive])
+    }
+
+    func testNestedSelectionIncludesOnlyRequiredAncestorChain() throws {
+        let street = try disclosure(["street-salt", "street", "High Street"])
+        let address = try disclosure(["address-salt", "address", ["_sd": [digest(street)]]])
+        let otherStreet = try disclosure(["other-salt", "street", "Other Street"])
+        let issuer = try issuerJwt([
+            "_sd": [digest(address), digest(otherStreet)],
+        ])
+
+        let result = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer,
+            disclosures: [address, street, otherStreet],
+            disclosedClaims: [path("address", "street")]
+        )
+
+        XCTAssertEqual(Set(result), Set([address, street]))
+        XCTAssertFalse(result.contains(otherStreet), "a same-named claim at another path is not consented")
+    }
+
+    func testArrayWildcardSelectsEachArrayElementButNoOtherClaim() throws {
+        let first = try disclosure(["first", ["id": 1]])
+        let second = try disclosure(["second", ["id": 2]])
+        let other = try disclosure(["other", "secret", "value"])
+        let issuer = try issuerJwt([
+            "items": [["...": digest(first)], ["...": digest(second)]],
+            "_sd": [digest(other)],
+        ])
+        let wildcard = try DcqlClaimPath(components: [.name("items"), .all]).encoded
+
+        let result = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer, disclosures: [first, second, other], disclosedClaims: [wildcard]
+        )
+
+        XCTAssertEqual(Set(result), Set([first, second]))
+    }
+
+    private func disclosure(_ array: [Any]) throws -> String {
+        try encode(JSONSerialization.data(withJSONObject: array))
+    }
+
+    private func issuerJwt(_ payload: [String: Any]) throws -> String {
+        "e.\(try encode(JSONSerialization.data(withJSONObject: payload))).s"
+    }
+
+    private func path(_ components: Any...) throws -> String {
+        let data = try JSONSerialization.data(withJSONObject: components)
+        return try DcqlClaimPath.decode(String(decoding: data, as: UTF8.self)).encoded
+    }
+
+    private func digest(_ disclosure: String) -> String {
+        SdJwtDisclosureDigest.sha256Base64Url(disclosure)
+    }
+
+    private func encode(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 }

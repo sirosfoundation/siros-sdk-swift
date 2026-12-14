@@ -104,6 +104,19 @@ final class SvgTemplateRendererTests: XCTestCase {
         XCTAssertEqual(SvgTemplateRenderer.substitute(template, claims: claims), #"<image href="-"/>"#)
     }
 
+    func testSanitizeRejectsActiveContentAndExpandedTemplates() {
+        let expanded = Data(repeating: 0x41, count: LogoSanitizer.maxDecodedBytes + 1)
+        guard case .failure(.tooLarge) = SvgTemplateRenderer.sanitize(expanded, claims: []) else {
+            return XCTFail("oversized template accepted")
+        }
+        #if canImport(ImageIO)
+        let active = Data("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>".utf8)
+        guard case .failure(.activeContent) = SvgTemplateRenderer.sanitize(active, claims: []) else {
+            return XCTFail("active SVG reached the renderer")
+        }
+        #endif
+    }
+
     func testRealDc4euDiplomaTemplateSubstitutesCorrectly() {
         // Reproduces the actual live template fetched from the diploma VCTM
         // during manual verification of the Kotlin SDK.

@@ -33,7 +33,7 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
     /// tests run on Linux as well as on Apple platforms: nothing here signs or
     /// unwraps anything, and the Kotlin original they mirror runs on the JVM.
     private func makeWallet() -> SirosWallet {
-        let config = WalletConfig(backendUrl: "https://example.invalid")
+        let config = WalletConfig(backendUrl: "https://example.invalid", allowNoPdpIssuance: true)
         let wallet = SirosWallet(
             config: config,
             authProvider: StubAuthProvider(),
@@ -41,6 +41,7 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
             accountRegistry: .inMemory()
         )
         XCTAssertNotNil(wallet)
+        wallet?.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         return wallet!
     }
 
@@ -189,13 +190,23 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
         XCTAssertNil(reason)
     }
 
-    func testAcceptsWhenNoMetadataWasResolvedToCheck() async {
-        // Nothing was applied, so nothing was tampered with.
-        let w = makeWallet()
+    func testRefusesWhenPinnedMetadataCannotBeResolved() async {
+        let store = InMemoryCredentialStore()
+        let config = WalletConfig(backendUrl: "https://example.invalid", credentialStore: store)
+        let w = SirosWallet(config: config, authProvider: StubAuthProvider(), keystore: StubKeystoreManager(), accountRegistry: .inMemory())!
         w.activeVctmDocument = nil
         let raw = sdJwt(vct: "urn:eudi:pid:1", integrity: digest(of: #"{"vct":"urn:eudi:pid:1"}"#))
-        let reason = await w.verifyVctIntegrity(format: "dc+sd-jwt", payload: payload(raw), offer: w.activeOffer, document: w.activeVctmDocument).reason
-        XCTAssertNil(reason)
+        let reason = await w.verifyVctIntegrity(format: "dc+sd-jwt", payload: payload(raw), offer: nil, document: nil).reason
+        XCTAssertNotNil(reason, "a declared integrity pin must never fail open")
+
+        let outcome = await w.storeIssuedCredential(
+            credentialResult(format: "dc+sd-jwt", credential: raw), index: 0, flowId: "flow-pin",
+            offer: nil, vctm: nil, vctmDocument: nil, attestedKeyIds: nil, batchId: 91
+        )
+        XCTAssertFalse(outcome.stored)
+        XCTAssertNotNil(outcome.failureReason)
+        let stored = await store.getAll()
+        XCTAssertTrue(stored.isEmpty, "an unverifiable credential must not be stored or acknowledged")
     }
 
     // MARK: - re-resolution against the pin
@@ -303,9 +314,10 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
     func testAnIssuanceInFlightDuringAWipeDoesNotRestoreItsCredential() async {
         let store = InMemoryCredentialStore()
         let w = SirosWallet(
-            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store),
+            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store, allowNoPdpIssuance: true),
             authProvider: StubAuthProvider(), keystore: StubKeystoreManager(), accountRegistry: .inMemory()
         )!
+        w.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         let issuers = displayDocument("urn:eudi:pid:1", displayName: "PID")
         let staleDocument = displayDocument("urn:eudi:pid:1", displayName: "PID (old)")
         let parked = FetchPause()
@@ -339,9 +351,10 @@ final class SirosWalletIssuedTypeTests: XCTestCase {
     func testABatchOvertakenByAWipeStoresNoCredentialAtAll() async throws {
         let store = InMemoryCredentialStore()
         let w = SirosWallet(
-            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store),
+            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store, allowNoPdpIssuance: true),
             authProvider: StubAuthProvider(), keystore: StubKeystoreManager(), accountRegistry: .inMemory()
         )!
+        w.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         let issuers = displayDocument("urn:eudi:pid:1", displayName: "PID")
         let staleDocument = displayDocument("urn:eudi:pid:1", displayName: "PID (old)")
         let parked = FetchPause()

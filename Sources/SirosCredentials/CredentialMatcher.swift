@@ -10,17 +10,24 @@ public enum CredentialMatcher {
         public let format: String?
         public let candidates: [StoredCredential]
         public let requestedClaims: [[String]]
+        /// Lossless paths, including DCQL array indexes and wildcards. New
+        /// consent/signing code must use this rather than `requestedClaims`.
+        public let requestedClaimPaths: [DcqlClaimPath]
 
         public init(
             queryId: String,
             format: String? = nil,
             candidates: [StoredCredential],
-            requestedClaims: [[String]]
+            requestedClaims: [[String]],
+            requestedClaimPaths: [DcqlClaimPath]? = nil
         ) {
             self.queryId = queryId
             self.format = format
             self.candidates = candidates
             self.requestedClaims = requestedClaims
+            self.requestedClaimPaths = requestedClaimPaths ?? requestedClaims.compactMap {
+                try? DcqlClaimPath(names: $0)
+            }
         }
 
         /// The result narrowed to a picked subset of its candidates: the
@@ -34,7 +41,8 @@ public enum CredentialMatcher {
                 queryId: queryId,
                 format: format,
                 candidates: candidates.filter { picked.contains($0.id) },
-                requestedClaims: requestedClaims
+                requestedClaims: requestedClaims,
+                requestedClaimPaths: requestedClaimPaths
             )
         }
     }
@@ -178,7 +186,8 @@ public enum CredentialMatcher {
                     queryId: $0.queryId,
                     format: $0.format,
                     candidates: [],
-                    requestedClaims: $0.requestedClaims
+                    requestedClaims: $0.requestedClaims,
+                    requestedClaimPaths: $0.requestedClaimPaths
                 )
             }
         }
@@ -196,7 +205,8 @@ public enum CredentialMatcher {
                 queryId: result.queryId,
                 format: result.format,
                 candidates: result.candidates.filter { qualifying.contains($0.id) },
-                requestedClaims: result.requestedClaims
+                requestedClaims: result.requestedClaims,
+                requestedClaimPaths: result.requestedClaimPaths
             )
         }
     }
@@ -269,7 +279,8 @@ public enum CredentialMatcher {
         guard let queryId = query["id"] as? String else { return nil }
         let format = query["format"] as? String
         let meta = query["meta"] as? [String: Any]
-        let claims = parseClaims(query["claims"])
+        let claimPaths = parseClaims(query["claims"])
+        let claims = claimPaths.map(\.displayComponents)
 
         let vctValues: Set<String>?
         if let values = meta?["vct_values"] as? [String] {
@@ -290,7 +301,8 @@ public enum CredentialMatcher {
             queryId: queryId,
             format: format,
             candidates: matched,
-            requestedClaims: claims
+            requestedClaims: claims,
+            requestedClaimPaths: claimPaths
         )
     }
 
@@ -321,11 +333,14 @@ public enum CredentialMatcher {
         return credDoctype == doctypeValue
     }
 
-    private static func parseClaims(_ element: Any?) -> [[String]] {
+    private static func parseClaims(_ element: Any?) -> [DcqlClaimPath] {
         guard let array = element as? [[String: Any]] else { return [] }
         return array.compactMap { obj in
-            guard let path = obj["path"] as? [String] else { return nil }
-            return path
+            guard let path = obj["path"] as? [Any],
+                  JSONSerialization.isValidJSONObject(path),
+                  let data = try? JSONSerialization.data(withJSONObject: path),
+                  let encoded = String(data: data, encoding: .utf8) else { return nil }
+            return try? DcqlClaimPath.decode(encoded)
         }
     }
 }

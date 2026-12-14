@@ -149,12 +149,14 @@ public struct CredentialMetadata: Codable, Sendable, Equatable {
 /// A VCTM SVG rendering template reference (VCTM section 6, `rendering.svg_templates`).
 public struct SvgTemplateInfo: Codable, Sendable, Equatable {
     public let uri: String
+    public let uriIntegrity: String?
     public let colorScheme: String?
     public let contrast: String?
     public let orientation: String?
 
-    public init(uri: String, colorScheme: String? = nil, contrast: String? = nil, orientation: String? = nil) {
+    public init(uri: String, uriIntegrity: String? = nil, colorScheme: String? = nil, contrast: String? = nil, orientation: String? = nil) {
         self.uri = uri
+        self.uriIntegrity = uriIntegrity
         self.colorScheme = colorScheme
         self.contrast = contrast
         self.orientation = orientation
@@ -162,6 +164,7 @@ public struct SvgTemplateInfo: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case uri, contrast
+        case uriIntegrity = "uri#integrity"
         case colorScheme = "color_scheme"
         case orientation
     }

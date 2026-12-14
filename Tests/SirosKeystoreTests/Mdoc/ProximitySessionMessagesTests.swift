@@ -190,4 +190,23 @@ final class BleMessageChunkerTests: XCTestCase {
         XCTAssertNil(reassembler.feed([0x01, 9, 9]))
         XCTAssertEqual(reassembler.feed([0x00, 8]), [9, 9, 8])
     }
+
+    func testReassembler_resetsOnByteChunkAndTimeOverflow() {
+        let bounded = BleMessageChunker.Reassembler(maximumMessageSize: 8, maximumChunkCount: 2)
+        XCTAssertNil(bounded.feed([0x01] + Array(repeating: 1, count: 8)))
+        XCTAssertNil(bounded.feed([0x01, 2]), "one byte beyond the cap must discard the partial message")
+        XCTAssertEqual(bounded.feed([0x00, 9]), [9], "overflow must release all buffered bytes")
+
+        XCTAssertNil(bounded.feed([0x01]))
+        XCTAssertNil(bounded.feed([0x01]))
+        XCTAssertNil(bounded.feed([0x01]), "empty continuations must not bypass the chunk-count cap")
+        XCTAssertEqual(bounded.feed([0x00, 7]), [7])
+
+        var now = Date(timeIntervalSince1970: 100)
+        let timed = BleMessageChunker.Reassembler(maximumEstablishmentDuration: 10, now: { now })
+        XCTAssertNil(timed.feed([0x01, 1]))
+        now.addTimeInterval(11)
+        XCTAssertNil(timed.feed([0x01, 2]), "an establishment that never completes must expire")
+        XCTAssertEqual(timed.feed([0x00, 3]), [3])
+    }
 }

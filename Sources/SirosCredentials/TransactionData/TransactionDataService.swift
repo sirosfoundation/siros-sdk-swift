@@ -137,9 +137,12 @@ public final class TransactionDataService: @unchecked Sendable {
             // 8. Display and consent. No handler: the transaction cannot be shown.
             guard let handler = consentHandler else { throw TransactionDataError(.noConsentHandler) }
             let firstQueryId = validated.entries.first?.credentialIds.first ?? ""
-            let attributes: [TransactionConsentAttributes] = request.credentials.compactMap { credential in
+            let attributes: [TransactionConsentAttributes] = try request.credentials.compactMap { credential in
                 guard boundQueryIds.contains(credential.queryId) || context.disclosedClaims[credential.queryId] != nil else { return nil }
-                return TransactionConsentAttributes(credentialName: label(credential.queryId), claims: context.disclosedClaims[credential.queryId] ?? [])
+                let claims = try (context.disclosedClaims[credential.queryId] ?? []).map {
+                    try DcqlClaimPath.decode($0).displayComponents.joined(separator: ".")
+                }
+                return TransactionConsentAttributes(credentialName: label(credential.queryId), claims: claims)
             } + context.additionalAttributes
             // Every string the user is shown must be safe, whoever supplied it.
             // A blank verifier cannot identify who is asking: refuse before anything is shown.

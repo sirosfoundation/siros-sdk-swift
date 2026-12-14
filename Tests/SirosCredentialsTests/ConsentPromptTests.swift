@@ -285,10 +285,18 @@ final class ConsentPromptTests: XCTestCase {
                 group.addTask { prompt.current?.answer(true) }
                 group.addTask { prompt.dismiss() }
             }
-            // late installers may still be pending: end the round by declining until every asker resumed
+            // Late installers may still become pending after the first dismissal. Keep retiring them while awaiting
+            // the askers: one dismissal can otherwise leave a later asker's continuation suspended for this test's
+            // whole timeout, which is expected prompt behaviour rather than a missed resume.
             try await Task.sleep(nanoseconds: 40_000_000)
-            prompt.dismiss()
+            let retireLateQuestions = Task {
+                while !Task.isCancelled {
+                    prompt.dismiss()
+                    try? await Task.sleep(nanoseconds: 1_000_000)
+                }
+            }
             for task in tasks { _ = await value(task) }
+            retireLateQuestions.cancel()
             prompt.dismiss()
             // Quiesce: wait for in-flight deliveries to finish
             try await Task.sleep(nanoseconds: 30_000_000)

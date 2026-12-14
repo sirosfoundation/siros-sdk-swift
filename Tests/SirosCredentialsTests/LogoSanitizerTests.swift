@@ -1018,6 +1018,8 @@ final class LogoRemoteSvgTests: XCTestCase {
         }
     }
 
+    private let publicResolver: PublicHostPolicy.Resolver = { _ in ["93.184.216.34"] }
+
     override func setUp() { StubProtocol.reset() }
     override func tearDown() { StubProtocol.reset() } // also invalidates any still-pending delayed callbacks
 
@@ -1041,8 +1043,8 @@ final class LogoRemoteSvgTests: XCTestCase {
         StubProtocol.status = 200; StubProtocol.type = "image/svg+xml"
         StubProtocol.body = Data("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8'/></svg>".utf8)
         let url = URL(string: "https://example.org/logo.svg")!
-        guard case .success(.image) = await LogoSanitizer.fetchAndSanitize(url, session: session) else { return XCTFail() }
-        let cache = LogoCache(session: session)
+        guard case .success(.image) = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: publicResolver) else { return XCTFail() }
+        let cache = LogoCache(session: session, resolver: publicResolver)
         let viaCache = await cache.resolve("https://example.org/logo.svg")
         guard case .image? = viaCache else { return XCTFail("cache must resolve remote svg to an image") }
     }
@@ -1051,8 +1053,8 @@ final class LogoRemoteSvgTests: XCTestCase {
         StubProtocol.status = 200; StubProtocol.type = "image/svg+xml"
         StubProtocol.body = Data("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>".utf8)
         let url = URL(string: "https://example.org/logo.svg")!
-        if case .failure(.activeContent) = await LogoSanitizer.fetchAndSanitize(url, session: session) {} else { XCTFail() }
-        let cache = LogoCache(session: session)
+        if case .failure(.activeContent) = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: publicResolver) {} else { XCTFail() }
+        let cache = LogoCache(session: session, resolver: publicResolver)
         let viaCache = await cache.resolve("https://example.org/logo.svg")
         XCTAssertNil(viaCache)
     }
@@ -1060,16 +1062,16 @@ final class LogoRemoteSvgTests: XCTestCase {
     func testRemoteHttpErrorOrHtmlRefused() async {
         let url = URL(string: "https://example.org/logo.svg")!
         StubProtocol.status = 404; StubProtocol.type = "image/svg+xml"; StubProtocol.body = Data("<svg/>".utf8)
-        if case .failure = await LogoSanitizer.fetchAndSanitize(url, session: session) {} else { XCTFail("404") }
+        if case .failure = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: publicResolver) {} else { XCTFail("404") }
         StubProtocol.status = 200; StubProtocol.type = "text/html"
-        if case .failure(.unsupportedMediaType) = await LogoSanitizer.fetchAndSanitize(url, session: session) {} else { XCTFail("html") }
+        if case .failure(.unsupportedMediaType) = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: publicResolver) {} else { XCTFail("html") }
     }
 
     private let okSvg = Data("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8'/></svg>".utf8)
 
     // (2) https logos are decided by the response, not the file name
     func testExtensionlessHttpsSvgAndRasterLogosAreSanitizedByContentType() async {
-        let cache = LogoCache(session: session)
+        let cache = LogoCache(session: session, resolver: publicResolver)
         StubProtocol.type = "image/svg+xml"; StubProtocol.body = okSvg
         let svgLogo = await cache.resolve("https://example.org/logo")
         guard case .image? = svgLogo else { return XCTFail("extensionless svg must render") }
@@ -1094,20 +1096,20 @@ final class LogoRemoteSvgTests: XCTestCase {
     // (1) a fetched SVG without Content-Type
     func testFetchedSvgWithoutContentTypeIsStillSanitized() async {
         StubProtocol.type = ""; StubProtocol.body = okSvg
-        guard case .success(.image) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/logo")!, session: session) else { return XCTFail() }
+        guard case .success(.image) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/logo")!, session: session, resolver: publicResolver) else { return XCTFail() }
         StubProtocol.body = Data("<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>".utf8)
-        if case .failure(.activeContent) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/logo")!, session: session) {} else { XCTFail() }
+        if case .failure(.activeContent) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/logo")!, session: session, resolver: publicResolver) {} else { XCTFail() }
     }
 
     // (2) transport errors keep their meaning
     func testTimeoutAndTransportErrorsAreNotReportedAsUndecodable() async {
         let url = URL(string: "https://example.org/logo.svg")!
         StubProtocol.failWith = .timedOut
-        if case .failure(.timedOut) = await LogoSanitizer.fetchAndSanitize(url, session: session) {} else { XCTFail("timedOut") }
+        if case .failure(.timedOut) = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: publicResolver) {} else { XCTFail("timedOut") }
         StubProtocol.failWith = .notConnectedToInternet
-        if case .failure(.networkFailure) = await LogoSanitizer.fetchAndSanitize(url, session: session) {} else { XCTFail("offline") }
+        if case .failure(.networkFailure) = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: publicResolver) {} else { XCTFail("offline") }
         StubProtocol.failWith = nil; StubProtocol.status = 503
-        if case .failure(.networkFailure) = await LogoSanitizer.fetchAndSanitize(url, session: session) {} else { XCTFail("503") }
+        if case .failure(.networkFailure) = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: publicResolver) {} else { XCTFail("503") }
         XCTAssertTrue(LogoRejection.timedOut.isTransient); XCTAssertTrue(LogoRejection.networkFailure.isTransient)
         for definitive in [LogoRejection.undecodable, .activeContent, .tooLarge, .unsupportedMediaType, .invalidSvg, .platformUnsupported] {
             XCTAssertFalse(definitive.isTransient, "\(definitive)")
@@ -1116,7 +1118,7 @@ final class LogoRemoteSvgTests: XCTestCase {
 
     // (3) only permanent outcomes are cached
     func testTransientFailuresAreNotCachedButDefinitiveOnesAre() async {
-        let cache = LogoCache(session: session)
+        let cache = LogoCache(session: session, resolver: publicResolver)
         let uri = "https://example.org/logo.svg"
         StubProtocol.failWith = .notConnectedToInternet
         let offline = await cache.resolve(uri)
@@ -1148,10 +1150,10 @@ final class LogoRemoteSvgTests: XCTestCase {
     func testFetchRejectsUserinfoWithoutRequest() async {
         StubProtocol.body = okSvg
         let url = URL(string: "https://user:pw@example.org/logo.svg")!
-        if case .failure(.invalidRemoteUrl) = await LogoSanitizer.fetchAndSanitize(url, session: session) {} else { XCTFail() }
-        if case .failure(.invalidRemoteUrl) = await LogoSanitizer.fetchAndSanitize(URL(string: "http://example.org/l.svg")!, session: session) {} else { XCTFail() }
+        if case .failure(.invalidRemoteUrl) = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: publicResolver) {} else { XCTFail() }
+        if case .failure(.invalidRemoteUrl) = await LogoSanitizer.fetchAndSanitize(URL(string: "http://example.org/l.svg")!, session: session, resolver: publicResolver) {} else { XCTFail() }
         XCTAssertEqual(StubProtocol.requested, [], "no request may leave")
-        let cache = LogoCache(session: session)
+        let cache = LogoCache(session: session, resolver: publicResolver)
         let viaCache = await cache.resolve("https://user:pw@example.org/logo.svg")
         XCTAssertNil(viaCache)
         XCTAssertEqual(StubProtocol.requested, [])
@@ -1161,27 +1163,41 @@ final class LogoRemoteSvgTests: XCTestCase {
     func testRedirectToHttpOrUserinfoNotFollowed() async {
         StubProtocol.body = okSvg
         StubProtocol.redirects = ["https://example.org/a.svg": "http://example.org/b.svg"]
-        if case .failure = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session) {} else { XCTFail("http redirect followed") }
+        if case .failure = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session, resolver: publicResolver) {} else { XCTFail("http redirect followed") }
         XCTAssertEqual(StubProtocol.requested, ["https://example.org/a.svg"], "redirect target must never be requested")
 
         StubProtocol.reset(); StubProtocol.body = okSvg
         StubProtocol.redirects = ["https://example.org/a.svg": "https://u:p@example.org/b.svg"]
-        if case .failure = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session) {} else { XCTFail("userinfo redirect followed") }
+        if case .failure = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session, resolver: publicResolver) {} else { XCTFail("userinfo redirect followed") }
         XCTAssertEqual(StubProtocol.requested, ["https://example.org/a.svg"])
     }
 
-    func testRedirectToHttpsStillFollowed() async {
+    func testRedirectToHttpsIsAlsoRefusedBeforeTargetRequest() async {
         StubProtocol.body = okSvg
         StubProtocol.redirects = ["https://example.org/a.svg": "https://cdn.example.org/b.svg"]
-        guard case .success(.image) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session) else { return XCTFail() }
-        XCTAssertEqual(StubProtocol.requested, ["https://example.org/a.svg", "https://cdn.example.org/b.svg"])
+        if case .failure = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session, resolver: publicResolver) {} else {
+            return XCTFail("no redirect target is contacted")
+        }
+        XCTAssertEqual(StubProtocol.requested, ["https://example.org/a.svg"])
+    }
+
+    func testLoopbackPrivateAndPrivatelyResolvedHostsAreRefusedBeforeRequest() async {
+        for text in ["https://127.0.0.1/logo", "https://10.0.0.2/logo", "https://169.254.169.254/latest", "https://[::1]/logo"] {
+            let result = await LogoSanitizer.fetchAndSanitize(URL(string: text)!, session: session, resolver: publicResolver)
+            guard case .failure(.invalidRemoteUrl) = result else { return XCTFail("accepted \(text): \(result)") }
+        }
+        let privateDns = await LogoSanitizer.fetchAndSanitize(
+            URL(string: "https://example.org/logo")!, session: session, resolver: { _ in ["127.0.0.1"] }
+        )
+        guard case .failure(.invalidRemoteUrl) = privateDns else { return XCTFail("private DNS answer accepted") }
+        XCTAssertEqual(StubProtocol.requested, [])
     }
 
     // (3) cap is enforced on Content-Length and while streaming
     func testDeclaredContentLengthOverCapRefusedBeforeReading() async {
         StubProtocol.body = okSvg // small and valid: only the header gives it away
         StubProtocol.declaredLength = LogoSanitizer.maxDecodedBytes + 1
-        if case .failure(.tooLarge) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session) {} else { XCTFail() }
+        if case .failure(.tooLarge) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session, resolver: publicResolver) {} else { XCTFail() }
     }
 
     /// Demand-driven: counts how many bytes the consumer actually pulled.
@@ -1217,7 +1233,7 @@ final class LogoRemoteSvgTests: XCTestCase {
         StubProtocol.body = okSvg
         StubProtocol.declaredLength = 10_000_000
         StubProtocol.trickleChunks = 200 // 10 s of body if nobody cancels
-        if case .failure(.tooLarge) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session) {} else { XCTFail() }
+        if case .failure(.tooLarge) = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session, resolver: publicResolver) {} else { XCTFail() }
         let stopped = await waitUntil { StubProtocol.stopLoadingCalls > 0 }
         XCTAssertTrue(stopped, "URLSessionTask must be cancelled")
         XCTAssertLessThan(StubProtocol.chunksSent, 100, "body must stop flowing")
@@ -1226,7 +1242,7 @@ final class LogoRemoteSvgTests: XCTestCase {
     func testNon2xxCancelsTheDownload() async {
         StubProtocol.status = 500
         StubProtocol.trickleChunks = 200
-        if case .failure = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session) {} else { XCTFail() }
+        if case .failure = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session, resolver: publicResolver) {} else { XCTFail() }
         let stopped = await waitUntil { StubProtocol.stopLoadingCalls > 0 }
         XCTAssertTrue(stopped)
         XCTAssertLessThan(StubProtocol.chunksSent, 100)
@@ -1236,7 +1252,7 @@ final class LogoRemoteSvgTests: XCTestCase {
     func testSlowTrickleHitsWallClockTimeout() async {
         StubProtocol.trickleChunks = 400 // 20 s at 50 ms; each byte resets URLSession's idle timer
         let t0 = Date()
-        let r = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session, timeout: 0.6)
+        let r = await LogoSanitizer.fetchAndSanitize(URL(string: "https://example.org/a.svg")!, session: session, timeout: 0.6, resolver: publicResolver)
         let elapsed = Date().timeIntervalSince(t0)
         if case .failure(.timedOut) = r {} else { XCTFail("expected timedOut, got \(r)") }
         XCTAssertLessThan(elapsed, 3, "deadline must fire while awaiting the next byte")
@@ -1248,7 +1264,7 @@ final class LogoRemoteSvgTests: XCTestCase {
     func testConcurrentResolvesShareOneDownload() async {
         StubProtocol.body = okSvg
         StubProtocol.delay = 0.4
-        let cache = LogoCache(session: session)
+        let cache = LogoCache(session: session, resolver: publicResolver)
         let uri = "https://example.org/shared.svg"
         let results = await withTaskGroup(of: DisplayLogo?.self) { g in
             for _ in 0..<6 { g.addTask { await cache.resolve(uri) } }
@@ -1264,7 +1280,7 @@ final class LogoRemoteSvgTests: XCTestCase {
     func testCancelledWaiterDoesNotPoisonSharedFlight() async {
         StubProtocol.body = okSvg
         StubProtocol.delay = 0.5
-        let cache = LogoCache(session: session)
+        let cache = LogoCache(session: session, resolver: publicResolver)
         let uri = "https://example.org/shared.svg"
         let a = Task { await cache.resolve(uri) }
         let b = Task { await cache.resolve(uri) }
@@ -1284,7 +1300,7 @@ final class LogoRemoteSvgTests: XCTestCase {
     func testCancelledResolveIsNotCached() async {
         StubProtocol.body = okSvg
         StubProtocol.delay = 3 // far longer than the test: a normal finish cannot masquerade as a cancel
-        let cache = LogoCache(session: session)
+        let cache = LogoCache(session: session, resolver: publicResolver)
         let uri = "https://example.org/slow.svg"
         let task = Task { await cache.resolve(uri) }
         let started = await waitUntil { StubProtocol.requested.count == 1 }

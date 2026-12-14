@@ -184,7 +184,7 @@ public final class MddlSchemaFetcher: @unchecked Sendable {
             } else {
                 body = try await fetchWithUrlSession(url)
             }
-            guard let body else { return nil }
+            guard let body, body.utf8.count <= 256 * 1024 else { return nil }
             return parseMddlSchema(body)
         } catch {
             #if canImport(os)
@@ -195,16 +195,8 @@ public final class MddlSchemaFetcher: @unchecked Sendable {
     }
 
     private func fetchWithUrlSession(_ urlString: String) async throws -> String? {
-        guard let url = URL(string: urlString) else { return nil }
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = 10
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              httpResponse.statusCode == 200 else {
-            return nil
-        }
+        guard let url = URL(string: urlString),
+              let data = await SecureDocumentFetcher().fetch(url, maxBytes: 256 * 1024) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 }

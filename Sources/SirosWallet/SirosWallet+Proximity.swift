@@ -40,9 +40,12 @@ extension SirosWallet {
         guard let credBytes = CredentialUtils.base64UrlDecode(credential.raw) else {
             throw SirosError.wallet(message: "Credential \(credentialId) has malformed base64url raw data")
         }
+        let allowedClaims = try PresentationDisclosurePolicy.allowedClaims(
+            credential: credential, requestedClaims: disclosedClaims
+        )
         let response = try await keystore.signMdocPresentationForProximity(
             credentialBytes: credBytes,
-            disclosedClaims: disclosedClaims,
+            disclosedClaims: allowedClaims,
             sessionTranscriptBytes: sessionTranscriptBytes,
             kid: credential.kid
         )

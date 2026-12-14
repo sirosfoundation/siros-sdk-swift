@@ -146,16 +146,22 @@ public enum LogoSanitizer {
     /// the same way; a non-2xx answer, wrong content type, or more than
     /// `maxDecodedBytes` (checked on Content-Length and while streaming, so
     /// the body is never buffered past the cap) is a rejection.
-    public static func fetchAndSanitize(_ url: URL, session: URLSession = .shared,
-                                         timeout: TimeInterval = fetchTimeout) async -> Result<DisplayLogo, LogoRejection> {
-        guard let url = validatedRemoteUrl(url.absoluteString) else { return .failure(.invalidRemoteUrl) }
+    public static func fetchAndSanitize(
+        _ url: URL,
+        session: URLSession? = nil,
+        timeout: TimeInterval = fetchTimeout,
+        resolver: @escaping PublicHostPolicy.Resolver = PublicHostPolicy.systemResolver
+    ) async -> Result<DisplayLogo, LogoRejection> {
+        guard let url = validatedRemoteUrl(url.absoluteString), let host = url.host else { return .failure(.invalidRemoteUrl) }
         guard let timeout = effectiveTimeout(timeout) else { return .failure(.invalidTimeout) }
+        guard await PublicHostPolicy.isAllowed(host: host, resolver: resolver) else { return .failure(.invalidRemoteUrl) }
         #if canImport(ImageIO)
+        let fetchSession = session ?? URLSession(configuration: SecureDocumentFetcher.makeConfiguration(timeout: timeout))
         // One wall-clock budget for request AND body: a trickle that keeps
         // URLSession's inactivity timer alive still loses the race.
         return await withTaskGroup(of: Result<DisplayLogo, LogoRejection>.self) { group in
             let policy = RedirectPolicy()
-            group.addTask { await fetchBody(url, session: session, policy: policy, timeout: timeout) }
+            group.addTask { await fetchBody(url, session: fetchSession, policy: policy, timeout: timeout) }
             group.addTask {
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 policy.cancel() // stop the download itself, not just our wait
@@ -226,7 +232,7 @@ public enum LogoSanitizer {
         return out
     }
 
-    /// Redirects are followed only to URLs that pass the same policy as the original.
+    /// Redirects are refused: no attacker-selected second destination is contacted.
     final class RedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         private let lock = NSLock()
         private var task: URLSessionTask?
@@ -247,7 +253,7 @@ public enum LogoSanitizer {
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(request.url.flatMap { LogoSanitizer.validatedRemoteUrl($0.absoluteString) } == nil ? nil : request)
+            completionHandler(nil)
         }
     }
 
@@ -447,7 +453,8 @@ public actor LogoCache {
     /// Number of times the sanitizer actually ran (for tests).
     public private(set) var sanitizeCount = 0
 
-    private let session: URLSession
+    private let session: URLSession?
+    private let resolver: PublicHostPolicy.Resolver
 
     /// One download + rasterization per URI, shared by every concurrent caller.
     private struct Flight {
@@ -458,9 +465,14 @@ public actor LogoCache {
     private var flights: [String: Flight] = [:]
     private var nextFlightId = 0
 
-    public init(capacity: Int = 64, session: URLSession = .shared) {
+    public init(
+        capacity: Int = 64,
+        session: URLSession? = nil,
+        resolver: @escaping PublicHostPolicy.Resolver = PublicHostPolicy.systemResolver
+    ) {
         self.capacity = max(1, capacity)
         self.session = session
+        self.resolver = resolver
     }
 
     /// The sanitized logo, or nil when the URI was rejected (show the issuer initial).
@@ -477,8 +489,9 @@ public actor LogoCache {
             nextFlightId += 1
             let id = nextFlightId
             let session = self.session
+            let resolver = self.resolver
             let task = Task { () -> DisplayLogo? in
-                let fetched = await LogoSanitizer.fetchAndSanitize(url, session: session)
+                let fetched = await LogoSanitizer.fetchAndSanitize(url, session: session, resolver: resolver)
                 if Task.isCancelled { await self.finish(uri, id: id, result: nil, cache: false); return nil }
                 var logo: DisplayLogo?
                 var transient = false

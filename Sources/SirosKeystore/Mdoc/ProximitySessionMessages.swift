@@ -106,9 +106,33 @@ public enum BleMessageChunker {
     /// Accumulates incoming chunks and reports the reassembled message once
     /// the last (`0x00`-prefixed) chunk arrives.
     public final class Reassembler: @unchecked Sendable {
-        private var buffer: [UInt8] = []
+        public static let maximumMessageSize = 2 * 1024 * 1024
 
-        public init() {}
+        private let maximumMessageSize: Int
+        private let maximumChunkCount: Int
+        private let maximumEstablishmentDuration: TimeInterval
+        private let now: () -> Date
+        private var buffer: [UInt8] = []
+        private var chunkCount = 0
+        private var startedAt: Date?
+
+        public init(
+            maximumMessageSize: Int = Reassembler.maximumMessageSize,
+            maximumChunkCount: Int? = nil,
+            maximumEstablishmentDuration: TimeInterval = 30,
+            now: @escaping () -> Date = Date.init
+        ) {
+            self.maximumMessageSize = maximumMessageSize
+            self.maximumChunkCount = maximumChunkCount ?? maximumMessageSize / 16 + 1
+            self.maximumEstablishmentDuration = maximumEstablishmentDuration
+            self.now = now
+        }
+
+        private func reset() {
+            buffer.removeAll(keepingCapacity: false)
+            chunkCount = 0
+            startedAt = nil
+        }
 
         /// Feed one received chunk (including its prefix byte). Returns the
         /// complete message once the last part arrives, nil otherwise.
@@ -127,15 +151,28 @@ public enum BleMessageChunker {
         /// in-progress reassembly, rather than trapping the process, since a
         /// malformed/malicious peer must not be able to crash the app.
         public func feed(_ chunk: [UInt8]) -> [UInt8]? {
+            if chunkCount == 0 {
+                startedAt = now()
+            } else if let startedAt, now().timeIntervalSince(startedAt) > maximumEstablishmentDuration {
+                reset()
+                return nil
+            }
             guard let prefix = chunk.first, prefix == 0x00 || prefix == 0x01 else {
-                buffer = []
+                reset()
+                return nil
+            }
+            chunkCount += 1
+            let payloadSize = chunk.count - 1
+            guard chunkCount <= maximumChunkCount,
+                  payloadSize >= 0, payloadSize <= maximumMessageSize - buffer.count else {
+                reset()
                 return nil
             }
             let isLast = prefix == 0x00
             buffer.append(contentsOf: chunk.dropFirst())
             guard isLast else { return nil }
             let result = buffer
-            buffer = []
+            reset()
             return result
         }
     }

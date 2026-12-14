@@ -614,8 +614,8 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
 
         // See SdJwtDisclosureSelection.select's doc comment for the nil-vs-empty distinction (review finding,
         // go-wallet-backend#502).
-        let selectedDisclosures = SdJwtDisclosureSelection.select(
-            disclosures, disclosedClaims: disclosedClaims, filter: filterDisclosures
+        let selectedDisclosures = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuerJwt, disclosures: disclosures, disclosedClaims: disclosedClaims
         )
 
         // Build SD-JWT presentation (with trailing ~)
@@ -1125,27 +1125,6 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         return dict
     }
 
-    private func filterDisclosures(_ disclosures: [String], claimNames: [String]) -> [String] {
-        disclosures.filter { disclosure in
-            guard let data = Data(base64Encoded: padBase64(disclosure)),
-                  let array = try? JSONSerialization.jsonObject(with: data) as? [Any],
-                  array.count >= 2,
-                  let name = array[1] as? String else {
-                return false
-            }
-            return claimNames.contains(name)
-        }
-    }
-
-    private func padBase64(_ str: String) -> String {
-        var s = str.replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        let remainder = s.count % 4
-        if remainder > 0 {
-            s += String(repeating: "=", count: 4 - remainder)
-        }
-        return s
-    }
 }
 
 #endif // canImport(CryptoKit)

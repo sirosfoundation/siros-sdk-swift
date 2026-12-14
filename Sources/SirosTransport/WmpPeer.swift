@@ -127,7 +127,7 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
     /// burn a nonce-less session first, and ``recreateSession(invitationNonce:)``
     /// a second one after).
     public func connectWithInvitation(
-        authToken: String,
+        authToken: String?,
         invitationNonce: String,
         capabilitiesOffered: [String: AnyCodable]? = nil
     ) async throws {

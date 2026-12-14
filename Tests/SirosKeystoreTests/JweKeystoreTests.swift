@@ -1,6 +1,7 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import XCTest
+import SirosCredentials
 @testable import SirosKeystore
 
 #if canImport(CryptoKit)
@@ -326,10 +327,13 @@ final class JweKeystoreTests: XCTestCase {
         try await keystore.unlock(prfOutput: fakePrfOutput, encryptedContainer: Data(), hkdfSalt: hkdfSalt, hkdfInfo: hkdfInfo)
         let _ = try await keystore.generateKey()
 
-        let issuerJwt = "eyJhbGciOiJFUzI1NiJ9.eyJ0ZXN0IjoxfQ.c2ln"
         let d1 = EncryptedContainer.base64UrlEncode(Data("[\"salt1\",\"given_name\",\"Alice\"]".utf8))
         let d2 = EncryptedContainer.base64UrlEncode(Data("[\"salt2\",\"family_name\",\"Smith\"]".utf8))
         let d3 = EncryptedContainer.base64UrlEncode(Data("[\"salt3\",\"birth_date\",\"2000-01-01\"]".utf8))
+        let issuerPayload = """
+        {"test":1,"_sd":["\(SdJwtDisclosureDigest.sha256Base64Url(d1))","\(SdJwtDisclosureDigest.sha256Base64Url(d2))","\(SdJwtDisclosureDigest.sha256Base64Url(d3))"]}
+        """
+        let issuerJwt = "eyJhbGciOiJFUzI1NiJ9.\(EncryptedContainer.base64UrlEncode(Data(issuerPayload.utf8))).c2ln"
         let credential = "\(issuerJwt)~\(d1)~\(d2)~\(d3)~"
 
         let vpToken = try await keystore.signVpToken(

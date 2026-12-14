@@ -133,8 +133,27 @@ public final class MdocDeviceResponseBuilder: @unchecked Sendable {
 
     private func parseAndFilter(_ disclosedClaims: [String]?) throws -> DocumentMdoc {
         let document = try MdocCbor.parseStoredCredential(credentialBytes)
-        guard let disclosedClaims else { return document }
-        let filteredNameSpaces = filterNamespaces(document.issuerSigned.nameSpaces, disclosedClaims: disclosedClaims)
+        var effectiveClaims = disclosedClaims
+        if document.docType.lowercased().contains("nym_auth") {
+            let prohibited: Set<String> = ["ssc", "psc", "secret_seed", "birth_date"]
+            if let disclosedClaims {
+                for path in try disclosedClaims.map(DcqlClaimPath.decode) {
+                    if case .name(let leaf)? = path.components.last, prohibited.contains(leaf) {
+                        throw KeystoreError.invalidParameter("nym_auth secrets are not disclosable in a raw mdoc presentation")
+                    }
+                }
+            } else {
+                // An unrestricted query excludes the prohibited fields instead
+                // of defaulting to the raw credential's whole contents.
+                effectiveClaims = try document.issuerSigned.nameSpaces.flatMap { namespace, items in
+                    try items.filter { !prohibited.contains($0.item.elementIdentifier) }.map {
+                        try DcqlClaimPath(names: [namespace, $0.item.elementIdentifier]).encoded
+                    }
+                }
+            }
+        }
+        guard let effectiveClaims else { return document }
+        let filteredNameSpaces = try filterNamespaces(document.issuerSigned.nameSpaces, disclosedClaims: effectiveClaims)
         return DocumentMdoc(
             docType: document.docType,
             issuerSigned: IssuerSignedMdoc(nameSpaces: filteredNameSpaces, issuerAuth: document.issuerSigned.issuerAuth)
@@ -149,11 +168,44 @@ public final class MdocDeviceResponseBuilder: @unchecked Sendable {
     private func filterNamespaces(
         _ nameSpaces: [String: [NamespaceItem]],
         disclosedClaims: [String]
-    ) -> [String: [NamespaceItem]] {
-        let disclosed = Set(disclosedClaims)
+    ) throws -> [String: [NamespaceItem]] {
+        let paths = try disclosedClaims.map(DcqlClaimPath.decode)
+        guard paths.allSatisfy({ path in
+            guard path.components.count == 1 || path.components.count == 2,
+                  case .name = path.components[0] else { return false }
+            if path.components.count == 2, case .name = path.components[1] { return true }
+            return path.components.count == 1
+        }) else {
+            throw KeystoreError.invalidParameter("An mdoc disclosure path must be [namespace, elementIdentifier]")
+        }
+        let legacyLeaves = Set(paths.compactMap { path -> String? in
+            guard path.components.count == 1, case .name(let name) = path.components[0] else { return nil }
+            return name
+        })
+        // A legacy one-component signing call is safe only while that element
+        // identifier is globally unique. Consent-produced paths always carry
+        // both components and never take this compatibility branch.
+        for leaf in legacyLeaves {
+            let namespaces = nameSpaces.filter { _, items in
+                items.contains { $0.item.elementIdentifier == leaf }
+            }
+            guard namespaces.count <= 1 else {
+                throw KeystoreError.invalidParameter("Ambiguous mdoc claim '\(leaf)': a full namespace path is required")
+            }
+        }
         var result: [String: [NamespaceItem]] = [:]
         for (namespace, items) in nameSpaces {
-            let kept = items.filter { disclosed.contains($0.item.elementIdentifier) }
+            let kept = items.filter { item in
+                paths.contains { path in
+                    if path.components.count == 1, case .name(let leaf) = path.components[0] {
+                        return legacyLeaves.contains(leaf) && item.item.elementIdentifier == leaf
+                    }
+                    guard path.components.count == 2,
+                          case .name(let requestedNamespace) = path.components[0],
+                          case .name(let element) = path.components[1] else { return false }
+                    return requestedNamespace == namespace && item.item.elementIdentifier == element
+                }
+            }
             if !kept.isEmpty { result[namespace] = kept }
         }
         return result
