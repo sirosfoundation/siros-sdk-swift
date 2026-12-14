@@ -2,10 +2,21 @@
 .build/
 .swiftpm/
 Package.resolved
+# Xcode Cloud never resolves packages itself: it builds the sample app only
+# from this committed file, so it must stay tracked.
+!/SampleApp/SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # Xcode
-*.xcodeproj/
-*.xcworkspace/
+# Generated projects stay ignored, except the path down to the sample app's
+# Package.resolved (git cannot re-include a file inside an ignored directory).
+**/*.xcodeproj/*
+**/*.xcworkspace/*
+!/SampleApp/SirosSampleApp.xcodeproj/project.xcworkspace/
+!/SampleApp/SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/
+/SampleApp/SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/*
+!/SampleApp/SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+/SampleApp/SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
+!/SampleApp/SirosSampleApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 DerivedData/
 xcuserdata/
 

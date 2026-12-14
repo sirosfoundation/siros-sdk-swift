@@ -5,6 +5,16 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.2] - 2026-12-14
+
+### Fixed (sample app)
+
+- **The sample app's bundle resources — the root cause of the App Store Connect icon rejections** (#348, fixes #332; supersedes 0.25.1's plist-only workaround): XcodeGen has no target-level `resources` key, so the project's `resources:` block was **silently dropped** and `Resources/` — the asset catalog, the privacy manifest, the i18n folder — never entered the build; the bundle therefore had no `Assets.car`, no icons, and no actool-injected `CFBundleIconName`. `Resources` is now a `sources:` entry (file-type-driven build-phase placement; `Info.plist` is never copied), and `Resources/i18n` is a folder reference as `L10n` expects, so the bundle now contains `Assets.car`, the 120/152 px icons, `CFBundleIconName`, `i18n/`, and `PrivacyInfo.xcprivacy` (ITMS-90022/90023/90713). 0.25.1's loose-icon belt-and-braces (`Resources/Icons/` + `CFBundleIconFiles`) is removed as superseded by the root fix.
+- `UIApplicationSceneManifest` moves into `project.yml` (only the hand-edited Info.plist carried it, and xcodegen generation overwrote that file); the committed `Info.plist` is now exactly as XcodeGen writes it.
+- `.gitignore`: the sample app's `Package.resolved` is no longer ignored (Xcode Cloud builds only from the committed file), with the generated project's other files still ignored.
+
+No library changes; the SDK artifacts are byte-equivalent to 0.25.0/0.25.1.
+
 ## [0.25.1] - 2026-12-14
 
 ### Fixed (sample app)

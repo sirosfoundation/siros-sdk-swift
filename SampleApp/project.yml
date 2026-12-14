@@ -16,11 +16,18 @@ targets:
   SirosSampleApp:
     type: application
     platform: iOS
+    # XcodeGen has no target-level `resources` key: resources are sources,
+    # placed in the Copy Bundle Resources phase by file type (Info.plist is
+    # never copied). i18n is a folder reference so L10n finds the files under
+    # i18n/ in the bundle.
     sources:
       - Sources
-    resources:
-      - Resources
-      - path: Resources/PrivacyInfo.xcprivacy
+      - path: Resources
+        excludes:
+          - i18n
+      - path: Resources/i18n
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: SirosSDK
         product: EngineAdapterSdk
@@ -60,23 +67,16 @@ targets:
       path: Resources/Info.plist
       properties:
         CFBundleDisplayName: SIROS Sample
+        # actool also writes it under CFBundleIcons from
+        # ASSETCATALOG_COMPILER_APPICON_NAME; stated here so the source plist
+        # carries it too (ITMS-90713).
+        CFBundleIconName: AppIcon
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
-        # The app icon contract (App Store Connect ITMS-90713/90022/90023):
-        # the asset catalog is the primary carrier (ASSETCATALOG_COMPILER_
-        # APPICON_NAME = AppIcon), and these keys + the loose PNGs under
-        # Resources/Icons/ are the belt-and-braces the validator demands
-        # when a build line fails to compile the catalog: CFBundleIconName
-        # names the catalog set, CFBundleIconFiles references the bundle
-        # -root PNGs (Resources/ rides the resources build phase).
-        CFBundleIconName: AppIcon
-        CFBundleIconFiles:
-          - AppIcon-60@2x
-          - AppIcon-60@3x
-          - AppIcon-76@2x
-          - AppIcon-83.5@2x
-        # iPad multitasking requires all four orientations declared
-        # (ITMS-90474); iPhone keeps the usual three (no upside-down).
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # All four are required for iPad multitasking (ITMS-90474).
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -86,7 +86,6 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UILaunchScreen: {}
         CFBundleURLTypes:
           - CFBundleURLSchemes:
               # The app's own authorization callback, then every scheme
