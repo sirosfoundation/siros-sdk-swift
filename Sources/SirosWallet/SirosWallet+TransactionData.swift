@@ -533,11 +533,14 @@ extension SirosWallet {
                       let id = Int64(recorded.credentialId), let cred = allCreds.first(where: { $0.id == id }) else {
                     throw TransactionDataError(.invalidEntry, detail: "the recorded selection cannot be matched to DCQL queries")
                 }
+                let displayClaims = try recorded.claims.map { paths in
+                    try paths.map { try DcqlClaimPath.decode($0).displayComponents.joined(separator: ".") }
+                } ?? []
                 if selection.credentials[queryId] != nil {
                     guard !boundQueries.contains(queryId) else {
                         throw TransactionDataError(.invalidEntry, detail: "more than one credential answers a query the transaction is bound to")
                     }
-                    selection.additional.append(TransactionConsentAttributes(credentialName: Self.consentDisplayName(cred), claims: recorded.claims.map { Array($0) } ?? []))
+                    selection.additional.append(TransactionConsentAttributes(credentialName: Self.consentDisplayName(cred), claims: displayClaims))
                     selection.extraCredentials.append(cred)
                     continue
                 }

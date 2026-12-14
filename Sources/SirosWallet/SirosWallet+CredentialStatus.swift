@@ -634,10 +634,19 @@ private final class ResumeGate: @unchecked Sendable {
 /// Swift concurrency's own timeout machinery, since this runs on whatever
 /// thread `URLSession` calls the delegate back on, not inside a `Task`.
 func hostResolvesToOnlyPublicAddressesBlocking(_ host: String) -> Bool {
+    hostResolvesToOnlyPublicAddressesBlocking(host, resolve: resolveHostBlocking)
+}
+
+/// The resolver is injectable so tests can hold a lookup open deterministically
+/// instead of assuming real DNS cannot beat an effectively-zero timeout.
+func hostResolvesToOnlyPublicAddressesBlocking(
+    _ host: String,
+    resolve: @escaping @Sendable (String) -> Bool
+) -> Bool {
     let semaphore = DispatchSemaphore(value: 0)
     let box = ResultBox(false)
     DispatchQueue.global(qos: .utility).async {
-        box.value = resolveHostBlocking(host)
+        box.value = resolve(host)
         semaphore.signal()
     }
     // Blocked on timeout (review finding, sharper than a mere policy call -

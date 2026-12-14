@@ -105,13 +105,31 @@ final class BleWriteReadyGateTests: XCTestCase {
     /// cancelled on resume and, belt-and-braces, generation-checked.
     func testStaleTimeoutDoesNotHitLaterWaiter() async {
         let gate = BleWriteReadyGate()
-        let first = Task { await gate.wait(timeoutMs: 100) { false } }
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        let firstRegistered = expectation(description: "first waiter registered")
+        firstRegistered.expectedFulfillmentCount = 2
+        let first = Task {
+            await gate.wait(timeoutMs: 100) {
+                firstRegistered.fulfill()
+                return false
+            }
+        }
+        // Creating a Task does not guarantee that it has started. The second
+        // readiness check runs after continuation registration, so waiting for
+        // both checks keeps signalReady from being dropped on a slow runner.
+        await fulfillment(of: [firstRegistered], timeout: 5)
         gate.signalReady()
         let firstOutcome = await first.value
         XCTAssertEqual(firstOutcome, .ready)
 
-        let second = Task { await gate.wait(timeoutMs: Self.longTimeoutMs) { false } }
+        let secondRegistered = expectation(description: "second waiter registered")
+        secondRegistered.expectedFulfillmentCount = 2
+        let second = Task {
+            await gate.wait(timeoutMs: Self.longTimeoutMs) {
+                secondRegistered.fulfill()
+                return false
+            }
+        }
+        await fulfillment(of: [secondRegistered], timeout: 5)
         // Well past the first wait's 100 ms deadline.
         try? await Task.sleep(nanoseconds: 300_000_000)
         gate.signalReady()

@@ -116,7 +116,7 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
         XCTAssertNil(sender.sent.first?.error)
         XCTAssertEqual(sender.sent.first?.vpToken, "vp-token")
         let firstCall = try XCTUnwrap(keystore.signVpTokenCalls.first)
-        XCTAssertEqual(Set(try XCTUnwrap(firstCall)), Set(["given_name", "family_name"]),
+        XCTAssertEqual(Set(try XCTUnwrap(firstCall)), Set(["[\"given_name\"]", "[\"family_name\"]"]),
                        "the recorded claims are disclosed, never the request's")
 
         // A narrowed request: ignored just the same — the user consented to
@@ -125,14 +125,14 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
         await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f3", disclosedClaims: ["given_name"]))
         XCTAssertEqual(keystore.signVpTokenCalls.count, 2)
         let secondCall = try XCTUnwrap(keystore.signVpTokenCalls.last)
-        XCTAssertEqual(Set(try XCTUnwrap(secondCall)), Set(["given_name", "family_name"]))
+        XCTAssertEqual(Set(try XCTUnwrap(secondCall)), Set(["[\"given_name\"]", "[\"family_name\"]"]))
 
         // A request that omits the member entirely: same answer, same record.
         sender = RecordingSender()
         await w.handleSignRequest(engine: sender, msg: try signPresentationMessage(flowId: "f3", disclosedClaims: nil))
         XCTAssertEqual(keystore.signVpTokenCalls.count, 3, "three requests, three identical recorded-claim answers")
         let thirdCall = try XCTUnwrap(keystore.signVpTokenCalls.last)
-        XCTAssertEqual(Set(try XCTUnwrap(thirdCall)), Set(["given_name", "family_name"]))
+        XCTAssertEqual(Set(try XCTUnwrap(thirdCall)), Set(["[\"given_name\"]", "[\"family_name\"]"]))
     }
 
     /// A recorded selection with NO claim-level restriction (a DCQL query with
@@ -198,7 +198,7 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
         await w.handleSignRequest(engine: sender, msg: msg)
 
         XCTAssertNil(sender.sent.first?.error, "the second selection is the flow's whole record - a valid answer exists")
-        XCTAssertEqual(keystore.signVpTokenCalls, [["family_name"]],
+        XCTAssertEqual(keystore.signVpTokenCalls, [["[\"family_name\"]"]],
                        "only credential 8 - the SECOND selection's pick - is presented; credential 7's earlier grant is gone")
     }
 

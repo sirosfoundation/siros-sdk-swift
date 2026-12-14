@@ -134,4 +134,57 @@ final class DeviceRequestParserTests: XCTestCase {
 
         XCTAssertThrowsError(try DeviceRequestParser.parse(bytes))
     }
+
+    /// Security audit fix: the fuzzer found that duplicate decoded CBOR keys
+    /// could reach Swift dictionary construction. Non-minimal lengths make
+    /// these two wire keys different byte strings but the same decoded key.
+    func testParseDuplicateDeviceRequestTextKeyEncodedTwoWaysThrows() {
+        let itemsRequest = CBOR.map([
+            .utf8String("docType"): .utf8String("org.iso.18013.5.1.mDL"),
+            .utf8String("nameSpaces"): .map([:])
+        ]).encode()
+        let docRequest = CBOR.map([
+            .utf8String("itemsRequest"): .tagged(.encodedCBORDataItem, .byteString(itemsRequest))
+        ]).encode()
+        let key = Array("docRequests".utf8)
+        var bytes: [UInt8] = [0xa3]
+        bytes += CBOR.utf8String("version").encode() + CBOR.utf8String("1.0").encode()
+        bytes += [0x6b] + key + [0x81] + docRequest
+        bytes += [0x78, 0x0b] + key + [0x80]
+
+        assertDuplicateKeysRefused(bytes)
+    }
+
+    func testParseDuplicateItemsRequestIntegerKeyEncodedTwoWaysThrows() {
+        var itemsRequest: [UInt8] = [0xa4]
+        itemsRequest += CBOR.utf8String("docType").encode() + CBOR.utf8String("org.iso.18013.5.1.mDL").encode()
+        itemsRequest += CBOR.utf8String("nameSpaces").encode() + CBOR.map([:]).encode()
+        itemsRequest += [0x01, 0xf6]
+        itemsRequest += [0x18, 0x01, 0xf6]
+        let itemsRequestTagged = CBOR.tagged(
+            .encodedCBORDataItem,
+            .byteString(itemsRequest)
+        )
+        let bytes = CBOR.map([
+            .utf8String("version"): .utf8String("1.0"),
+            .utf8String("docRequests"): .array([
+                .map([.utf8String("itemsRequest"): itemsRequestTagged])
+            ])
+        ]).encode()
+
+        assertDuplicateKeysRefused(bytes)
+    }
+
+    private func assertDuplicateKeysRefused(
+        _ bytes: [UInt8],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertThrowsError(try DeviceRequestParser.parse(bytes), file: file, line: line) { error in
+            guard case KeystoreError.invalidParameter(let message) = error else {
+                return XCTFail("expected a typed duplicate-key refusal, got \(error)", file: file, line: line)
+            }
+            XCTAssertTrue(message.contains("duplicate CBOR map keys"), file: file, line: line)
+        }
+    }
 }

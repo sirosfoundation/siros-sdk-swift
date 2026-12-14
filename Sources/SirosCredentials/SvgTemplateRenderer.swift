@@ -49,6 +49,19 @@ public enum SvgTemplateRenderer {
         return result
     }
 
+    /// Substitute and then route the result through the same active-content
+    /// guard, dimension/complexity limits, and PNG rasterizer used for logos.
+    /// Issuer-controlled XML is never a successful result.
+    public static func sanitize(_ template: Data, claims: [DisplayClaim]) -> Result<DisplayLogo, LogoRejection> {
+        guard template.count <= LogoSanitizer.maxDecodedBytes,
+              let text = String(data: template, encoding: .utf8) else { return .failure(.tooLarge) }
+        let substituted = substitute(text, claims: claims)
+        guard let bytes = substituted.data(using: .utf8), bytes.count <= LogoSanitizer.maxDecodedBytes else {
+            return .failure(.tooLarge)
+        }
+        return LogoSanitizer.sanitize(imageData: bytes, declaredMediaType: "image/svg+xml")
+    }
+
     /// Escape characters that are special in XML text content/attributes.
     public static func escapeXml(_ value: String) -> String {
         value

@@ -47,7 +47,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.4.3"),
-        .package(url: "https://github.com/valpackett/SwiftCBOR", from: "0.5.0"),
+        .package(url: "https://github.com/valpackett/SwiftCBOR", from: "0.7.1"),
         // Cross-platform SHA-256 for ZkCircuitClient's artifact hash
         // verification. On Apple platforms CryptoKit is used directly (see
         // ZkCircuitClient.swift's `#if canImport(CryptoKit)`); swift-crypto's

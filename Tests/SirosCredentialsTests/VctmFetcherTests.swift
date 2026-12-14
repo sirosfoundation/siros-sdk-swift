@@ -330,6 +330,13 @@ final class VctmFetcherTests: XCTestCase {
         XCTAssertEqual(callCount, 2, "a call after TTL expiry must hit the network again")
     }
 
+    func testHostAdapterBodyIsRejectedBeforeParsingWhenOverCap() async {
+        let oversized = String(repeating: " ", count: 256 * 1024) + sampleVctmJson
+        let fetcher = VctmFetcher(httpGet: { _ in oversized })
+        let result = await fetcher.fetch(issuerUrl: "https://issuer.example.com", scope: "diploma")
+        XCTAssertNil(result)
+    }
+
     func testFetchNeverCachesAFailedLookup() async {
         var callCount = 0
         let fetcher = VctmFetcher(httpGet: { _ in

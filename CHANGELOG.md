@@ -5,7 +5,35 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.25.2] - 2026-12-14
+
+### Fixed (sample app)
+
+- **The sample app's bundle resources — the root cause of the App Store Connect icon rejections** (#348, fixes #332; supersedes 0.25.1's plist-only workaround): XcodeGen has no target-level `resources` key, so the project's `resources:` block was **silently dropped** and `Resources/` — the asset catalog, the privacy manifest, the i18n folder — never entered the build; the bundle therefore had no `Assets.car`, no icons, and no actool-injected `CFBundleIconName`. `Resources` is now a `sources:` entry (file-type-driven build-phase placement; `Info.plist` is never copied), and `Resources/i18n` is a folder reference as `L10n` expects, so the bundle now contains `Assets.car`, the 120/152 px icons, `CFBundleIconName`, `i18n/`, and `PrivacyInfo.xcprivacy` (ITMS-90022/90023/90713). 0.25.1's loose-icon belt-and-braces (`Resources/Icons/` + `CFBundleIconFiles`) is removed as superseded by the root fix.
+- `UIApplicationSceneManifest` moves into `project.yml` (only the hand-edited Info.plist carried it, and xcodegen generation overwrote that file); the committed `Info.plist` is now exactly as XcodeGen writes it.
+- `.gitignore`: the sample app's `Package.resolved` is no longer ignored (Xcode Cloud builds only from the committed file), with the generated project's other files still ignored.
+
+No library changes; the SDK artifacts are byte-equivalent to 0.25.0/0.25.1.
+
+## [0.25.1] - 2026-12-14
+
+### Fixed (sample app)
+
+- **The App Store Connect delivery blockers** (ITMS-90022/90023/90474/90713, surfaced by the Xcode Cloud tag auto-publish): `UISupportedInterfaceOrientations` is now declared (iPhone: portrait + both landscapes; iPad: all four, required for iPad multitasking), `CFBundleIconName` names the asset-catalog set, and the validator-required icon PNGs (120×120, 152×152, plus 167×167 and 180×180) ship as loose bundle resources under `Resources/Icons/` with `CFBundleIconFiles` referencing them — belt-and-braces beside the asset catalog, per Apple's own error guidance for builds whose catalog icons don't reach the bundle. The stray unreferenced `Icon-1024.png` is removed from the appiconset. No library-code changes; the SDK artifacts are byte-equivalent to 0.25.0.
+
+## [0.25.0] - 2026-12-14
+
+### Security
+
+- **The full in-depth security review's remediation (#355)** — 17 findings fixed with guarding tests, covering consent/disclosure/trust and fetch/sample hardening:
+  - **Consent and disclosure**: sample-app claim toggles now actually control what is presented (previously cosmetic — the SDK rebuilt consent from the full original request); an empty SD-JWT selection no longer means "disclose all" (null/empty/non-empty distinguished); DC API honors the platform-selected request and credential instead of answering the first request and every eligible match; signed DC-API requests are bound to the attested browser origin and x509 SAN (no cross-origin replay); complete DCQL paths are preserved through matching, consent, and signing (no cross-namespace over-disclosure); nym_auth secrets and VCTM `sd == "never"` claims are never emitted in raw presentations; omitting the optional event listener no longer turns presentation into automatic consent (fail closed).
+  - **Issuer and trust verification**: ordinary SD-JWT issuer JWS is verified against the resolved trusted key before storage, and the mdoc issuerAuth + chain gate is applied uniformly to WMP completions (batch and renewal).
+  - **Invitation security**: WMP invitations no longer exfiltrate the wallet's existing backend bearer token to an arbitrary provider — joins use only provider-scoped tokens or the explicit nonce-only flow, with HTTPS and same-origin endpoint binding.
+  - **Fetch and parsing robustness**: logo, metadata, and SVG-template fetching is restricted to public HTTPS with address policies and bounded streaming; SVG templates require and verify `uri#integrity` and go through the same guard as logos; SSE/WMP receive paths have hard message/event size bounds; holder BLE reassembly is bounded (2 MiB, reset-on-overflow); metadata and local-engine HTTP adapters enforce response limits before buffering; `vct#integrity` fails closed when no matching document can be obtained; the private-data JWE requires exactly A256GCMKW/A256GCM.
+  - **Parser fail-closed**: duplicate CBOR keys in DeviceRequest and nested ItemsRequest are refused with a typed error (a fuzzer-found crash, not a silent acceptance).
+  - **Sample app**: the hardcoded R2PS/non-FIDO2 PIN is removed (real user-mediated PIN/UV flow required).
+
+## [0.24.0] - 2026-12-10
 
 ### Changed
 

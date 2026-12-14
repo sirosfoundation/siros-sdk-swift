@@ -94,7 +94,13 @@ final class TransactionDataWalletFlagTests: XCTestCase {
         ]]]]
         let json = String(decoding: try JSONSerialization.data(withJSONObject: obj), as: UTF8.self)
         do {
-            _ = try await wallet.handleDCAPIRequest(rawRequestJson: json, origin: "https://rp.example")
+            _ = try await wallet.handleDCAPIRequest(
+                rawRequestJson: json,
+                origin: "https://rp.example",
+                platformSelection: DCAPIPlatformSelection(
+                    requestIndex: 0, protocolIdentifier: "openid4vp-v1-unsigned", credentialRegistrationIds: ["1"]
+                )
+            )
             XCTFail("must refuse")
         } catch SirosError.transactionData(let e) {
             XCTAssertEqual(e.verifierErrorCode, "invalid_transaction_data")

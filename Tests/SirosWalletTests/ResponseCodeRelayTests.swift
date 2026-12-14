@@ -50,7 +50,7 @@ final class ResponseCodeRelayTests: XCTestCase {
         private let lock = NSLock()
         private(set) var completions: [(flowId: String, redirectUri: String?, matchedNothing: Bool)] = []
         private(set) var responseCodes: [(flowId: String, code: String, redirectUri: String?)] = []
-        func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+        func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
         func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) {
             lock.lock(); completions.append((flowId, redirectUri, matchedNothing)); lock.unlock()
         }

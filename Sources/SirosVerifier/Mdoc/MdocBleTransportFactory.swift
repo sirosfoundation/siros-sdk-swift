@@ -100,13 +100,13 @@ public final class MdocBleTransportElection: @unchecked Sendable {
             }
             return try await withCheckedContinuation {
                 (continuation: CheckedContinuation<TransportResult, Never>) in
-                lock.lock()
-                if let result {
-                    lock.unlock()
-                    continuation.resume(returning: result)
-                } else {
+                let existingResult = lock.withLock { () -> TransportResult? in
+                    if let result { return result }
                     resultWaiters.append(continuation)
-                    lock.unlock()
+                    return nil
+                }
+                if let existingResult {
+                    continuation.resume(returning: existingResult)
                 }
             }.get()
         } onCancel: {
@@ -121,14 +121,12 @@ public final class MdocBleTransportElection: @unchecked Sendable {
             return
         case .wait:
             await withCheckedContinuation { continuation in
-                lock.lock()
-                if closeFinished {
-                    lock.unlock()
-                    continuation.resume()
-                } else {
+                let alreadyFinished = lock.withLock { () -> Bool in
+                    if closeFinished { return true }
                     closeWaiters.append(continuation)
-                    lock.unlock()
+                    return false
                 }
+                if alreadyFinished { continuation.resume() }
             }
         case .drive(let transports, let tasks):
             await driveClose(transports: transports, tasks: tasks)
@@ -317,17 +315,17 @@ public final class MdocBleTransportElection: @unchecked Sendable {
 
         var resultWaiters: [CheckedContinuation<TransportResult, Never>] = []
         var closeWaiters: [CheckedContinuation<Void, Never>] = []
-        lock.lock()
-        if !closeFinished {
-            closeFinished = true
-            result = .failure(closeError)
-            resultWaiters = self.resultWaiters
-            self.resultWaiters.removeAll()
-            closeWaiters = self.closeWaiters
-            self.closeWaiters.removeAll()
+        let error = lock.withLock { () -> Error in
+            if !closeFinished {
+                closeFinished = true
+                result = .failure(closeError)
+                resultWaiters = self.resultWaiters
+                self.resultWaiters.removeAll()
+                closeWaiters = self.closeWaiters
+                self.closeWaiters.removeAll()
+            }
+            return closeError
         }
-        let error = closeError
-        lock.unlock()
 
         for waiter in resultWaiters { waiter.resume(returning: .failure(error)) }
         for waiter in closeWaiters { waiter.resume() }

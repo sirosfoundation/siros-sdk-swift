@@ -162,7 +162,7 @@ private final class SlowAwaitableNotifier: AwaitableCredentialNotifier, @uncheck
 private final class Listener: WalletEventListener, @unchecked Sendable {
     var errors: [String] = []
     var completed: [String] = []
-    func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] { [] }
+    func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] { [] }
     func onFlowError(flowId: String, errorMessage: String, redirectUri: String?) { errors.append(errorMessage) }
     func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) { completed.append(flowId) }
 }
@@ -202,10 +202,11 @@ final class SirosWalletCredentialResponseEncryptionTests: XCTestCase {
 
     private func wallet(store: InMemoryCredentialStore = InMemoryCredentialStore()) -> SirosWallet {
         let w = SirosWallet(
-            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store),
+            config: WalletConfig(backendUrl: "https://example.invalid", credentialStore: store, allowNoPdpIssuance: true),
             authProvider: StubAuthProvider(), keystore: StubKeystoreManager(), accountRegistry: .inMemory()
         )
         XCTAssertNotNil(w)
+        w?.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         return w!
     }
 

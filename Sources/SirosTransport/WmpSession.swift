@@ -14,6 +14,9 @@ public final class WmpSession: @unchecked Sendable {
     // Saved from create() so the fresh-create fallback after a resume
     // exhaustion replays the same auth, sender and capabilities.
     private var savedAuthToken: String?
+    /// Distinguishes an explicitly anonymous invitation create from a session
+    /// that has never been created (whose recovery must fail closed).
+    private var hasSavedCreate = false
     private var savedSender: String?
     private var savedCapabilities: [String: AnyCodable]?
 
@@ -112,11 +115,11 @@ public final class WmpSession: @unchecked Sendable {
     /// `invitationNonce` (issue #77): consume a scanned invitation's nonce
     /// with the fresh create — the join lands on the backend that minted it.
     func recreate(invitationNonce: String? = nil) async throws {
-        guard let token = savedAuthToken else {
+        guard hasSavedCreate else {
             throw WmpSessionError.noAuthTokenToRecreate
         }
         try await create(
-            authToken: token,
+            authToken: savedAuthToken,
             sender: savedSender,
             capabilitiesOffered: savedCapabilities,
             invitationNonce: invitationNonce
@@ -131,7 +134,7 @@ public final class WmpSession: @unchecked Sendable {
     /// the invitation names. The join lands on the backend that MINTED the
     /// invite; `nil` creates a plain session.
     public func create(
-        authToken: String,
+        authToken: String?,
         sender: String? = nil,
         capabilitiesOffered: [String: AnyCodable]? = nil,
         invitationNonce: String? = nil
@@ -140,6 +143,7 @@ public final class WmpSession: @unchecked Sendable {
         // (see handleDisconnect): the same auth, sender and capabilities.
         // (The nonce is NOT saved: it is single-use, spent by THIS create.)
         savedAuthToken = authToken
+        hasSavedCreate = true
         savedSender = sender
         savedCapabilities = capabilitiesOffered
         terminalLock.lock(); terminalFired = false; terminalLock.unlock()
@@ -152,7 +156,7 @@ public final class WmpSession: @unchecked Sendable {
                 wmp: WmpMeta(sender: sender),
                 capabilitiesOffered: capabilitiesOffered,
                 ttl: config.sessionTtlSeconds,
-                auth: SessionAuth(type: "bearer", token: authToken),
+                auth: authToken.map { SessionAuth(type: "bearer", token: $0) },
                 invitationNonce: invitationNonce
             )
         )

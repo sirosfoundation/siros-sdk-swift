@@ -1124,7 +1124,7 @@ final class WalletViewModel: ObservableObject {
 
     // Internal, not private: WalletViewModel+PresentationFlow.swift (the
     // accept/decline paths) resumes it.
-    var presentationContinuation: CheckedContinuation<[Int64], Never>?
+    var presentationContinuation: CheckedContinuation<[PresentationSelection], Never>?
 
     /// Not `private` - other WalletViewModel+*.swift extension files (e.g.
     /// PhotoIdOnboarding, Wscd) need this from another file in the same target.
@@ -1389,7 +1389,7 @@ final class WalletViewModel: ObservableObject {
 // MARK: - WalletEventListener
 
 extension WalletViewModel: WalletEventListener {
-    nonisolated func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] {
+    nonisolated func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] {
         await withCheckedContinuation { continuation in
             Task { @MainActor in
                 self.presentationContinuation = continuation

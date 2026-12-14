@@ -127,18 +127,32 @@ extension SirosWallet {
                 return WmpConsentSelection(
                     credentialId: id,
                     credentialName: CredentialUtils.credentialTitle(credential: candidate, typeHint: result.queryId),
-                    claims: claims.isEmpty ? nil : claims
+                    claims: claims.isEmpty ? nil : claims,
+                    claimPaths: result.requestedClaimPaths
                 )
             }
         }
-        return await eventListener?.onConsentRequested(
+        let decision = await eventListener?.onConsentRequested(
             flowId: parentId,
             purpose: params.purpose,
             requestedClaims: params.requestedClaims,
             verifierName: trust?.entityName,
             verifierId: trust?.identifier,
             selections: selections
-        ) ?? false
+        ) ?? .declined
+        guard case .consented(let consented) = decision, !consented.isEmpty else { return false }
+        let matchResults = lock.withLock { pendingMatchResultsByFlow[parentId] ?? [] }
+        let converted = Self.consentedSelections(
+            matchResults: matchResults,
+            userSelections: consented.map {
+                PresentationSelection(credentialId: $0.credentialId, claimPaths: $0.claimPaths)
+            }
+        )
+        guard converted.valid else { return false }
+        lock.withLock {
+            consentRecordsByFlow[parentId] = ConsentRecord(selections: converted.selections)
+        }
+        return true
     }
 
     /// The `tx_code` ask: the transaction code from the user. The listener's nil (its

@@ -13,19 +13,34 @@ extension JweKeystore {
 
     /// Decrypt a JWE compact serialization using A256GCMKW / A256GCM.
     func decryptJwe(_ jweString: String, mainKey: SymmetricKey) throws -> [String: Any] {
-        let parts = jweString.split(separator: ".").map(String.init)
+        let parts = jweString.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 5 else {
             throw KeystoreError.invalidContainer("JWE must have 5 parts")
         }
 
-        let headerData = EncryptedContainer.base64UrlDecode(parts[0])
-        let encryptedKeyData = EncryptedContainer.base64UrlDecode(parts[1])
-        let ivData = EncryptedContainer.base64UrlDecode(parts[2])
-        let ciphertextData = EncryptedContainer.base64UrlDecode(parts[3])
-        let tagData = EncryptedContainer.base64UrlDecode(parts[4])
+        func decode(_ text: String) throws -> Data {
+            guard !text.isEmpty, text.utf8.allSatisfy({
+                ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) ||
+                    ($0 >= 48 && $0 <= 57) || $0 == 45 || $0 == 95
+            }), text.utf8.count % 4 != 1,
+                  let data = CredentialUtils.base64UrlDecode(text),
+                  EncryptedContainer.base64UrlEncode(data) == text else {
+                throw KeystoreError.invalidContainer("Malformed Base64URL in JWE")
+            }
+            return data
+        }
 
-        guard let header = try? JSONSerialization.jsonObject(with: headerData) as? [String: Any] else {
-            throw KeystoreError.invalidContainer("Invalid JWE header")
+        let headerData = try decode(parts[0])
+        let encryptedKeyData = try decode(parts[1])
+        let ivData = try decode(parts[2])
+        let ciphertextData = try decode(parts[3])
+        let tagData = try decode(parts[4])
+
+        guard let header = try? JSONSerialization.jsonObject(with: headerData) as? [String: Any],
+              header["alg"] as? String == "A256GCMKW",
+              header["enc"] as? String == "A256GCM",
+              header["crit"] == nil, header["zip"] == nil else {
+            throw KeystoreError.invalidContainer("Unsupported JWE header")
         }
 
         // Extract the IV from the header for key unwrapping (A256GCMKW)
@@ -34,8 +49,8 @@ extension JweKeystore {
             throw KeystoreError.invalidContainer("Missing iv/tag in JWE header for A256GCMKW")
         }
 
-        let kwIv = EncryptedContainer.base64UrlDecode(headerIv)
-        let kwTag = EncryptedContainer.base64UrlDecode(headerTag)
+        let kwIv = try decode(headerIv)
+        let kwTag = try decode(headerTag)
 
         // Unwrap the Content Encryption Key (CEK) using A256GCMKW
         let kwNonce = try AES.GCM.Nonce(data: kwIv)

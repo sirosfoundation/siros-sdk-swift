@@ -275,6 +275,13 @@ final class MddlSchemaFetcherTests: XCTestCase {
         XCTAssertEqual(callCount, 2, "a call after TTL expiry must hit the network again")
     }
 
+    func testHostAdapterBodyIsRejectedBeforeParsingWhenOverCap() async {
+        let oversized = String(repeating: " ", count: 256 * 1024) + sampleMddlSchemaJson
+        let fetcher = MddlSchemaFetcher(httpGet: { _ in oversized })
+        let result = await fetcher.fetch(issuerUrl: "https://issuer.example.com", scope: "mdl")
+        XCTAssertNil(result)
+    }
+
     func testFetchNeverCachesAFailedLookup() async {
         var callCount = 0
         let fetcher = MddlSchemaFetcher(httpGet: { _ in

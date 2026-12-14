@@ -356,7 +356,7 @@ final class CredentialUtilsTests: XCTestCase {
                 MddlDisplay(
                     locale: locale,
                     name: "Photo ID",
-                    rendering: MddlRendering(svgTemplates: [MddlSvgTemplate(uri: "https://issuer.example.com/photoid.svg")])
+                    rendering: MddlRendering(svgTemplates: [MddlSvgTemplate(uri: "https://issuer.example.com/photoid.svg", uriIntegrity: "sha256-abc")])
                 ),
             ],
             claims: [
@@ -374,6 +374,29 @@ final class CredentialUtilsTests: XCTestCase {
         XCTAssertEqual(metadata.claims?.first?.svgId, "portrait")
         XCTAssertEqual(metadata.svgTemplates?.count, 1)
         XCTAssertEqual(metadata.svgTemplates?.first?.uri, "https://issuer.example.com/photoid.svg")
+        XCTAssertEqual(metadata.svgTemplates?.first?.uriIntegrity, "sha256-abc")
+    }
+
+    func testBuildSdJwtMetadataPreservesSvgTemplateIntegrity() {
+        let offer = CredentialOffer(
+            credentialConfigurationId: "pid",
+            credentialIssuerIdentifier: "https://issuer.example.com",
+            credentialName: "PID",
+            issuerName: "Issuer"
+        )
+        let locale = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
+        let vctm = Vctm(
+            vct: "urn:eudi:pid:1",
+            display: [VctmDisplay(
+                locale: locale,
+                name: "PID",
+                rendering: VctmRendering(svgTemplates: [
+                    VctmSvgTemplate(uri: "https://issuer.example.com/pid.svg", uriIntegrity: "sha256-pin"),
+                ])
+            )]
+        )
+        let metadata = CredentialUtils.buildMetadata(offer: offer, vctm: vctm)
+        XCTAssertEqual(metadata.svgTemplates?.first?.uriIntegrity, "sha256-pin")
     }
 
     func testExtractMdocClaimsTurnsAJpegPortraitByteStringIntoADataUri() {

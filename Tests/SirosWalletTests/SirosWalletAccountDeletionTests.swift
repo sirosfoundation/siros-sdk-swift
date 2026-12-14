@@ -408,9 +408,9 @@ final class SirosWalletAccountDeletionTests: XCTestCase {
         let gate = ConsentGate()
         let choose: Int64
         init(choose: Int64) { self.choose = choose }
-        func onCredentialSelectionRequired(request: PresentationRequest) async -> [Int64] {
+        func onCredentialSelectionRequired(request: PresentationRequest) async -> [PresentationSelection] {
             await gate.park()
-            return [choose]
+            return [PresentationSelection(credentialId: choose)]
         }
         func onCredentialReceived(credential: StoredCredential) {}
         func onFlowComplete(flowId: String, redirectUri: String?, matchedNothing: Bool) {}
@@ -434,10 +434,15 @@ final class SirosWalletAccountDeletionTests: XCTestCase {
         let keystore = RecordingKeystore()
         keystore.keyIds = ["k1"]
         let wallet = SirosWallet(
-            config: WalletConfig(backendUrl: "https://wallet.example.invalid", credentialStore: store),
+            config: WalletConfig(
+                backendUrl: "https://wallet.example.invalid",
+                credentialStore: store,
+                allowNoPdpIssuance: true
+            ),
             authProvider: RecordingAuthProvider(), sessionStore: InMemorySessionStore(), keystore: keystore,
             accountRegistry: .inMemory()
         )!
+        wallet.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         wallet.credentialConsumptionPolicy = .neverConsume
         let listener = ConsentListener(choose: 5)
         wallet.eventListener = listener
@@ -487,10 +492,15 @@ final class SirosWalletAccountDeletionTests: XCTestCase {
 
     private func gateWallet(store: CredentialStore, keystore: RecordingKeystore) -> SirosWallet {
         let wallet = SirosWallet(
-            config: WalletConfig(backendUrl: "https://wallet.example.invalid", credentialStore: store),
+            config: WalletConfig(
+                backendUrl: "https://wallet.example.invalid",
+                credentialStore: store,
+                allowNoPdpIssuance: true
+            ),
             authProvider: RecordingAuthProvider(), sessionStore: InMemorySessionStore(), keystore: keystore,
             accountRegistry: .inMemory()
         )!
+        wallet.sdJwtIssuanceTrustHook = { _, _ in TrustResult(trusted: true) }
         wallet.credentialConsumptionPolicy = .neverConsume
         return wallet
     }

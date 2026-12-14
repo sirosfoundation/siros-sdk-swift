@@ -148,6 +148,17 @@ final class SirosWalletDCAPITests: XCTestCase {
         return String(data: jsonData, encoding: .utf8)!
     }
 
+    private func platformSelection(
+        _ credentialId: Int64 = 1,
+        protocolIdentifier: String = "openid4vp-v1-unsigned"
+    ) -> DCAPIPlatformSelection {
+        DCAPIPlatformSelection(
+            requestIndex: 0,
+            protocolIdentifier: protocolIdentifier,
+            credentialRegistrationIds: [String(credentialId)]
+        )
+    }
+
     private func makeCredential(
         id: Int64,
         format: String,
@@ -195,7 +206,11 @@ final class SirosWalletDCAPITests: XCTestCase {
             ],
         ])
 
-        let result = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+        let result = try await wallet.handleDCAPIRequest(
+            rawRequestJson: requestJson,
+            origin: "https://relying-party.example",
+            platformSelection: platformSelection()
+        )
 
         XCTAssertEqual(keystore.signVpTokenCalls.count, 1)
         let call = try XCTUnwrap(keystore.signVpTokenCalls.first)
@@ -218,6 +233,36 @@ final class SirosWalletDCAPITests: XCTestCase {
         XCTAssertEqual(history.first?.credentialIds, [1])
     }
 
+    /// Security audit fix: two eligible credentials are not an invitation to
+    /// disclose both. Only the platform picker's registration is signed, and a
+    /// foreign registration ID is refused.
+    func testHandleDCAPIRequestSignsOnlyPlatformSelectedCredentialAndRefusesForeignSelection() async throws {
+        let store = InMemoryCredentialStore()
+        await store.save(makeCredential(id: 1, format: "dc+sd-jwt", raw: "raw-one", name: "One"))
+        await store.save(makeCredential(id: 2, format: "dc+sd-jwt", raw: "raw-two", name: "Two"))
+        let keystore = FakeKeystoreManager()
+        let wallet = makeWallet(store: store, keystore: keystore)
+        let requestJson = wrapDCAPIRequest(protocolIdentifier: "openid4vp-v1-unsigned", data: ["nonce": "n"])
+
+        let result = try await wallet.handleDCAPIRequest(
+            rawRequestJson: requestJson,
+            origin: "https://relying-party.example",
+            platformSelection: platformSelection(2)
+        )
+        XCTAssertEqual(result.credentialIds, [2])
+        XCTAssertEqual(keystore.signVpTokenCalls.map(\.credential), ["raw-two"])
+
+        do {
+            _ = try await wallet.handleDCAPIRequest(
+                rawRequestJson: requestJson,
+                origin: "https://relying-party.example",
+                platformSelection: platformSelection(3)
+            )
+            XCTFail("a credential the platform did not select must be refused")
+        } catch { /* foreign selection fails closed */ }
+        XCTAssertEqual(keystore.signVpTokenCalls.count, 1, "the refused selection signs nothing more")
+    }
+
     // MARK: - mdoc credential signing path
 
     func testHandleDCAPIRequestMdocCredentialUsesSignMdocPresentationForDCAPI() async throws {
@@ -235,7 +280,11 @@ final class SirosWalletDCAPITests: XCTestCase {
             "response_mode": "dc_api",
         ])
 
-        _ = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+        _ = try await wallet.handleDCAPIRequest(
+            rawRequestJson: requestJson,
+            origin: "https://relying-party.example",
+            platformSelection: platformSelection()
+        )
 
         XCTAssertEqual(keystore.signMdocCalls.count, 1)
         let call = try XCTUnwrap(keystore.signMdocCalls.first)
@@ -273,7 +322,11 @@ final class SirosWalletDCAPITests: XCTestCase {
         ])
 
         do {
-            _ = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+            _ = try await wallet.handleDCAPIRequest(
+            rawRequestJson: requestJson,
+            origin: "https://relying-party.example",
+            platformSelection: platformSelection()
+        )
             XCTFail("a request for the retired ZK format must be refused")
         } catch {
             // The refusal itself, before anything is signed or recorded.
@@ -308,7 +361,11 @@ final class SirosWalletDCAPITests: XCTestCase {
         ])
 
         do {
-            _ = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+            _ = try await wallet.handleDCAPIRequest(
+            rawRequestJson: requestJson,
+            origin: "https://relying-party.example",
+            platformSelection: platformSelection()
+        )
             XCTFail("expected an error for a credential with no usable key")
         } catch SirosError.wallet(let message, _) {
             XCTAssertTrue(message.contains("No eligible copies"), "unexpected message: \(message)")
@@ -328,7 +385,11 @@ final class SirosWalletDCAPITests: XCTestCase {
         let requestJson = wrapDCAPIRequest(protocolIdentifier: "openid4vp-v1-unsigned", data: ["nonce": "n"])
 
         do {
-            _ = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+            _ = try await wallet.handleDCAPIRequest(
+            rawRequestJson: requestJson,
+            origin: "https://relying-party.example",
+            platformSelection: platformSelection()
+        )
             XCTFail("expected an error for no matching credential")
         } catch SirosError.wallet(let message, _) {
             XCTAssertTrue(message.contains("No credential"), "unexpected message: \(message)")
@@ -367,7 +428,11 @@ final class SirosWalletDCAPITests: XCTestCase {
             "client_metadata": ["jwks": ["keys": [verifierJwk]]],
         ])
 
-        let result = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+        let result = try await wallet.handleDCAPIRequest(
+            rawRequestJson: requestJson,
+            origin: "https://relying-party.example",
+            platformSelection: platformSelection()
+        )
 
         let parsed = try JSONSerialization.jsonObject(with: Data(result.responseJson.utf8)) as? [String: Any]
         let data = parsed?["data"] as? [String: Any]
@@ -406,6 +471,7 @@ final class SirosWalletDCAPITests: XCTestCase {
             headerJwkPublicKey: verifierSigningKey.publicKey,
             claims: [
                 "client_id": "https://relying-party.example",
+                "client_id_scheme": "redirect_uri",
                 "nonce": "dc-nonce-signed",
                 "response_mode": "dc_api",
             ]
@@ -413,7 +479,11 @@ final class SirosWalletDCAPITests: XCTestCase {
 
         let requestJson = wrapDCAPIRequest(protocolIdentifier: "openid4vp-v1-signed", data: ["request": jwt])
 
-        _ = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+        _ = try await wallet.handleDCAPIRequest(
+            rawRequestJson: requestJson,
+            origin: "https://relying-party.example",
+            platformSelection: platformSelection(protocolIdentifier: "openid4vp-v1-signed")
+        )
 
         XCTAssertEqual(keystore.signVpTokenCalls.count, 1)
         let call = try XCTUnwrap(keystore.signVpTokenCalls.first)
@@ -424,6 +494,42 @@ final class SirosWalletDCAPITests: XCTestCase {
         let capturedJson = try XCTUnwrap(try JSONSerialization.jsonObject(with: capturedBody) as? [String: Any])
         let subject = capturedJson["subject"] as? [String: Any]
         XCTAssertEqual(subject?["id"] as? String, "https://relying-party.example")
+        let context = capturedJson["context"] as? [String: Any]
+        XCTAssertEqual(context?["origin"] as? String, "https://relying-party.example")
+        XCTAssertEqual(context?["client_id_scheme"] as? String, "redirect_uri")
+    }
+
+    /// Security audit fix: a valid JAR captured from verifier A cannot be
+    /// replayed by origin B, whose audience would otherwise receive the VP.
+    func testHandleDCAPIRequestSignedRequestOriginMismatchIsRefusedBeforeTrustOrMatching() async throws {
+        let store = InMemoryCredentialStore()
+        await store.save(makeCredential(id: 1, format: "dc+sd-jwt", raw: "raw", name: "X"))
+        let keystore = FakeKeystoreManager()
+        let capture = RequestCapture()
+        let wallet = makeWallet(store: store, keystore: keystore, capture: capture)
+        let key = P256.Signing.PrivateKey()
+        let jwt = try signTestJwt(
+            privateKey: key,
+            headerJwkPublicKey: key.publicKey,
+            claims: [
+                "client_id": "https://relying-party.example",
+                "client_id_scheme": "redirect_uri",
+                "nonce": "n",
+                "response_mode": "dc_api",
+            ]
+        )
+        let requestJson = wrapDCAPIRequest(protocolIdentifier: "openid4vp-v1-signed", data: ["request": jwt])
+
+        do {
+            _ = try await wallet.handleDCAPIRequest(
+                rawRequestJson: requestJson,
+                origin: "https://attacker.example",
+                platformSelection: platformSelection(protocolIdentifier: "openid4vp-v1-signed")
+            )
+            XCTFail("cross-origin signed-request replay must be refused")
+        } catch is DCAPIRequestException { /* origin binding fails closed */ }
+        XCTAssertNil(capture.lastBody, "origin mismatch is rejected before trust evaluation")
+        XCTAssertTrue(keystore.signVpTokenCalls.isEmpty)
     }
 
     /// Header advertises the legitimate key, but the JWT is actually signed
@@ -445,7 +551,11 @@ final class SirosWalletDCAPITests: XCTestCase {
         let requestJson = wrapDCAPIRequest(protocolIdentifier: "openid4vp-v1-signed", data: ["request": jwt])
 
         do {
-            _ = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+            _ = try await wallet.handleDCAPIRequest(
+                rawRequestJson: requestJson,
+                origin: "https://relying-party.example",
+                platformSelection: platformSelection(protocolIdentifier: "openid4vp-v1-signed")
+            )
             XCTFail("expected DCAPIRequestException for tampered signature")
         } catch is DCAPIRequestException {
             // expected
@@ -472,6 +582,7 @@ final class SirosWalletDCAPITests: XCTestCase {
                 headerJwkPublicKey: key.publicKey,
                 claims: [
                     "client_id": "https://relying-party.example",
+                    "client_id_scheme": "redirect_uri",
                     "nonce": "dc-nonce-signed",
                     "response_mode": "dc_api",
                     "transaction_data": value,
@@ -484,7 +595,11 @@ final class SirosWalletDCAPITests: XCTestCase {
             XCTAssertTrue(parsed.hasTransactionData, "signed variant, \(label)")
 
             do {
-                _ = try await wallet.handleDCAPIRequest(rawRequestJson: requestJson, origin: "https://relying-party.example")
+                _ = try await wallet.handleDCAPIRequest(
+                    rawRequestJson: requestJson,
+                    origin: "https://relying-party.example",
+                    platformSelection: platformSelection(protocolIdentifier: "openid4vp-v1-signed")
+                )
                 XCTFail("must refuse (\(label))")
             } catch SirosError.transactionData(let error) {
                 XCTAssertEqual(error.reason, .disabled, label)

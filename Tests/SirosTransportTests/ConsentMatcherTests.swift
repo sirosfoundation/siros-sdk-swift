@@ -11,13 +11,13 @@ import XCTest
 /// `credentials_to_include`: nothing is echoed any more, so there is nothing
 /// to compare (#344).
 final class ConsentMatcherTests: XCTestCase {
-    func testConsentedClaimsTakesTheLastSegmentOfEachPathDeduped() {
+    func testConsentedClaimsPreservesFullPathsDeduped() {
         let claims = ConsentMatcher.consentedClaims(
             requestedClaims: [["given_name"], ["eu.europa.ec.eudi.pid.1", "family_name"], ["given_name"]],
             credentialIds: ["7", "8"]
         )
-        XCTAssertEqual(claims["7"], ["given_name", "family_name"])
-        XCTAssertEqual(claims["8"], ["given_name", "family_name"])
+        XCTAssertEqual(claims["7"], ["[\"given_name\"]", "[\"eu.europa.ec.eudi.pid.1\",\"family_name\"]"])
+        XCTAssertEqual(claims["8"], ["[\"given_name\"]", "[\"eu.europa.ec.eudi.pid.1\",\"family_name\"]"])
     }
 
     func testEveryCredentialOfTheSelectionGetsTheSameDerivation() {
@@ -30,7 +30,7 @@ final class ConsentMatcherTests: XCTestCase {
         )
         XCTAssertEqual(Set(claims.keys), Set(["1", "2", "3"]))
         for id in ["1", "2", "3"] {
-            XCTAssertEqual(claims[id], ["b", "c"])
+            XCTAssertEqual(claims[id], ["[\"a\",\"b\"]", "[\"c\"]"])
         }
     }
 

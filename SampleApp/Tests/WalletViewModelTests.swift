@@ -274,7 +274,7 @@ final class WalletViewModelTests: XCTestCase {
         )
         vm.pendingPresentation = request
 
-        vm.acceptPresentation([3])
+        vm.acceptPresentation([PresentationSelection(credentialId: 3)])
 
         XCTAssertNil(vm.pendingPresentation)
     }

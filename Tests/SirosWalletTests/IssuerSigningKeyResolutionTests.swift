@@ -286,8 +286,9 @@ final class IssuerSigningKeyResolutionTests: XCTestCase {
     /// result box after that point - reading the box unconditionally, as an
     /// earlier version of this function did, was a genuine data race on top
     /// of being the wrong policy (the async sibling's equivalent finding).
-    /// Forces the timeout branch deterministically, the same way the async
-    /// version's equivalent test does.
+    /// An injected lookup is held open until after the call returns. Unlike
+    /// racing real DNS against a tiny timeout, this cannot be won by a fast
+    /// resolver on an otherwise loaded CI runner.
     ///
     /// Honest limit: this proves the function returns `false` on a forced
     /// timeout, which the FIX does unconditionally - but since the box's own
@@ -301,7 +302,18 @@ final class IssuerSigningKeyResolutionTests: XCTestCase {
     /// here rather than claimed as proof it isn't.
     func testBlockingVariantIsTreatedAsBlockedOnTimeoutNotWhateverTheRaceLeavesBehind() {
         hostResolutionTimeout = 0.000_001
-        XCTAssertFalse(hostResolvesToOnlyPublicAddressesBlocking("issuer.example"))
+        let allowResolutionToFinish = DispatchSemaphore(value: 0)
+        let resolutionFinished = DispatchSemaphore(value: 0)
+
+        let result = hostResolvesToOnlyPublicAddressesBlocking("issuer.example") { _ in
+            allowResolutionToFinish.wait()
+            resolutionFinished.signal()
+            return true
+        }
+
+        XCTAssertFalse(result)
+        allowResolutionToFinish.signal()
+        XCTAssertEqual(resolutionFinished.wait(timeout: .now() + 5), .success)
     }
 
     func testOrdinaryPublicAddressesAndHostnamesAreStillFetched() {

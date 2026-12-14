@@ -1,6 +1,7 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import Foundation
+import SirosCredentials
 @preconcurrency import SwiftCBOR
 
 /// Parses an ISO 18013-5 §8.3.2.1.2.1/§8.3.2.1.2.2 `DeviceRequest`, decrypted
@@ -58,17 +59,17 @@ public enum DeviceRequestParser {
             self.itemsRequestTaggedBytes = itemsRequestTaggedBytes
         }
 
-        /// Flattened element identifiers across all namespaces - the shape
-        /// `MdocDeviceResponseBuilder`'s `disclosedClaims` expects.
+        /// Full `[namespace, elementIdentifier]` paths in the lossless form
+        /// `MdocDeviceResponseBuilder.disclosedClaims` carries.
         public func disclosedClaims() -> [String] {
-            requestedItems.values.flatMap { $0 }
+            requestedItems.flatMap { namespace, elements in
+                elements.compactMap { try? DcqlClaimPath(names: [namespace, $0]).encoded }
+            }
         }
     }
 
     public static func parse(_ deviceRequestBytes: [UInt8]) throws -> [DocRequest] {
-        guard let request = try CBOR.decode(deviceRequestBytes) else {
-            throw KeystoreError.cryptoError("empty DeviceRequest")
-        }
+        let request = try decode(deviceRequestBytes, emptyDescription: "DeviceRequest")
         guard case .array(let docRequestsArray)? = request["docRequests"] else {
             throw KeystoreError.invalidParameter("DeviceRequest missing docRequests")
         }
@@ -81,9 +82,7 @@ public enum DeviceRequestParser {
                   case .byteString(let itemsRequestBytes) = content else {
                 throw KeystoreError.invalidParameter("itemsRequest is not a tag-24-wrapped ItemsRequest")
             }
-            guard let itemsRequest = try CBOR.decode(itemsRequestBytes) else {
-                throw KeystoreError.cryptoError("empty ItemsRequest")
-            }
+            let itemsRequest = try decode(itemsRequestBytes, emptyDescription: "ItemsRequest")
 
             guard case .utf8String(let docType)? = itemsRequest["docType"] else {
                 throw KeystoreError.invalidParameter("ItemsRequest missing docType")
@@ -115,6 +114,24 @@ public enum DeviceRequestParser {
                 readerAuth: readerAuth,
                 itemsRequestTaggedBytes: itemsRequestTagged.encode()
             )
+        }
+    }
+
+    /// RFC 8949 §5.6 permits a decoder to reject duplicate map keys. Rejection
+    /// is mandatory at this untrusted reader boundary: silently keeping one
+    /// value makes signature/transcript interpretation ambiguous, and older
+    /// decoder paths could trap while constructing their native dictionary.
+    private static func decode(_ bytes: [UInt8], emptyDescription: String) throws -> CBOR {
+        do {
+            guard let value = try CBOR.decode(
+                bytes,
+                options: CBOROptions(rejectDuplicateMapKeys: true)
+            ) else {
+                throw KeystoreError.cryptoError("empty \(emptyDescription)")
+            }
+            return value
+        } catch CBORError.duplicateMapKey {
+            throw KeystoreError.invalidParameter("\(emptyDescription) contains duplicate CBOR map keys")
         }
     }
 }
