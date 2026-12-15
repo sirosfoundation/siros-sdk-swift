@@ -67,6 +67,16 @@ final class CredentialStackInteractionUITests: XCTestCase {
             .firstMatch
     }
 
+    /// How long this suite is willing to wait for one UI expectation to
+    /// exist/disappear. Not a sleep - every use polls on the real element -
+    /// but 5s (what every `waitFor*` here used before) is a warm-local-
+    /// simulator margin: on a loaded macos-26 CI runner (where this suite
+    /// runs ~30-60s per test and its own history flakes - a navigation
+    /// push or a spring animation outlasts the cap) the app is correct yet
+    /// merely late, and the tight budget turns that into a failure. 15s is
+    /// still bounded; a genuinely wrong outcome keeps failing, only slower.
+    private let uiTimeout: TimeInterval = 15
+
     /// A point within this card's OWN uncovered "peek" strip (its top ~32%
     /// of height) - NOT its geometric center. Every stacked card reports
     /// its full height as its accessibility/hit frame (so the WHOLE deck's
@@ -91,8 +101,14 @@ final class CredentialStackInteractionUITests: XCTestCase {
     /// taken mid-animation lands on a different card than the one asserted on, which showed up as a different
     /// one of the drag and long-press tests failing in different CI runs, and passing on re-run. A warm local
     /// simulator, also under CPU load, never reproduced it; waiting for the deck to be still removes the
-    /// dependence on how fast the machine animates.
-    private func waitForDeckToSettle(timeout: TimeInterval = 5) {
+    /// dependence on how fast the machine animates. The cap is 30s for the
+    /// same loaded-runner reason as `uiTimeout`: bailing at 5s while a
+    /// reorder spring (response 0.42) is still running samples a mid-flight
+    /// frame, and a tap meant for the card being brought forward then
+    /// resolves (via `hitTestCard`) to whichever card happens to be under
+    /// the point right then - the exact wrong-card failure the settle
+    /// exists to prevent, from the cap itself.
+    private func waitForDeckToSettle(timeout: TimeInterval = 30) {
         func frames() -> [CGRect] { (1...3).map { card($0).exists ? card($0).frame : .zero } }
         let deadline = Date().addingTimeInterval(timeout)
         var previous = frames()
@@ -127,9 +143,9 @@ final class CredentialStackInteractionUITests: XCTestCase {
     /// Tapping a card while the pop is still running lands on the detail screen's remains, not on the deck.
     private func goBackToDeck(from title: String) {
         let back = button(labeled: "Back", "nav.back")
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "the detail screen of \(title) must have a Back button")
+        XCTAssertTrue(back.waitForExistence(timeout: uiTimeout), "the detail screen of \(title) must have a Back button")
         back.tap()
-        XCTAssertTrue(waitForDisappearance(of: app.navigationBars[title], timeout: 8),
+        XCTAssertTrue(waitForDisappearance(of: app.navigationBars[title], timeout: 20),
                       "going back from \(title) must leave its detail screen")
         waitForDeckToSettle()
     }
@@ -151,15 +167,15 @@ final class CredentialStackInteractionUITests: XCTestCase {
     }
 
     func testTappingTheFrontmostCardOpensItDirectly() {
-        XCTAssertTrue(card(3).waitForExistence(timeout: 5))
+        XCTAssertTrue(card(3).waitForExistence(timeout: uiTimeout))
         cardPoint(3).tap()
 
-        XCTAssertTrue(app.navigationBars["Charlie"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.navigationBars["Charlie"].waitForExistence(timeout: uiTimeout),
                       "tapping the already-frontmost card must open its detail screen directly")
     }
 
     func testTappingABuriedCardBringsItForwardInsteadOfOpeningIt() {
-        XCTAssertTrue(card(1).waitForExistence(timeout: 5))
+        XCTAssertTrue(card(1).waitForExistence(timeout: uiTimeout))
 
         // 1 ("Alpha") starts at the back of the deck, not the front.
         cardPoint(1).tap()
@@ -170,13 +186,13 @@ final class CredentialStackInteractionUITests: XCTestCase {
         // frontmost, its own center is safely inside its (fully uncovered)
         // frame too.
         cardPoint(1).tap()
-        XCTAssertTrue(app.navigationBars["Alpha"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.navigationBars["Alpha"].waitForExistence(timeout: uiTimeout),
                       "the second tap on the same card must open it now that it's frontmost")
         goBackToDeck(from: "Alpha")
     }
 
     func testALongDragPullsABuriedCardToTheFront() {
-        XCTAssertTrue(card(2).waitForExistence(timeout: 5))
+        XCTAssertTrue(card(2).waitForExistence(timeout: uiTimeout))
 
         // Starts in 2's own uncovered peek band and travels 30% of its own
         // height - comfortably past CREDENTIAL_PULL_THRESHOLD_FRACTION
@@ -190,13 +206,13 @@ final class CredentialStackInteractionUITests: XCTestCase {
         // The pull committed: 2 ("Bravo") is now frontmost, so a plain tap
         // opens it without a second tap being needed.
         cardPoint(2).tap()
-        XCTAssertTrue(app.navigationBars["Bravo"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.navigationBars["Bravo"].waitForExistence(timeout: uiTimeout),
                       "a long drag past the pull threshold must commit the reorder")
         goBackToDeck(from: "Bravo")
     }
 
     func testAShortDragSpringsBackWithoutReorderingTheDeck() {
-        XCTAssertTrue(card(1).waitForExistence(timeout: 5))
+        XCTAssertTrue(card(1).waitForExistence(timeout: uiTimeout))
 
         // Past touch slop (registers as a drag, not a tap) but well under
         // CREDENTIAL_PULL_THRESHOLD_FRACTION (0.18) - only 5% of the card's
@@ -208,7 +224,7 @@ final class CredentialStackInteractionUITests: XCTestCase {
         // The drag did not reach the threshold, so the deck's front is
         // unchanged: 3 ("Charlie") still opens on the first tap...
         cardPoint(3).tap()
-        XCTAssertTrue(app.navigationBars["Charlie"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.navigationBars["Charlie"].waitForExistence(timeout: uiTimeout),
                       "the short drag must leave Charlie frontmost")
         goBackToDeck(from: "Charlie")
 
@@ -220,7 +236,7 @@ final class CredentialStackInteractionUITests: XCTestCase {
     }
 
     func testALongPressReportsLongClickWithoutOpeningOrReordering() {
-        XCTAssertTrue(card(1).waitForExistence(timeout: 5))
+        XCTAssertTrue(card(1).waitForExistence(timeout: uiTimeout))
 
         // Held perfectly still (no simulated movement at all) for longer
         // than `credentialLongPressDuration` (0.5s) - `press(forDuration:thenDragTo:)`
@@ -239,9 +255,9 @@ final class CredentialStackInteractionUITests: XCTestCase {
         // reorder, not a detail open. Its title is the credential's own
         // name ("Alpha"), confirming it's actually for the card that was
         // pressed, not whichever card happened to be frontmost.
-        XCTAssertTrue(app.staticTexts["Alpha"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["Alpha"].waitForExistence(timeout: uiTimeout),
                       "the long-press action sheet must be for the card that was actually pressed")
-        XCTAssertTrue(button(labeled: "Delete", "common.delete").waitForExistence(timeout: 5),
+        XCTAssertTrue(button(labeled: "Delete", "common.delete").waitForExistence(timeout: uiTimeout),
                       "a still, held long-press must fire the long-press action")
         XCTAssertFalse(app.navigationBars["Alpha"].exists, "a long-press must not open detail")
         // Dismiss by tapping outside the dialog rather than its "Cancel"
@@ -257,16 +273,16 @@ final class CredentialStackInteractionUITests: XCTestCase {
         // The dismissal is animated: a tap on the deck while the popover is still going away is swallowed by it (the
         // source of this test's flake on slow runners). Wait until the dialog is really gone - tapping outside again
         // once if the first tap did not dismiss it - and the deck has stopped moving before interacting with it.
-        if !waitForDisappearance(of: deleteButton, timeout: 4) {
+        if !waitForDisappearance(of: deleteButton, timeout: 8) {
             outside.tap()
-            XCTAssertTrue(waitForDisappearance(of: deleteButton, timeout: 6), "the long-press dialog must dismiss")
+            XCTAssertTrue(waitForDisappearance(of: deleteButton, timeout: 12), "the long-press dialog must dismiss")
         }
         waitForDeckToSettle()
 
         // The deck's front is unaffected by a long-press: 3 ("Charlie")
         // still opens directly.
         cardPoint(3).tap()
-        XCTAssertTrue(app.navigationBars["Charlie"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.navigationBars["Charlie"].waitForExistence(timeout: uiTimeout),
                       "a long-press on a buried card must not have reordered the deck")
     }
 }

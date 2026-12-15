@@ -161,6 +161,33 @@ public protocol KeystoreManager: AnyObject, Sendable {
     /// default nil keeps the proof header bare (the legacy shape; fail closed).
     func publicKeyJwk(keyId: String?) async throws -> (keyId: String, jwk: [String: String])?
 
+    /// ``publicKeyJwk(keyId:)`` as the engine's `signing_key` ask carries it
+    /// (wallet-core #270): the key's algorithm is part of the ask, and so is
+    /// the OID4VCI batch rule's `fresh`.
+    ///
+    /// - Parameters:
+    ///   - keyId: the key to publish, or nil for the DEFAULT proof key of the
+    ///     asked algorithm - resolved (and created, when the keystore holds
+    ///     none of that algorithm) exactly as ``generateProof(audience:nonce:freshKey:)``
+    ///     would.
+    ///   - algorithm: the JWS algorithm the answered key MUST sign with
+    ///     (`ES256`/P-256 or `ES384`/P-384), as the engine negotiated it. A
+    ///     key of another algorithm is never answered (nil - the engine keeps
+    ///     a bare proof header), never substituted: the header the engine
+    ///     builds names this ask's algorithm, and a key that cannot produce
+    ///     that signature would fail the flow at the issuer with a proof this
+    ///     wallet reported as published. Nil on the pre-ES384 asks, where any
+    ///     key the default path picks is the legacy answer.
+    ///   - fresh: true when the answer must be a FRESH key (each credential in
+    ///     a batch binds to its own key - SDJWT-10.1 - so answering with a key
+    ///     another credential already binds to makes them linkable): one new
+    ///     key is generated per ask, of the asked algorithm's curve.
+    /// - Returns: the key id and its public JWK, or nil when this keystore
+    ///   cannot answer (the caller keeps a bare header - the legacy shape -
+    ///   which an issuer that requires an embedded key will refuse; fail
+    ///   closed, never invent a key).
+    func publicKeyJwk(keyId: String?, algorithm: String?, fresh: Bool) async throws -> (keyId: String, jwk: [String: String])?
+
     /// Generate a proof JWT for credential issuance (c_nonce binding).
     /// When `freshKey` is true, a new key is generated for this proof (batch issuance).
     ///
@@ -714,5 +741,20 @@ extension KeystoreManager {
     public func signJwsSignature(keyId: String, signingInput: Data, algorithm: String) async throws -> Data? { nil }
 
     public func publicKeyJwk(keyId: String?) async throws -> (keyId: String, jwk: [String: String])? { nil }
+
+    public func publicKeyJwk(keyId: String?, algorithm: String?, fresh: Bool) async throws -> (keyId: String, jwk: [String: String])? {
+        switch fresh {
+        // The legacy selection is still an honest answer for a keystore with
+        // no per-algorithm key selection: it publishes its own default key,
+        // exactly as the pre-#358 ask did, and a genuine algorithm mismatch
+        // fails at sign time (the sign ask's own algorithm check), never
+        // silently.
+        case false: return try await publicKeyJwk(keyId: keyId)
+        // A fresh ask cannot be forwarded: reusing an existing key would
+        // answer the one thing the batch rule forbids (a key another
+        // credential binds to). Refuse - the engine keeps a bare header.
+        case true: return nil
+        }
+    }
 }
 

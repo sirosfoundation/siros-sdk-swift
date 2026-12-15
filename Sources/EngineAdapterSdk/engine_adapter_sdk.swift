@@ -1452,6 +1452,10 @@ public struct ConsentParams {
      */
     public var flowId: String
     /**
+     * The verified verifier this disclosure is for.
+     */
+    public var verifier: VerifierInfo
+    /**
      * What the verifier asks for.
      */
     public var purpose: String
@@ -1471,6 +1475,9 @@ public struct ConsentParams {
          * The flow.
          */flowId: String, 
         /**
+         * The verified verifier this disclosure is for.
+         */verifier: VerifierInfo, 
+        /**
          * What the verifier asks for.
          */purpose: String, 
         /**
@@ -1480,6 +1487,7 @@ public struct ConsentParams {
          * The transaction data entries.
          */transactionData: [String]) {
         self.flowId = flowId
+        self.verifier = verifier
         self.purpose = purpose
         self.requestedClaims = requestedClaims
         self.transactionData = transactionData
@@ -1491,6 +1499,9 @@ public struct ConsentParams {
 extension ConsentParams: Equatable, Hashable {
     public static func ==(lhs: ConsentParams, rhs: ConsentParams) -> Bool {
         if lhs.flowId != rhs.flowId {
+            return false
+        }
+        if lhs.verifier != rhs.verifier {
             return false
         }
         if lhs.purpose != rhs.purpose {
@@ -1507,6 +1518,7 @@ extension ConsentParams: Equatable, Hashable {
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(flowId)
+        hasher.combine(verifier)
         hasher.combine(purpose)
         hasher.combine(requestedClaims)
         hasher.combine(transactionData)
@@ -1522,6 +1534,7 @@ public struct FfiConverterTypeConsentParams: FfiConverterRustBuffer {
         return
             try ConsentParams(
                 flowId: FfiConverterString.read(from: &buf), 
+                verifier: FfiConverterTypeVerifierInfo.read(from: &buf), 
                 purpose: FfiConverterString.read(from: &buf), 
                 requestedClaims: FfiConverterSequenceString.read(from: &buf), 
                 transactionData: FfiConverterSequenceString.read(from: &buf)
@@ -1530,6 +1543,7 @@ public struct FfiConverterTypeConsentParams: FfiConverterRustBuffer {
 
     public static func write(_ value: ConsentParams, into buf: inout [UInt8]) {
         FfiConverterString.write(value.flowId, into: &buf)
+        FfiConverterTypeVerifierInfo.write(value.verifier, into: &buf)
         FfiConverterString.write(value.purpose, into: &buf)
         FfiConverterSequenceString.write(value.requestedClaims, into: &buf)
         FfiConverterSequenceString.write(value.transactionData, into: &buf)
@@ -3409,24 +3423,14 @@ public struct MatchResult {
      * The selected credentials; empty means nothing matched.
      */
     public var selections: [VpSelection]
-    /**
-     * The transport's opaque selection handle (WMP OpenID4x 3.2.3.1),
-     * when it issued one; the engine passes it through unchanged.
-     */
-    public var handle: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
         /**
          * The selected credentials; empty means nothing matched.
-         */selections: [VpSelection], 
-        /**
-         * The transport's opaque selection handle (WMP OpenID4x 3.2.3.1),
-         * when it issued one; the engine passes it through unchanged.
-         */handle: String?) {
+         */selections: [VpSelection]) {
         self.selections = selections
-        self.handle = handle
     }
 }
 
@@ -3437,15 +3441,11 @@ extension MatchResult: Equatable, Hashable {
         if lhs.selections != rhs.selections {
             return false
         }
-        if lhs.handle != rhs.handle {
-            return false
-        }
         return true
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(selections)
-        hasher.combine(handle)
     }
 }
 
@@ -3457,14 +3457,12 @@ public struct FfiConverterTypeMatchResult: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MatchResult {
         return
             try MatchResult(
-                selections: FfiConverterSequenceTypeVpSelection.read(from: &buf), 
-                handle: FfiConverterOptionString.read(from: &buf)
+                selections: FfiConverterSequenceTypeVpSelection.read(from: &buf)
         )
     }
 
     public static func write(_ value: MatchResult, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeVpSelection.write(value.selections, into: &buf)
-        FfiConverterOptionString.write(value.handle, into: &buf)
     }
 }
 
@@ -4183,6 +4181,14 @@ public struct ResponseEncryptionKeyParams {
      * The negotiated content-encryption method.
      */
     public var enc: String
+    /**
+     * Whether the client may decline the key (WMP OpenID4x §3.1.5.1,
+     * spec #32): true when the issuer requires encryption, or when
+     * the configuration's `auxiliary_data_supported.to_wallet` lists
+     * a Secret Values type (Credential Auxiliary Data §7.1); false
+     * otherwise.
+     */
+    public var required: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4202,11 +4208,19 @@ public struct ResponseEncryptionKeyParams {
          */alg: String, 
         /**
          * The negotiated content-encryption method.
-         */enc: String) {
+         */enc: String, 
+        /**
+         * Whether the client may decline the key (WMP OpenID4x §3.1.5.1,
+         * spec #32): true when the issuer requires encryption, or when
+         * the configuration's `auxiliary_data_supported.to_wallet` lists
+         * a Secret Values type (Credential Auxiliary Data §7.1); false
+         * otherwise.
+         */required: Bool) {
         self.flowId = flowId
         self.credentialConfigurationId = credentialConfigurationId
         self.alg = alg
         self.enc = enc
+        self.required = required
     }
 }
 
@@ -4226,6 +4240,9 @@ extension ResponseEncryptionKeyParams: Equatable, Hashable {
         if lhs.enc != rhs.enc {
             return false
         }
+        if lhs.required != rhs.required {
+            return false
+        }
         return true
     }
 
@@ -4234,6 +4251,7 @@ extension ResponseEncryptionKeyParams: Equatable, Hashable {
         hasher.combine(credentialConfigurationId)
         hasher.combine(alg)
         hasher.combine(enc)
+        hasher.combine(required)
     }
 }
 
@@ -4248,7 +4266,8 @@ public struct FfiConverterTypeResponseEncryptionKeyParams: FfiConverterRustBuffe
                 flowId: FfiConverterString.read(from: &buf), 
                 credentialConfigurationId: FfiConverterString.read(from: &buf), 
                 alg: FfiConverterString.read(from: &buf), 
-                enc: FfiConverterString.read(from: &buf)
+                enc: FfiConverterString.read(from: &buf), 
+                required: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4257,6 +4276,7 @@ public struct FfiConverterTypeResponseEncryptionKeyParams: FfiConverterRustBuffe
         FfiConverterString.write(value.credentialConfigurationId, into: &buf)
         FfiConverterString.write(value.alg, into: &buf)
         FfiConverterString.write(value.enc, into: &buf)
+        FfiConverterBool.write(value.required, into: &buf)
     }
 }
 
@@ -5041,11 +5061,6 @@ public struct VpParams {
      */
     public var dcqlQuery: String?
     /**
-     * The transport's selection handle, as the match answer carried
-     * it (WMP OpenID4x 3.2.3.1): passed through unchanged.
-     */
-    public var selectionHandle: String?
-    /**
      * The request as the engine verified it — the wallet's ZK policy
      * gate and the JARM audience read it. Absent for a request the
      * engine did not verify. Mirrors `engine_ports::VpVerifiedRequest`.
@@ -5093,10 +5108,6 @@ public struct VpParams {
          * credential_ids against it (wmp-openid4x §3.2.5).
          */dcqlQuery: String?, 
         /**
-         * The transport's selection handle, as the match answer carried
-         * it (WMP OpenID4x 3.2.3.1): passed through unchanged.
-         */selectionHandle: String?, 
-        /**
          * The request as the engine verified it — the wallet's ZK policy
          * gate and the JARM audience read it. Absent for a request the
          * engine did not verify. Mirrors `engine_ports::VpVerifiedRequest`.
@@ -5115,7 +5126,6 @@ public struct VpParams {
         self.verifierSessionId = verifierSessionId
         self.transactionData = transactionData
         self.dcqlQuery = dcqlQuery
-        self.selectionHandle = selectionHandle
         self.verifiedRequest = verifiedRequest
         self.responseEncryption = responseEncryption
     }
@@ -5152,9 +5162,6 @@ extension VpParams: Equatable, Hashable {
         if lhs.dcqlQuery != rhs.dcqlQuery {
             return false
         }
-        if lhs.selectionHandle != rhs.selectionHandle {
-            return false
-        }
         if lhs.verifiedRequest != rhs.verifiedRequest {
             return false
         }
@@ -5174,7 +5181,6 @@ extension VpParams: Equatable, Hashable {
         hasher.combine(verifierSessionId)
         hasher.combine(transactionData)
         hasher.combine(dcqlQuery)
-        hasher.combine(selectionHandle)
         hasher.combine(verifiedRequest)
         hasher.combine(responseEncryption)
     }
@@ -5197,7 +5203,6 @@ public struct FfiConverterTypeVpParams: FfiConverterRustBuffer {
                 verifierSessionId: FfiConverterString.read(from: &buf), 
                 transactionData: FfiConverterSequenceString.read(from: &buf), 
                 dcqlQuery: FfiConverterOptionString.read(from: &buf), 
-                selectionHandle: FfiConverterOptionString.read(from: &buf), 
                 verifiedRequest: FfiConverterOptionTypeVpVerifiedRequest.read(from: &buf), 
                 responseEncryption: FfiConverterOptionTypeVpResponseEncryption.read(from: &buf)
         )
@@ -5213,7 +5218,6 @@ public struct FfiConverterTypeVpParams: FfiConverterRustBuffer {
         FfiConverterString.write(value.verifierSessionId, into: &buf)
         FfiConverterSequenceString.write(value.transactionData, into: &buf)
         FfiConverterOptionString.write(value.dcqlQuery, into: &buf)
-        FfiConverterOptionString.write(value.selectionHandle, into: &buf)
         FfiConverterOptionTypeVpVerifiedRequest.write(value.verifiedRequest, into: &buf)
         FfiConverterOptionTypeVpResponseEncryption.write(value.responseEncryption, into: &buf)
     }
@@ -6422,6 +6426,13 @@ public enum SdkError {
     case Cannot(String
     )
     /**
+     * The operation is not implemented by this PDP/host. Maps to
+     * `PdpError::NotImplemented` (the only answer that uses the ARF
+     * entitlement grace) rather than to a transport/evaluator error,
+     * which would fail the flow closed.
+     */
+    case NotImplemented
+    /**
      * An internal error.
      */
     case Internal
@@ -6449,7 +6460,8 @@ public struct FfiConverterTypeSdkError: FfiConverterRustBuffer {
         case 4: return .Cannot(
             try FfiConverterString.read(from: &buf)
             )
-        case 5: return .Internal
+        case 5: return .NotImplemented
+        case 6: return .Internal
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -6480,8 +6492,12 @@ public struct FfiConverterTypeSdkError: FfiConverterRustBuffer {
             FfiConverterString.write(v1, into: &buf)
             
         
-        case .Internal:
+        case .NotImplemented:
             writeInt(&buf, Int32(5))
+        
+        
+        case .Internal:
+            writeInt(&buf, Int32(6))
         
         }
     }

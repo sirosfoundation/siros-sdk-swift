@@ -405,6 +405,11 @@ extension SharedDcqlMatcher {
             title: credential.metadata?.name ?? credential.format,
             subtitle: credential.metadata?.issuer?.name ?? "",
             iconId: nil,
+            // The wallet-state ids (matcher v0.13.1's K3): what the picker's
+            // `pick` payload names and the re-plan resolves against - the
+            // real ids, so a pick round-trips.
+            credentialId: UInt64(credential.id),
+            instanceId: UInt64(max(0, credential.instanceId)),
             // matchingClaims, not extractClaims: the display extractor drops
             // every selectively disclosed claim and returns dotted keys rather
             // than DCQL paths. Both make a credential look like it lacks what a

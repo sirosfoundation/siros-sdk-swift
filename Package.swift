@@ -89,8 +89,23 @@ let package = Package(
         // Headers/module.modulemap.
         .binaryTarget(
             name: "siros_dc_matcher_ffiFFI",
-            url: "https://github.com/sirosfoundation/siros-dc-matcher/releases/download/v0.11.0/siros_dc_matcher_ffi.xcframework.zip",
-            checksum: "7f7a1050eb645265830dd0fa3962c351ba1553ea04d8456612982cbb5b8c6c7b"
+            // v0.13.1 (2026-12-15): the wallet-core v0.18.5 security-audit
+            // re-pin over v0.13.0 — #62 (breaking) the presentation-engine
+            // switch (the matcher's semantics became wallet-core's; one
+            // matching implementation for every platform) and #64 the
+            // algorithm range (the verifier's per-format algorithm lists per
+            // OpenID4VP 1.0 App. B.2.2, the per-algorithm blob fields +
+            // `set_algorithms`). The vendored
+            // Sources/SirosCredentials/Generated/siros_dc_matcher_ffi.swift
+            // regenerates from the tag's bindings/ (the `#if os(iOS)` gate
+            // re-applied): `FfiCredential` gains `credentialId`/`instanceId`
+            // (K3: the picker's pick round-trips — the SDK registers the real
+            // wallet-state ids), `SirosBlobBuilder.setAlgorithms` arrives,
+            // and `matchDcqlWithContext` is retired (the SDK only ever
+            // called `matchDcql`). Adopting the per-algorithm blob fields is
+            // #330's presentation work, not this pin.
+            url: "https://github.com/sirosfoundation/siros-dc-matcher/releases/download/v0.13.1/siros_dc_matcher_ffi.xcframework.zip",
+            checksum: "0ffc9975696bc29632daa0b0d8a83a4079e65353db3724acb9e70cae37eee885"
         ),
 
         // --- siros-wallet-core engine (UniFFI bindings, XCFramework) ---
@@ -171,6 +186,19 @@ let package = Package(
             // bindings against the vendored file), so the vendored
             // bindings stay untouched and only the pin's url and
             // checksum move.
+            // v0.18.5 (2026-12-14): the security-audit fix line the #358
+            // ask-algorithm order rides on. The FFI surface moves with it
+            // (regenerated from the release's bindings.zip,
+            // byte-verified): wmp #102's selection_handle retirement lands
+            // (`MatchResult` loses `handle`, `VpParams` loses
+            // `selection_handle` — this bump is the "wallet-core bump
+            // carries its side" the transport kept the inert pass-throughs
+            // for), `ResponseEncryptionKeyParams` gains `required` (WMP
+            // OpenID4x §3.1.5.1, spec #32 — threaded to the wallet's
+            // blind-issuance offer instead of the hardcoded true), and
+            // `ConsentParams` gains the verified `verifier` (the consent
+            // UI's verifier subject keeps coming from the wallet's own
+            // trust context, the match ask's `verifier` member).
             // v0.18.0 (2026-12-09): the algorithm-agility engine wave —
             // the generic signature/public-key types that carry their
             // algorithm (SigningKeyParams gains `algorithm`: the JWS
@@ -202,8 +230,8 @@ let package = Package(
             // v0.7.1's (the vendored bindings diff clean across the
             // span), so the bindings stay and only the pin's url and
             // checksum move.
-            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.18.1/engine_adapter_sdk.xcframework.zip",
-            checksum: "038af15ff2aa3bb3b16305e511bd0b0e97f6b13ba26f83ebc8abd553e97e222a"
+            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.18.5/engine_adapter_sdk.xcframework.zip",
+            checksum: "fbe5d9701643b3ff84802d619f331cac9d2695e6d7b86ce9eee19aa73bc26104"
         ),
 
         // --- Credentials: data models, DCQL matcher, VCTM types ---

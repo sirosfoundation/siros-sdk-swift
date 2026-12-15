@@ -27,7 +27,16 @@ public protocol WmpEngineAskHandler: AnyObject, Sendable {
     func requestSign(flowId: String, toSign: Data, keyId: String?, algorithm: String) async throws -> Data
 
     /// The `signing_key` ask: the named key's public JWK, or nil for "no such key".
-    func requestSigningKey(flowId: String, keyId: String?) async throws -> EngineSigningKeyResult
+    ///
+    /// `algorithm` is the JWS algorithm the engine negotiated (`ES256`/P-256 or
+    /// `ES384`/P-384): the answered key MUST sign with it — a key of another
+    /// algorithm is a refusal (nil), never an answer, whatever the engine does
+    /// with a proof header naming a key that cannot produce the flow's
+    /// signature. `fresh` is the OID4VCI batch rule (each credential in a
+    /// batch binds to its own key — SDJWT-10.1 — so the same key across
+    /// credentials makes them linkable): the answer is a freshly generated
+    /// key per ask, never one a previous credential already binds to.
+    func requestSigningKey(flowId: String, keyId: String?, algorithm: String, fresh: Bool) async throws -> EngineSigningKeyResult
 
     /// The `match` ask: the wallet's DCQL match. The payload is the profile-shaped
     /// object (the `dcql_query` member among others) so one matcher serves both carriers.
@@ -141,6 +150,8 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
                 .flatMap { AnyCodable($0) } ?? AnyCodable.null_
         }
         let result = try await handler.requestMatch(flowId: params.flowId, params: payload)
+        // wmp #102: `handle` is gone from the engine's MatchResult (the
+        // selection the wallet returned IS the answer; nothing echoes back).
         return EngineAdapterSdk.MatchResult(
             selections: result.matches.map { match in
                 EngineAdapterSdk.VpSelection(
@@ -148,8 +159,7 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
                     credentialId: match.credentialId,
                     disclosedClaims: match.availableClaims ?? []
                 )
-            },
-            handle: nil
+            }
         )
     }
 
@@ -169,8 +179,11 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
                 },
                 responseUri: params.responseUri,
                 verifierJwkThumbprint: params.verifierJwkThumbprint,
-                transactionData: params.transactionData,
-                selectionHandle: params.selectionHandle
+                transactionData: params.transactionData
+                // wmp #102: the engine retired `selection_handle` (the wallet
+                // answers from the selection IT recorded for the parent
+                // flow), and v0.18.5's bindings carry the retirement — nothing
+                // to pass through any more.
             )
         )
         return EngineAdapterSdk.VpResult(
@@ -195,6 +208,11 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
         EngineAdapterSdk.ConsentResult(
             consented: try await handler.requestConsent(
                 flowId: params.flowId,
+                // v0.18.5's ConsentParams carries the VERIFIED verifier this
+                // disclosure is for; the SDK's consent ask keeps the wallet's
+                // own trust context (the match ask's `verifier` member, the
+                // same engine data one step earlier) as the consent UI's
+                // subject, so the member is not re-threaded here.
                 params: EngineConsentParams(
                     flowId: params.flowId, purpose: params.purpose,
                     requestedClaims: params.requestedClaims, transactionData: params.transactionData
@@ -212,7 +230,14 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
     }
 
     public func requestSigningKey(params: EngineAdapterSdk.SigningKeyParams) async throws -> EngineAdapterSdk.SigningKeyResult {
-        let result = try await handler.requestSigningKey(flowId: params.flowId, keyId: params.keyId)
+        // The ask's own algorithm and freshness travel with it (#270): the
+        // engine negotiated ES384 and marks the batch-issuance asks fresh,
+        // and the wallet honours both — a P-256 default key is never answered
+        // to an ES384 ask, and a fresh ask never reuses a key a previous
+        // credential already binds to.
+        let result = try await handler.requestSigningKey(
+            flowId: params.flowId, keyId: params.keyId, algorithm: params.algorithm, fresh: params.fresh
+        )
         // The JWK travels as a JSON string over UniFFI; "no key" is the empty string.
         if let jwk = result.jwk,
            let codable = AnyCodable.object_(jwk).any,
@@ -264,7 +289,10 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
                 flowId: params.flowId,
                 credentialConfigurationId: params.credentialConfigurationId,
                 alg: params.alg,
-                enc: params.enc
+                enc: params.enc,
+                // Spec #32 (WMP OpenID4x §3.1.5.1, since the v0.18.5
+                // bindings): the engine says whether the pair is required.
+                required: params.required
             )
         ),
               let codable = AnyCodable.object_(result.publicJwk).any,

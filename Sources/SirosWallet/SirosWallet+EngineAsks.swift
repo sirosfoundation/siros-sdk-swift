@@ -79,7 +79,12 @@ extension SirosWallet {
     /// the proof header).
     func handleWmpProofSign(parentId: String, params: SirosTransport.EngineSignParams) async throws -> Data {
         var resolved = params.keyId
-        if resolved == nil, let named = try? await keystore.publicKeyJwk(keyId: nil) {
+        // #358: the unnamed-key resolution honours the ask's own algorithm -
+        // the same algorithm `handleWmpSigningKey` published the default key
+        // of, so the pair of asks stays consistent on ONE key per algorithm.
+        if resolved == nil, let named = try? await keystore.publicKeyJwk(
+            keyId: nil, algorithm: params.algorithm, fresh: false
+        ) {
             resolved = named.keyId
         }
         guard let keyId = resolved else {
@@ -93,9 +98,20 @@ extension SirosWallet {
         return signature
     }
 
-    /// The `signing_key` ask: the named key's public JWK, or the default proof key's.
-    func handleWmpSigningKey(parentId: String, keyId: String?) async throws -> SirosTransport.EngineSigningKeyResult {
-        guard let key = try await keystore.publicKeyJwk(keyId: keyId) else {
+    /// The `signing_key` ask: the named key's public JWK, or the default proof
+    /// key's - with the ask's own algorithm and the OID4VCI batch rule's
+    /// `fresh` driving the keystore's selection (#358, wallet-core #270): a
+    /// key of another algorithm is never published (the proof header the
+    /// engine builds names the ask's algorithm), and a fresh ask is a NEW
+    /// key per ask - batch issuance's credentials each bind to their own
+    /// key, so the same key across them would link them.
+    func handleWmpSigningKey(
+        parentId: String,
+        keyId: String?,
+        algorithm: String?,
+        fresh: Bool
+    ) async throws -> SirosTransport.EngineSigningKeyResult {
+        guard let key = try await keystore.publicKeyJwk(keyId: keyId, algorithm: algorithm, fresh: fresh) else {
             return SirosTransport.EngineSigningKeyResult(jwk: nil)
         }
         return SirosTransport.EngineSigningKeyResult(
@@ -303,9 +319,11 @@ extension SirosWallet {
             )
         }
 
-        public func requestSigningKey(flowId: String, keyId: String?) async throws -> EngineSigningKeyResult {
+        public func requestSigningKey(flowId: String, keyId: String?, algorithm: String, fresh: Bool) async throws -> EngineSigningKeyResult {
             try requireLive()
-            return try await wallet!.handleWmpSigningKey(parentId: flowId, keyId: keyId)
+            return try await wallet!.handleWmpSigningKey(
+                parentId: flowId, keyId: keyId, algorithm: algorithm, fresh: fresh
+            )
         }
 
         public func requestMatch(flowId: String, params: [String: AnyCodable]?) async throws -> MatchResult {
