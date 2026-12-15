@@ -218,9 +218,11 @@ extension SirosWallet {
                 guard let self else { throw SirosError.auth(message: "Wallet deallocated") }
                 return try await self.handleWmpProofSign(parentId: parentId, params: params)
             },
-            onSigningKey: { [weak self] parentId, keyId in
+            onSigningKey: { [weak self] parentId, params in
                 guard let self else { throw SirosError.auth(message: "Wallet deallocated") }
-                return try await self.handleWmpSigningKey(parentId: parentId, keyId: keyId)
+                return try await self.handleWmpSigningKey(
+                    parentId: parentId, keyId: params.keyId, algorithm: params.algorithm, fresh: params.fresh ?? false
+                )
             },
             onConsent: { [weak self] parentId, params in
                 guard let self else { return false }

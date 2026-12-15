@@ -131,9 +131,9 @@ final class OpenID4xTypedAskTests: XCTestCase {
     func testSigningKeyAskAnswersJwkAndNoKeyAsEmptyObject() async throws {
         let ctx = AskPeerContext()
         let profile = OpenID4xProfile(config: OpenID4xConfig(
-            onSigningKey: { parentId, keyId in
-                if keyId == "kid-9" {
-                    XCTAssertEqual("p-1", parentId)
+            onSigningKey: { parentId, params in
+                XCTAssertEqual("p-1", parentId)
+                if params.keyId == "kid-9" {
                     return EngineSigningKeyResult(jwk: ["kid": .string("kid-9"), "kty": .string("EC")])
                 }
                 return EngineSigningKeyResult(jwk: nil)
@@ -152,6 +152,44 @@ final class OpenID4xTypedAskTests: XCTestCase {
         ))
         let noKey = answerResult(ctx, index: 1)
         XCTAssertTrue(noKey.isEmpty, "the no-key answer is the empty object")
+    }
+
+    /// #358 (wallet-core #270): the ask's own members - `algorithm` (the engine
+    /// negotiated ES384) and `fresh` (the OID4VCI batch rule) - must reach the
+    /// handler, or the wallet answers a linkable P-256 default key to an ES384
+    /// batch. A pre-ES384 ask (no algorithm, no fresh) still decodes - the
+    /// legacy resolution is the wallet's own default.
+    func testSigningKeyAskCarriesTheAlgorithmAndTheFreshRuleToTheHandler() async throws {
+        let ctx = AskPeerContext()
+        var seen: [(keyId: String?, algorithm: String?, fresh: Bool?)] = []
+        let profile = OpenID4xProfile(config: OpenID4xConfig(
+            onSigningKey: { _, params in
+                seen.append((params.keyId, params.algorithm, params.fresh))
+                return EngineSigningKeyResult(jwk: ["kty": .string("EC"), "crv": .string("P-384")])
+            }
+        ))
+        profile.initialize(ctx: ctx)
+        await profile.runChildFlow(params: childStart(
+            flowType: WmpSubFlowTypes.signingKey, childId: "p-2::signing_key::1",
+            payload: [
+                "flow_id": .string("p-2"), "key_id": .string("kid-384"),
+                "algorithm": .string("ES384"), "fresh": .bool(true),
+            ]
+        ))
+        XCTAssertEqual("P-384", answerResult(ctx, index: 0)["jwk"]?.objectValue?["crv"]?.stringValue)
+        await profile.runChildFlow(params: childStart(
+            flowType: WmpSubFlowTypes.signingKey, childId: "p-2::signing_key::2",
+            payload: ["flow_id": .string("p-2"), "key_id": .string("kid-384")]
+        ))
+        XCTAssertEqual(2, seen.count)
+        if seen.count == 2 {
+            XCTAssertEqual("kid-384", seen[0].keyId)
+            XCTAssertEqual("ES384", seen[0].algorithm)
+            XCTAssertEqual(true, seen[0].fresh)
+            XCTAssertEqual("kid-384", seen[1].keyId)
+            XCTAssertNil(seen[1].algorithm)
+            XCTAssertNil(seen[1].fresh)
+        }
     }
 
     // ── consent ───────────────────────────────────────────────────────────────

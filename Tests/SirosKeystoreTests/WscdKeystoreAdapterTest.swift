@@ -16,6 +16,11 @@ private final class MockSigner: Signer, @unchecked Sendable {
         SignerSecurityProperties(keyStorage: ["hardware"], userAuthentication: ["pin"])
     )
     var exportPublicKeyOverride: Data?
+    /// Per-key exported public JWKs; a key absent from here falls back to
+    /// [exportPublicKeyOverride], then the real P-256 export.
+    var exportedPublicJwks: [String: [String: String]] = [:]
+    /// What `listKeys` reports; the adapter's algorithm matching reads this.
+    var listedKeys: [SignerKeyInfo] = [SignerKeyInfo(keyId: "test-key-1", algorithm: "ES256")]
 
     private var keyCounter = 0
     private let realKey = P256.Signing.PrivateKey()
@@ -32,7 +37,7 @@ private final class MockSigner: Signer, @unchecked Sendable {
     }
 
     func listKeys() async throws -> [SignerKeyInfo] {
-        [SignerKeyInfo(keyId: "test-key-1", algorithm: "ES256")]
+        listedKeys
     }
 
     func deleteKey(keyId: String) async throws {}
@@ -40,6 +45,9 @@ private final class MockSigner: Signer, @unchecked Sendable {
     func attestationChain(keyId: String) async throws -> AttestationChain? { nil }
 
     func exportPublicKey(keyId: String) async throws -> Data {
+        if let jwk = exportedPublicJwks[keyId] {
+            return try JSONSerialization.data(withJSONObject: jwk)
+        }
         if let override = exportPublicKeyOverride { return override }
         let jwk = JwtHelpers.publicKeyJwk(realKey)
         return try JSONSerialization.data(withJSONObject: jwk)
@@ -507,6 +515,91 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         } catch {
             // expected
         }
+    }
+
+    // MARK: - The engine typed asks (#358, wallet-core #270)
+
+    /// The bare `sign` ask's raw signature through the WSCD: the engine's
+    /// header names the asked algorithm, and a key that signs another is
+    /// refused - a signature that header does not describe is never
+    /// answered. Before #358 this surface returned the protocol default
+    /// (nil) for EVERY ask, so a WSCD-backed wallet refused every engine
+    /// signing request, whatever the algorithm.
+    func testSignJwsSignatureSignsThroughTheSignerAndRefusesAWrongAlgorithm() async throws {
+        let signer = MockSigner()
+        let adapter = try await unlockedAdapter(signer)
+
+        XCTAssertEqual(
+            Data(repeating: 0, count: 64),
+            try await adapter.signJwsSignature(keyId: "test-key-1", signingInput: Data("a.b".utf8), algorithm: "ES256")
+        )
+        do {
+            _ = try await adapter.signJwsSignature(keyId: "test-key-1", signingInput: Data("a.b".utf8), algorithm: "ES384")
+            XCTFail("an ES384 ask on the ES256 key must be refused")
+        } catch {}
+        do {
+            _ = try await adapter.signJwsSignature(keyId: "missing", signingInput: Data("a.b".utf8), algorithm: "ES256")
+            XCTFail("a missing key must be refused")
+        } catch {}
+    }
+
+    /// The `signing_key` ask's publication: the signer's exported JWK.
+    func testPublicKeyJwkPublishesTheSignersExport() async throws {
+        let signer = MockSigner()
+        signer.exportedPublicJwks["test-key-1"] = ["kty": "EC", "crv": "P-256", "kid": "test-key-1"]
+        let adapter = try await unlockedAdapter(signer)
+
+        let named = try await adapter.publicKeyJwk(keyId: "test-key-1")
+        XCTAssertEqual("test-key-1", named?.keyId)
+        XCTAssertEqual("P-256", named?.jwk["crv"])
+        // The default (unnamed) ask publishes the first listed key.
+        let unnamed = try await adapter.publicKeyJwk(keyId: nil)
+        XCTAssertEqual("test-key-1", unnamed?.keyId)
+        // A key the signer does not hold is a nil answer (a bare proof
+        // header), never an invention.
+        let missing = try await adapter.publicKeyJwk(keyId: "missing")
+        XCTAssertNil(missing)
+    }
+
+    /// #358/#270: the ask's algorithm drives the selection - never the bare
+    /// first listed key. An ES384 ask answers a P-384 key; a named key of
+    /// another algorithm is a refusal, never a substitution.
+    func testPublicKeyJwkHonoursTheAskedAlgorithmNotTheFirstListedKey() async throws {
+        let signer = MockSigner()
+        signer.listedKeys = [
+            SignerKeyInfo(keyId: "k256", algorithm: "ES256"),
+            SignerKeyInfo(keyId: "k384", algorithm: "ES384"),
+        ]
+        signer.exportedPublicJwks["k256"] = ["kty": "EC", "crv": "P-256", "kid": "k256"]
+        signer.exportedPublicJwks["k384"] = ["kty": "EC", "crv": "P-384", "kid": "k384"]
+        let adapter = try await unlockedAdapter(signer)
+
+        let es384 = try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES384", fresh: false)
+        XCTAssertEqual("k384", es384?.keyId)
+        XCTAssertEqual("P-384", es384?.jwk["crv"])
+        XCTAssertEqual("k256", try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES256", fresh: false)?.keyId)
+        XCTAssertNil(try await adapter.publicKeyJwk(keyId: "k256", algorithm: "ES384", fresh: false))
+        XCTAssertNil(try await adapter.publicKeyJwk(keyId: "missing", algorithm: "ES384", fresh: false))
+        // No key of the asked algorithm at all: nothing invented.
+        XCTAssertNil(try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES512", fresh: false))
+        // The legacy no-algorithm ask keeps the bare first listed key.
+        XCTAssertEqual("k256", try await adapter.publicKeyJwk(keyId: nil)?.keyId)
+    }
+
+    /// The OID4VCI batch rule: `fresh` answers ONE new key per ask - two asks
+    /// never share a key, so the credentials of a batch cannot be linked by
+    /// one. The new key is generated through the same key-operation gate as
+    /// every other creation.
+    func testPublicKeyJwkFreshAnswersANewKeyPerAsk() async throws {
+        let signer = MockSigner()
+        signer.exportedPublicJwks["test-key-1"] = ["kty": "EC", "crv": "P-256", "kid": "test-key-1"]
+        signer.exportedPublicJwks["test-key-2"] = ["kty": "EC", "crv": "P-256", "kid": "test-key-2"]
+        let adapter = try await unlockedAdapter(signer)
+
+        let first = try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES256", fresh: true)
+        let second = try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES256", fresh: true)
+        XCTAssertEqual(["test-key-1", "test-key-2"], signer.generatedKeyIds)
+        XCTAssertNotEqual(first?.keyId, second?.keyId)
     }
 }
 

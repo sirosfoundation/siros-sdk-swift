@@ -367,6 +367,48 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         return (defaultId, key.publicJwk)
     }
 
+    /// ``publicKeyJwk(keyId:)`` as the engine's `signing_key` ask carries it
+    /// (#358, wallet-core #270): the algorithm the engine negotiated drives
+    /// the selection, and the OID4VCI batch rule's `fresh` makes the answer a
+    /// NEW key per ask.
+    public func publicKeyJwk(keyId: String?, algorithm: String?, fresh: Bool) async throws -> (keyId: String, jwk: [String: String])? {
+        mutex.lock()
+        defer { mutex.unlock() }
+        try requireUnlocked()
+        // The curve the ask names; an algorithm this keystore cannot make is
+        // refused here, never answered with a key on another curve.
+        let curve = try algorithm.map { try Self.curve(forAlgorithm: $0) }
+        if fresh {
+            // The batch rule (SDJWT-10.1): each credential in a batch binds to
+            // its OWN key, so the answer is a FRESH key per ask - never one a
+            // previous ask (or any stored credential) already binds to, which
+            // is what would make the batch linkable.
+            let (kid, key) = try registerNewKey(curve: curve ?? .p256)
+            return (kid, key.publicJwk)
+        }
+        if let keyId {
+            guard let key = keys[keyId] else { return nil }
+            // A key of another algorithm is never answered: the proof header
+            // the engine builds names `algorithm`, and a key that cannot
+            // produce that signature would fail the flow at the issuer.
+            if let curve, key.curve != curve { return nil }
+            return (keyId, key.publicJwk)
+        }
+        // The default proof key OF THE ASKED CURVE (the first stored key on
+        // it), created when the keystore holds none of that algorithm - the
+        // same resolution the unnamed `sign` ask of the same algorithm pairs
+        // with. A nil algorithm keeps the legacy resolution.
+        if let curve {
+            if let (kid, key) = keys.first(where: { $0.value.curve == curve }) {
+                return (kid, key.publicJwk)
+            }
+            let (kid, key) = try registerNewKey(curve: curve)
+            return (kid, key.publicJwk)
+        }
+        let (defaultId, key) = try defaultKey()
+        return (defaultId, key.publicJwk)
+    }
+
     /// The curve of a JWS `algorithm` a holder key can be generated for.
     static func curve(forAlgorithm algorithm: String) throws -> JoseEcCurve {
         guard let curve = JoseEcCurve(jwsAlgorithm: algorithm) else {

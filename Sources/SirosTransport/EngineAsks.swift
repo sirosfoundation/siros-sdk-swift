@@ -55,15 +55,31 @@ public struct EngineSignParams: Codable, Sendable {
 public struct EngineSigningKeyParams: Codable, Sendable {
     public var flowId: String?
     public var keyId: String?
+    /// The JWS algorithm the key must sign with (wallet-core #270): `ES256`
+    /// (P-256) or `ES384` (P-384) — the algorithm the engine negotiated from
+    /// what the peer advertised. A key of another algorithm must NOT be
+    /// answered (the proof header would name a key that cannot produce the
+    /// signature the flow expects); the wallet refuses instead. Nil on the
+    /// pre-ES384 asks, where the wallet's own default decided.
+    public var algorithm: String?
+    /// Whether the answer must be a FRESH key (wallet-core #270, the OID4VCI
+    /// batch rule: each credential in a batch binds to its own key —
+    /// SDJWT-10.1 — so the same key across credentials would make them
+    /// linkable). Nil decodes as false (the ask predating the member).
+    public var fresh: Bool?
 
-    public init(flowId: String? = nil, keyId: String? = nil) {
+    public init(flowId: String? = nil, keyId: String? = nil, algorithm: String? = nil, fresh: Bool? = nil) {
         self.flowId = flowId
         self.keyId = keyId
+        self.algorithm = algorithm
+        self.fresh = fresh
     }
 
     enum CodingKeys: String, CodingKey {
         case flowId = "flow_id"
         case keyId = "key_id"
+        case algorithm
+        case fresh
     }
 }
 
@@ -91,20 +107,30 @@ public struct EngineResponseEncryptionKeyParams: Codable, Sendable {
     public var alg: String
     /// The negotiated content-encryption method.
     public var enc: String
+    /// Whether the client may decline the key (WMP OpenID4x §3.1.5.1,
+    /// spec #32 — the v0.18.5 bindings carry it): true when the issuer
+    /// requires encryption, or when the configuration's
+    /// `auxiliary_data_supported.to_wallet` lists a Secret Values type
+    /// (Credential Auxiliary Data §7.1). Nil on the pre-§3.1.5.1 asks —
+    /// which is also "required" (an ask at all meant the pair was).
+    public var required: Bool?
 
     public init(
-        flowId: String? = nil, credentialConfigurationId: String = "", alg: String = "", enc: String = ""
+        flowId: String? = nil, credentialConfigurationId: String = "", alg: String = "", enc: String = "",
+        required: Bool? = nil
     ) {
         self.flowId = flowId
         self.credentialConfigurationId = credentialConfigurationId
         self.alg = alg
         self.enc = enc
+        self.required = required
     }
 
     enum CodingKeys: String, CodingKey {
         case flowId = "flow_id"
         case credentialConfigurationId = "credential_configuration_id"
         case alg, enc
+        case required
     }
 }
 
@@ -225,13 +251,10 @@ public struct EngineVpParams: Codable, Sendable {
     public var responseUri: String?
     public var verifierJwkThumbprint: String?
     public var transactionData: [String] = []
-    /// The `selection_handle` of earlier drafts, inert: spec #102 removed it
-    /// from the protocol (WMP OpenID4x profile Sections 3.2.3.1/3.3.2 — the
-    /// wallet keys its recorded selection on the `oid4vp` flow id), and
-    /// nothing reads it. siros-wallet-core's typed-ask mirrors keep the
-    /// pass-through until the wallet-core bump carries its side (the pinned
-    /// bindings still have the field).
-    public var selectionHandle: String?
+    // `selection_handle` is gone (wmp #102, spec 3.2.3.1): the wallet keys its
+    // recorded selection on the `oid4vp` flow id, and wallet-core v0.18.5 —
+    // this pin — carries the retirement on the FFI side too. The inert
+    // pass-through the pre-0.18.5 mirror kept is retired with it.
     /// The request as the engine verified it (wallet-core #33, v0.2.4): the wallet's
     /// ZK policy gate reads `signed` AND `signatureVerification == "verified"` from
     /// it, and the JARM audience is its certificate-authenticated `clientId` —
@@ -249,7 +272,7 @@ public struct EngineVpParams: Codable, Sendable {
         flowId: String? = nil, audience: String? = nil, nonce: String? = nil,
         selections: [EngineVpSelection] = [], responseUri: String? = nil,
         verifierJwkThumbprint: String? = nil,
-        transactionData: [String] = [], selectionHandle: String? = nil,
+        transactionData: [String] = [],
         verifiedRequest: VerifiedRequest? = nil, responseEncryption: ResponseEncryptionRequest? = nil
     ) {
         self.flowId = flowId
@@ -259,7 +282,6 @@ public struct EngineVpParams: Codable, Sendable {
         self.responseUri = responseUri
         self.verifierJwkThumbprint = verifierJwkThumbprint
         self.transactionData = transactionData
-        self.selectionHandle = selectionHandle
         self.verifiedRequest = verifiedRequest
         self.responseEncryption = responseEncryption
     }
@@ -270,7 +292,6 @@ public struct EngineVpParams: Codable, Sendable {
         case responseUri = "response_uri"
         case verifierJwkThumbprint = "verifier_jwk_thumbprint"
         case transactionData = "transaction_data"
-        case selectionHandle = "selection_handle"
         case verifiedRequest = "verified_request"
         case responseEncryption = "response_encryption"
     }

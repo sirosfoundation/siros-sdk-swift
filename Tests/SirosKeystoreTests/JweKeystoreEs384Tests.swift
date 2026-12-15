@@ -159,6 +159,49 @@ final class JweKeystoreEs384Tests: XCTestCase {
         XCTAssertEqual(again?.jwk, first?.jwk)
     }
 
+    // MARK: - The engine signing_key ask (#358, wallet-core #270)
+
+    /// The ask's algorithm drives the selection: an ES384 ask answers a P-384
+    /// key - created when the keystore holds none of that algorithm - never
+    /// the P-256 default, and the published key is the key that signs (an
+    /// unnamed `sign` ask of the same algorithm resolves it).
+    func testASigningKeyAskHonoursTheAskedAlgorithmNotTheDefaultP256Key() async throws {
+        let keystore = try await freshKeystore()
+        XCTAssertEqual("P-256", try await keystore.publicKeyJwk(keyId: nil)?.jwk["crv"])
+
+        let es384 = try await keystore.publicKeyJwk(keyId: nil, algorithm: "ES384", fresh: false)
+        XCTAssertEqual("P-384", es384?.jwk["crv"])
+        let input = Data("a.b".utf8)
+        let signature = try XCTUnwrap(try await keystore.signJwsSignature(keyId: es384!.keyId, signingInput: input, algorithm: "ES384"))
+        let point = try XCTUnwrap(JoseEcdsa.x963(fromJwk: es384!.jwk, curve: .p384))
+        XCTAssertTrue(try JoseEcdsa.verify(alg: "ES384", publicKeyX963: point, signature: signature, signingInput: input))
+
+        // A named key of another algorithm is refused, never substituted -
+        // the proof header the engine builds names the ask's algorithm.
+        let p256 = try await keystore.generateKey(algorithm: "ES256")
+        XCTAssertNil(try await keystore.publicKeyJwk(keyId: p256, algorithm: "ES384", fresh: false))
+        XCTAssertNil(try await keystore.publicKeyJwk(keyId: "missing", algorithm: "ES384", fresh: false))
+        // The legacy no-algorithm ask keeps the default resolution.
+        XCTAssertEqual("P-256", try await keystore.publicKeyJwk(keyId: nil)?.jwk["crv"])
+    }
+
+    /// The OID4VCI batch rule: `fresh` answers ONE new key per ask - two asks
+    /// never share a key, so the credentials of a batch cannot be linked by
+    /// one. A fresh key is a real key: the engine's later `sign` ask with its
+    /// kid and the asked algorithm signs with it.
+    func testAFreshSigningKeyAskGeneratesANewKeyPerAsk() async throws {
+        let keystore = try await freshKeystore()
+        let first = try await keystore.publicKeyJwk(keyId: nil, algorithm: "ES384", fresh: true)
+        let second = try await keystore.publicKeyJwk(keyId: nil, algorithm: "ES384", fresh: true)
+        XCTAssertNotEqual(first?.keyId, second?.keyId)
+        XCTAssertNotEqual(first?.jwk, second?.jwk)
+        for key in [first, second] {
+            let kid = try XCTUnwrap(key?.keyId)
+            let signature = try XCTUnwrap(try await keystore.signJwsSignature(keyId: kid, signingInput: Data("a.b".utf8), algorithm: "ES384"))
+            XCTAssertEqual(96, signature.count, "an ES384 raw signature is 96 bytes (r and s, 48 each)")
+        }
+    }
+
     func testProofPresentationAndKbJwtFollowTheSigningKeysAlgorithm() async throws {
         let keystore = try await freshKeystore()
         let p384 = try await keystore.generateKey(algorithm: "ES384")

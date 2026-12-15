@@ -363,6 +363,92 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         return try await signer.sign(keyId: keyId, data: payload)
     }
 
+    /// The raw JWS signature over an engine-built signing input, signed as
+    /// given through the WSCD's own key (#358): the engine built the proof's
+    /// `header.payload` ASCII, and the key never leaves the wallet. The
+    /// engine's header names `algorithm`; a key that signs another is
+    /// refused - its signature would not match the header the engine
+    /// already wrote - never answered anyway.
+    public func signJwsSignature(keyId: String, signingInput: Data, algorithm: String) async throws -> Data? {
+        try checkUnlocked()
+        let keys = try await signer.listKeys()
+        guard let key = keys.first(where: { $0.keyId == keyId }) else {
+            throw KeystoreError.keyNotFound("Key not found: \(keyId)")
+        }
+        guard try algorithmJoseId(key.algorithm) == algorithmJoseId(algorithm) else {
+            throw KeystoreError.invalidParameter(
+                "Key \(keyId) signs \(key.algorithm), not the requested \(algorithm)"
+            )
+        }
+        return try await signer.sign(keyId: keyId, data: signingInput)
+    }
+
+    /// The public JWK of `keyId`, or of the WSCD's first listed key when nil
+    /// (#358): the answer to the engine's `signing_key` ask, exported by the
+    /// signer. A nil answer keeps the engine's proof header bare rather than
+    /// inventing a key.
+    public func publicKeyJwk(keyId: String?) async throws -> (keyId: String, jwk: [String: String])? {
+        try checkUnlocked()
+        let keys = try await signer.listKeys()
+        guard let key = keyId.flatMap({ id in keys.first(where: { $0.keyId == id }) }) ?? keys.first else {
+            return nil
+        }
+        return (key.keyId, try stringJwk(exporting: key.keyId))
+    }
+
+    /// ``publicKeyJwk(keyId:)`` as the engine's `signing_key` ask carries it
+    /// (#358, wallet-core #270): the algorithm the engine negotiated and the
+    /// OID4VCI batch rule's `fresh` drive the selection, and BOTH are
+    /// honoured - a key of another algorithm is never answered (the proof
+    /// header the engine builds names the ask's algorithm), and a fresh ask
+    /// never reuses a key another credential already binds to (that is what
+    /// would make a batch linkable).
+    public func publicKeyJwk(keyId: String?, algorithm: String?, fresh: Bool) async throws -> (keyId: String, jwk: [String: String])? {
+        try checkUnlocked()
+        // The JWS algorithm the ask names; an algorithm this adapter cannot
+        // map is refused here (thrown), never answered with a key signing
+        // another.
+        let asked = try algorithm.map { try algorithmJoseId($0) }
+        if fresh {
+            // One fresh key per ask, on the asked algorithm - through the same
+            // key-operation gate every creation passes (see
+            // ``generateKey(algorithm:)``), so the engine's later `sign` ask
+            // naming the published kid reaches the key.
+            let newKeyId = try await generateKey(algorithm: algorithm ?? "ES256")
+            return (newKeyId, try stringJwk(exporting: newKeyId))
+        }
+        let keys = try await signer.listKeys()
+        // The default proof key OF THE ASKED ALGORITHM - never the bare first
+        // key: an ES384 ask must not be answered with the P-256 key that
+        // happens to be listed first. A named key of another algorithm is a
+        // refusal, never a substitution.
+        let candidates: [SignerKeyInfo]
+        if let asked {
+            candidates = try keys.filter { try algorithmJoseId($0.algorithm) == asked }
+        } else {
+            candidates = keys
+        }
+        let key: SignerKeyInfo
+        if let keyId {
+            guard let found = candidates.first(where: { $0.keyId == keyId }) else { return nil }
+            key = found
+        } else {
+            guard let first = candidates.first else { return nil }
+            key = first
+        }
+        return (key.keyId, try stringJwk(exporting: key.keyId))
+    }
+
+    /// The signer's exported public JWK as the string-valued dictionary the
+    /// `signing_key` ask answers with. A JWK's members are strings by
+    /// definition (`kty`, `crv`, `x`, `y`, `kid`); a member that is not one
+    /// is dropped, not stringified - it would not be a JWK member this
+    /// protocol carries.
+    private func stringJwk(exporting keyId: String) async throws -> [String: String] {
+        let data = try await signer.exportPublicKey(keyId: keyId)
+        return try jsonDict(from: data).compactMapValues { $0 as? String }
+    }
+
     /// The pre-DIIP call shape: this keystore's own profile decides.
     public func generateProof(audience: String, nonce: String, freshKey: Bool) async throws -> String {
         try await generateProof(audience: audience, nonce: nonce, freshKey: freshKey, holderBinding: nil)

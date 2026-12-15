@@ -605,8 +605,12 @@ public struct OpenID4xConfig: @unchecked Sendable {
     // key, no DPoP proof, no attestation).
     /// The bare `sign` ask: sign `EngineSignParams.toSignBytes` with the key its `keyId` names.
     public var onProofSign: ((String, EngineSignParams) async throws -> Data)?
-    /// The `signing_key` ask: the named key's public JWK, or nil for "no such key".
-    public var onSigningKey: ((String, String?) async throws -> EngineSigningKeyResult)?
+    /// The `signing_key` ask: the named key's public JWK, or nil for "no such
+    /// key". The whole ask (`EngineSigningKeyParams`) rides the callback — the
+    /// key its `keyId` names, the `algorithm` the engine negotiated (the
+    /// answered key must sign with it), and the `fresh` batch rule (a fresh
+    /// key per ask, so batch credentials do not share a linkable key).
+    public var onSigningKey: ((String, EngineSigningKeyParams) async throws -> EngineSigningKeyResult)?
     /// The `consent` ask: the user's YES/NO on the claims/purpose. `false` is the decline path, never an error.
     public var onConsent: ((String, EngineConsentParams) async throws -> Bool)?
     /// The `tx_code` ask: the transaction code the user entered.
@@ -632,7 +636,7 @@ public struct OpenID4xConfig: @unchecked Sendable {
         onShutdown: (() -> Void)? = nil,
         sendRetryDelaysMs: [Int] = [1_000, 2_000, 4_000, 8_000],
         onProofSign: ((String, EngineSignParams) async throws -> Data)? = nil,
-        onSigningKey: ((String, String?) async throws -> EngineSigningKeyResult)? = nil,
+        onSigningKey: ((String, EngineSigningKeyParams) async throws -> EngineSigningKeyResult)? = nil,
         onConsent: ((String, EngineConsentParams) async throws -> Bool)? = nil,
         onTxCode: ((String) async throws -> String)? = nil,
         onAuthorization: ((String, String) async throws -> Void)? = nil,
@@ -1201,7 +1205,10 @@ public final class OpenID4xProfile: WmpProfile, WmpFlowHandler, WmpShutdownProfi
             }
             _ = try requirePayload()
             let params = try decode(EngineSigningKeyParams.self) as! EngineSigningKeyParams
-            let result = try await handler(parentId, params.keyId)
+            // The whole ask rides the callback (#270): the key it names, the
+            // negotiated algorithm, and the fresh batch rule - the wallet's
+            // key selection honours all three.
+            let result = try await handler(parentId, params)
             var members: [String: AnyCodable] = [:]
             if let jwk = result.jwk { members["jwk"] = .object_(jwk) }
             return members
