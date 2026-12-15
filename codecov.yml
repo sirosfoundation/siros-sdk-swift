@@ -1,0 +1,21 @@
+# The vendored UniFFI/generated bindings are byte-verified copies of what the
+# native releases' bindgen emits - regenerated WHOLESALE on every pin bump and
+# never hand-edited (Sources/EngineAdapterSdk/engine_adapter_sdk.swift from
+# siros-wallet-core's bindings.zip; Sources/SirosKeystore/Generated and
+# Sources/SirosCredentials/Generated from the wscd-manager / matcher / zk-cred
+# releases; Sources/SirosVerifier/Generated likewise). They are FFI surface,
+# not unit-test material: their lines only execute where the XCFramework
+# loads (iOS/macOS against the release binary), which the coverage jobs never
+# have. Counted, a wholesale regeneration swamps the patch denominator and
+# fails codecov/patch for every bindings bump, whatever the hand-written
+# delta's own coverage - found on the wallet-core v0.18.5 + siros-dc-matcher
+# v0.13.1 bump (#359), whose hand-written delta is guarded by tests while its
+# bindings regenerated 37k lines.
+#
+# WmpMlsCrypto.swift (Sources/EngineAdapterSdk) is hand-written and stays
+# counted; only the generated file is ignored.
+ignore:
+  - "Sources/EngineAdapterSdk/engine_adapter_sdk.swift"
+  - "Sources/SirosCredentials/Generated"
+  - "Sources/SirosKeystore/Generated"
+  - "Sources/SirosVerifier/Generated"
