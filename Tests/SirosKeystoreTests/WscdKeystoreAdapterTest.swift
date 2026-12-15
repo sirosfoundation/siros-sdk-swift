@@ -529,10 +529,8 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         let signer = MockSigner()
         let adapter = try await unlockedAdapter(signer)
 
-        XCTAssertEqual(
-            Data(repeating: 0, count: 64),
-            try await adapter.signJwsSignature(keyId: "test-key-1", signingInput: Data("a.b".utf8), algorithm: "ES256")
-        )
+        let signed = try await adapter.signJwsSignature(keyId: "test-key-1", signingInput: Data("a.b".utf8), algorithm: "ES256")
+        XCTAssertEqual(Data(repeating: 0, count: 64), signed)
         do {
             _ = try await adapter.signJwsSignature(keyId: "test-key-1", signingInput: Data("a.b".utf8), algorithm: "ES384")
             XCTFail("an ES384 ask on the ES256 key must be refused")
@@ -577,13 +575,18 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         let es384 = try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES384", fresh: false)
         XCTAssertEqual("k384", es384?.keyId)
         XCTAssertEqual("P-384", es384?.jwk["crv"])
-        XCTAssertEqual("k256", try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES256", fresh: false)?.keyId)
-        XCTAssertNil(try await adapter.publicKeyJwk(keyId: "k256", algorithm: "ES384", fresh: false))
-        XCTAssertNil(try await adapter.publicKeyJwk(keyId: "missing", algorithm: "ES384", fresh: false))
+        let es256 = try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES256", fresh: false)
+        XCTAssertEqual("k256", es256?.keyId)
+        let wrongAlgorithm = try await adapter.publicKeyJwk(keyId: "k256", algorithm: "ES384", fresh: false)
+        XCTAssertNil(wrongAlgorithm)
+        let missing = try await adapter.publicKeyJwk(keyId: "missing", algorithm: "ES384", fresh: false)
+        XCTAssertNil(missing)
         // No key of the asked algorithm at all: nothing invented.
-        XCTAssertNil(try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES512", fresh: false))
+        let unsupported = try await adapter.publicKeyJwk(keyId: nil, algorithm: "ES512", fresh: false)
+        XCTAssertNil(unsupported)
         // The legacy no-algorithm ask keeps the bare first listed key.
-        XCTAssertEqual("k256", try await adapter.publicKeyJwk(keyId: nil)?.keyId)
+        let legacy = try await adapter.publicKeyJwk(keyId: nil)
+        XCTAssertEqual("k256", legacy?.keyId)
     }
 
     /// The OID4VCI batch rule: `fresh` answers ONE new key per ask - two asks
