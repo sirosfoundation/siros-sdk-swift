@@ -393,7 +393,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         guard let key = keyId.flatMap({ id in keys.first(where: { $0.keyId == id }) }) ?? keys.first else {
             return nil
         }
-        return (key.keyId, try stringJwk(exporting: key.keyId))
+        return (key.keyId, try await stringJwk(exporting: key.keyId))
     }
 
     /// ``publicKeyJwk(keyId:)`` as the engine's `signing_key` ask carries it
@@ -415,7 +415,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
             // ``generateKey(algorithm:)``), so the engine's later `sign` ask
             // naming the published kid reaches the key.
             let newKeyId = try await generateKey(algorithm: algorithm ?? "ES256")
-            return (newKeyId, try stringJwk(exporting: newKeyId))
+            return (newKeyId, try await stringJwk(exporting: newKeyId))
         }
         let keys = try await signer.listKeys()
         // The default proof key OF THE ASKED ALGORITHM - never the bare first
@@ -436,7 +436,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
             guard let first = candidates.first else { return nil }
             key = first
         }
-        return (key.keyId, try stringJwk(exporting: key.keyId))
+        return (key.keyId, try await stringJwk(exporting: key.keyId))
     }
 
     /// The signer's exported public JWK as the string-valued dictionary the
