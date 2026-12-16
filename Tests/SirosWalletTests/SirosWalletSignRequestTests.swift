@@ -25,6 +25,9 @@ private final class RecordingKeystoreManager: KeystoreManager, @unchecked Sendab
 
     var isUnlocked: Bool = false
     var refuseKeyProof = false
+    /// The keys `listKeys()` answers (wallet-core #404's algorithm checks read
+    /// the named key's algorithm): empty by default, as before.
+    var keys: [KeyInfo] = []
     private(set) var keyProofCalls: [(keyId: String, typ: String, issuer: String, audience: String, extraClaims: [String: String])] = []
     private(set) var dpopProofCalls: [(keyId: String, htm: String, htu: String, nonce: String?, accessTokenHash: String?)] = []
 
@@ -44,7 +47,7 @@ private final class RecordingKeystoreManager: KeystoreManager, @unchecked Sendab
         encryptionPublicJwkThumbprint: String?, kid: String?
     ) async throws -> Data { throw NotImplemented() }
     func exportEncryptedContainer() async throws -> Data { Data() }
-    func listKeys() -> [KeyInfo] { [] }
+    func listKeys() -> [KeyInfo] { keys }
     func saveCredential(id: Int64, json: String) async throws {}
     func getCredential(id: Int64) async throws -> String? { nil }
     func getAllCredentials() async throws -> [Int64: String] { [:] }

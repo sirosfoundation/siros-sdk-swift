@@ -196,6 +196,10 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
         EngineAdapterSdk.DpopProofResult(
             proof: try await handler.requestDpopProof(
                 flowId: params.flowId,
+                // v0.18.5's DpopProofParams carries no algorithms list
+                // (wallet-core #404 lands after it): the SDK ask reads
+                // nil = unconstrained until the bindings regenerate with it,
+                // and the remote typed ask already carries it.
                 params: EngineDpopProofParams(
                     flowId: params.flowId, keyId: params.keyId, htm: params.htm,
                     htu: params.htu, accessToken: params.accessToken, nonce: params.nonce
@@ -252,6 +256,10 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
     public func requestAttestation(params: EngineAdapterSdk.AttestationParams) async throws -> EngineAdapterSdk.AttestationResult {
         let result = try await handler.requestAttestation(
             flowId: params.flowId,
+            // v0.18.5's AttestationParams carries no algorithms list
+            // (wallet-core #404 lands after it): the SDK ask reads
+            // nil = unconstrained until the bindings regenerate with it,
+            // and the remote typed ask already carries it.
             params: EngineAttestationParams(
                 flowId: params.flowId, audience: params.audience,
                 clientId: params.clientId, challenge: params.challenge
