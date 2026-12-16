@@ -331,10 +331,18 @@ public struct EngineDpopProofParams: Codable, Sendable {
     public var htu: String?
     public var accessToken: String?
     public var nonce: String?
+    /// The JWS algorithms the proof may use (RFC 9449 §5.1): the intersection of the
+    /// authorization server's `dpop_signing_alg_values_supported` and the wallet's
+    /// preference, most preferred first (wallet-core #404). Nil/empty: unconstrained
+    /// (a legacy engine, an AS that publishes no list) — the key signs as before. A key
+    /// that signs none of them answers "unavailable", never a proof the AS would
+    /// reject the request over.
+    public var algorithms: [String]?
 
     public init(
         flowId: String? = nil, keyId: String? = nil, htm: String? = nil,
-        htu: String? = nil, accessToken: String? = nil, nonce: String? = nil
+        htu: String? = nil, accessToken: String? = nil, nonce: String? = nil,
+        algorithms: [String]? = nil
     ) {
         self.flowId = flowId
         self.keyId = keyId
@@ -342,6 +350,7 @@ public struct EngineDpopProofParams: Codable, Sendable {
         self.htu = htu
         self.accessToken = accessToken
         self.nonce = nonce
+        self.algorithms = algorithms
     }
 
     enum CodingKeys: String, CodingKey {
@@ -350,6 +359,7 @@ public struct EngineDpopProofParams: Codable, Sendable {
         case htm, htu
         case accessToken = "access_token"
         case nonce
+        case algorithms
     }
 }
 
@@ -371,12 +381,20 @@ public struct EngineAttestationParams: Codable, Sendable {
     public var audience: String?
     public var clientId: String?
     public var challenge: String?
+    /// The JWS algorithms the PoP may use: the intersection of the authorization
+    /// server's `client_attestation_pop_signing_alg_values_supported`
+    /// (draft-ietf-oauth-attestation-based-client-auth §5.1) and the wallet's
+    /// preference, most preferred first (wallet-core #404). Nil/empty:
+    /// unconstrained, as above. A key that signs none of them omits the whole
+    /// pair, never a PoP the AS would reject the request over.
+    public var algorithms: [String]?
 
-    public init(flowId: String? = nil, audience: String? = nil, clientId: String? = nil, challenge: String? = nil) {
+    public init(flowId: String? = nil, audience: String? = nil, clientId: String? = nil, challenge: String? = nil, algorithms: [String]? = nil) {
         self.flowId = flowId
         self.audience = audience
         self.clientId = clientId
         self.challenge = challenge
+        self.algorithms = algorithms
     }
 
     enum CodingKeys: String, CodingKey {
@@ -384,6 +402,7 @@ public struct EngineAttestationParams: Codable, Sendable {
         case audience
         case clientId = "client_id"
         case challenge
+        case algorithms
     }
 }
 

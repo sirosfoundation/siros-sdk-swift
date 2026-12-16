@@ -610,7 +610,8 @@ extension SirosWallet {
         htm: String?,
         htu: String?,
         dpopNonce: String?,
-        ath: String?
+        ath: String?,
+        popAlgorithms: [String]? = nil
     ) async -> ClientAuthMaterial {
         let clientId: String
         if let issuer, !issuer.isEmpty { clientId = issuer } else { clientId = clientAttestationClientId() }
@@ -634,9 +635,28 @@ extension SirosWallet {
                 )
             }
             if let audience, !audience.isEmpty {
-                wia = await ensureWalletInstanceAttestation()
-                if wia != nil {
-                    pop = await buildClientAttestationPoP(asUrl: audience, clientId: clientId)
+                // The PoP's algorithm must be one the AS accepts
+                // (`client_attestation_pop_signing_alg_values_supported`,
+                // draft-ietf-oauth-attestation-based-client-auth §5.1 - wallet-core
+                // #404): a key that signs none of them omits the whole pair -
+                // best-effort, never a PoP the AS would reject the request over.
+                // Nil/empty: unconstrained (a legacy engine, an AS that publishes
+                // no list).
+                let popAlgorithms = (popAlgorithms ?? []).filter { !$0.isEmpty }
+                var popKeySignsOne = true
+                if !popAlgorithms.isEmpty, let signingKeyId = keyId {
+                    let keyAlgorithm = keystore.listKeys().first { $0.keyId == signingKeyId }?.algorithm
+                    popKeySignsOne = keyAlgorithm.map(popAlgorithms.contains) ?? false
+                }
+                if popKeySignsOne {
+                    wia = await ensureWalletInstanceAttestation()
+                    if wia != nil {
+                        pop = await buildClientAttestationPoP(asUrl: audience, clientId: clientId)
+                    }
+                } else {
+                    #if canImport(os)
+                    logger.warning("sign_client_auth for flow \(flowId, privacy: .public): the instance key signs none of the attestation PoP algorithms the AS accepts (\(popAlgorithms, privacy: .public)); answering unattested")
+                    #endif
                 }
             }
         } catch {

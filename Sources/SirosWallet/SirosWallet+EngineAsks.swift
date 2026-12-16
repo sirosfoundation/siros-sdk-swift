@@ -235,6 +235,13 @@ extension SirosWallet {
     /// The `dpop_proof` ask: a proof with the CLIENT-held key the flow named (a null
     /// key asks for "unavailable" - the engine falls back to its own key). The ask's
     /// `accessToken` is the raw token; RFC 9449's `ath` is its SHA-256, hashed here.
+    ///
+    /// The ask's `algorithms` (RFC 9449 §5.1 - wallet-core #404) are the algorithms
+    /// the authorization server's `dpop_signing_alg_values_supported` and the
+    /// wallet's preference share, most preferred first; nil/empty constrains
+    /// nothing (a legacy engine, an AS that publishes no list). A named key that
+    /// signs none of them answers "unavailable" - the engine falls back to its own
+    /// key on the negotiated curve - never a proof the AS would reject the request over.
     func handleWmpDpopProof(parentId: String, params: SirosTransport.EngineDpopProofParams) async throws -> SirosTransport.EngineDpopProofResult {
         guard let keyId = params.keyId,
               let htm = params.htm, !htm.isEmpty,
@@ -252,6 +259,19 @@ extension SirosWallet {
             return b64
         }
         do {
+            // RFC 9449 §5.1 (wallet-core #404): the key must sign one of the
+            // algorithms the ask names - the AS rejects any other `alg`.
+            let algorithms = (params.algorithms ?? []).filter { !$0.isEmpty }
+            if !algorithms.isEmpty {
+                let keyAlgorithm = keystore.listKeys().first(where: { $0.keyId == keyId })?.algorithm
+                guard let keyAlgorithm, algorithms.contains(keyAlgorithm) else {
+                    #if canImport(os)
+                    os.Logger(subsystem: "org.siros.sdk", category: "SirosWallet")
+                        .warning("The client-held DPoP key \(keyId, privacy: .public) signs none of the algorithms the flow \(parentId, privacy: .public) negotiated (\(algorithms, privacy: .public)); answering unavailable")
+                    #endif
+                    return SirosTransport.EngineDpopProofResult(proof: nil)
+                }
+            }
             let proof = try await keystore.generateDPoPProof(
                 keyId: keyId, htm: htm, htu: htu,
                 nonce: params.nonce.flatMap { $0.isEmpty ? nil : $0 },
@@ -268,11 +288,15 @@ extension SirosWallet {
     }
 
     /// The `attestation` ask: the OAuth client attestation (WIA + PoP) — the same
-    /// `buildClientAuth` the legacy `request_attestation` drives.
+    /// `buildClientAuth` the legacy `request_attestation` drives. The ask's
+    /// `algorithms` (`client_attestation_pop_signing_alg_values_supported`,
+    /// wallet-core #404) constrain the PoP: a key that signs none of them omits
+    /// the whole pair.
     func handleWmpAttestation(parentId: String, params: SirosTransport.EngineAttestationParams) async throws -> SirosTransport.EngineAttestationResult {
         let material = await buildClientAuth(
             flowId: parentId, keyIdHint: nil, audience: params.audience, issuer: params.clientId,
-            htm: nil, htu: nil, dpopNonce: nil, ath: nil
+            htm: nil, htu: nil, dpopNonce: nil, ath: nil,
+            popAlgorithms: params.algorithms
         )
         return SirosTransport.EngineAttestationResult(wia: material.wia, pop: material.pop)
     }

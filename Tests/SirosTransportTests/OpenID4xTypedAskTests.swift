@@ -350,7 +350,18 @@ final class OpenID4xTypedAskTests: XCTestCase {
                 XCTAssertEqual("p-6", parentId)
                 XCTAssertEqual("POST", params.htm)
                 XCTAssertEqual("https://as.example/token", params.htu)
-                return params.keyId == "dpop-1" ? EngineDpopProofResult(proof: "proof.jwt") : EngineDpopProofResult(proof: nil)
+                if params.keyId == "dpop-1" {
+                    // Wallet-core #404 (RFC 9449 §5.1): the negotiated algorithms
+                    // ride the ask's `algorithms`, most preferred first.
+                    XCTAssertEqual(["ES384"], params.algorithms ?? [])
+                    return EngineDpopProofResult(proof: "proof.jwt")
+                } else {
+                    // The unavailable ask carries no list: the decode reads
+                    // nil = unconstrained (the legacy shape).
+                    XCTAssertEqual(nil, params.keyId)
+                    XCTAssertEqual(nil, params.algorithms)
+                    return EngineDpopProofResult(proof: nil)
+                }
             }
         ))
         profile.initialize(ctx: ctx)
@@ -360,6 +371,7 @@ final class OpenID4xTypedAskTests: XCTestCase {
                 "flow_id": .string("p-6"), "key_id": .string("dpop-1"),
                 "htm": .string("POST"), "htu": .string("https://as.example/token"),
                 "access_token": .string(""), "nonce": .string(""),
+                "algorithms": .array([.string("ES384")]),
             ]
         ))
         XCTAssertEqual("proof.jwt", answerResult(ctx, index: 0)["proof"]?.stringValue)
@@ -384,6 +396,9 @@ final class OpenID4xTypedAskTests: XCTestCase {
                 XCTAssertEqual("p-7", parentId)
                 XCTAssertEqual("https://as.example/token", params.audience)
                 XCTAssertEqual("client-1", params.clientId)
+                // Wallet-core #404: the PoP's algorithms ride the ask's
+                // `algorithms` (`client_attestation_pop_signing_alg_values_supported`).
+                XCTAssertEqual(["ES384", "ES256"], params.algorithms ?? [])
                 return EngineAttestationResult(wia: "wia.jwt", pop: "pop.jwt")
             }
         ))
@@ -393,6 +408,7 @@ final class OpenID4xTypedAskTests: XCTestCase {
             payload: [
                 "flow_id": .string("p-7"), "audience": .string("https://as.example/token"),
                 "client_id": .string("client-1"), "challenge": .string(""),
+                "algorithms": .array([.string("ES384"), .string("ES256")]),
             ]
         ))
         let result = answerResult(ctx, index: 0)
