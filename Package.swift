@@ -199,6 +199,23 @@ let package = Package(
             // `ConsentParams` gains the verified `verifier` (the consent
             // UI's verifier subject keeps coming from the wallet's own
             // trust context, the match ask's `verifier` member).
+            // v0.19.0 (2026-12-16): the client-held DPoP round (#404/#405)
+            // + the algorithm-agility fixes (#403: #397 Ed448's COSE alg,
+            // #398 the response keys' curves, #399 the PKCS#11 key's
+            // algorithm — engine-internal) and #401/#402 (CI/build), all
+            // engine-side. The FFI surface moves with it (regenerated
+            // from the release's bindings.zip, byte-verified):
+            // `AttestationParams` and `DpopProofParams` gain `algorithms`
+            // (the JWS algorithms the PoP may use, most preferred first —
+            // the intersection of the authorization server's
+            // `client_attestation_pop_signing_alg_values_supported` /
+            // `dpop_signing_alg_values_supported` (RFC 9449 §5.1) and the
+            // wallet's preference; empty = unconstrained — a host whose
+            // device key matches none of them refuses) — the FFI side of
+            // wallet-core #404, closing the gap #360's
+            // EngineDpopProofParams/EngineAttestationParams left "null
+            // until the next wallet-core release pin" (the local carrier
+            // reads the real lists now).
             // v0.18.0 (2026-12-09): the algorithm-agility engine wave —
             // the generic signature/public-key types that carry their
             // algorithm (SigningKeyParams gains `algorithm`: the JWS
@@ -230,8 +247,8 @@ let package = Package(
             // v0.7.1's (the vendored bindings diff clean across the
             // span), so the bindings stay and only the pin's url and
             // checksum move.
-            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.18.5/engine_adapter_sdk.xcframework.zip",
-            checksum: "fbe5d9701643b3ff84802d619f331cac9d2695e6d7b86ce9eee19aa73bc26104"
+            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.19.0/engine_adapter_sdk.xcframework.zip",
+            checksum: "ac2d0a73b2acfac6a0c045db56d0017bc100d3272ebc8ec979ef138cdd9a1abc"
         ),
 
         // --- Credentials: data models, DCQL matcher, VCTM types ---

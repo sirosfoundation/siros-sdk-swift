@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Sources/SirosCredentials/Generated/siros_dc_matcher_ffi.swift` regenerated from the v0.13.1 tag's `bindings/` (the `#if os(iOS)` gate re-applied): `FfiCredential` gains `credentialId`/`instanceId` (the picker's K3 pick round-trip — the SDK registers the real wallet-state ids), `SirosBlobBuilder.setAlgorithms` arrives, and `matchDcqlWithContext` is retired (the SDK only ever called `matchDcql`). Adopting the per-algorithm blob fields is #330's presentation work, deliberately not here.
   - `codecov.yml` (new): the vendored generated bindings are ignored as generated code — a wholesale bindings regeneration (37k lines on this bump) otherwise swamps the patch denominator and fails codecov/patch for every pin bump, whatever the hand-written delta's own coverage (the same fix as siros-sdk-kotlin#493's). The hand-written `WmpMlsCrypto.swift` stays counted.
 
+### Changed
+
+- **wallet-core v0.18.5 → v0.19.0** (the client-held DPoP round + the algorithm-agility fixes, released 2026-12-16): the `Package.swift` binaryTarget's url + `swift package compute-checksum` checksum move with the vendored `Sources/EngineAdapterSdk` bindings, per the pairing rule (the binary and the bindings come from one wallet-core release — they were frozen at v0.18.5 until this release existed).
+  - `Sources/EngineAdapterSdk/engine_adapter_sdk.swift` regenerated from the v0.19.0 release's `bindings.zip` (byte-verified against it; the C header and modulemap are unchanged this round): `AttestationParams` and `DpopProofParams` gain `algorithms` (the JWS algorithms the PoP may use, most preferred first — the intersection of the authorization server's `client_attestation_pop_signing_alg_values_supported` / `dpop_signing_alg_values_supported` and the wallet's preference; empty = unconstrained) — the FFI side of wallet-core #404/#405, closing the gap #360's `EngineDpopProofParams`/`EngineAttestationParams` left "null until the next wallet-core release pin" (the local carrier reads the real lists now). Wallet-core #403's agility round (#397 Ed448's COSE alg, #398 the response keys' curves, #399 the PKCS#11 key's algorithm) and #401/#402 are engine-internal — no further FFI surface.
+
 ## [0.25.2] - 2026-12-14
 
 ### Fixed (sample app)

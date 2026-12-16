@@ -1162,6 +1162,15 @@ public struct AttestationParams {
      * The server-provided challenge, when the AS demanded one.
      */
     public var challenge: String
+    /**
+     * The JWS algorithms the PoP may use: the intersection of the
+     * authorization server's
+     * `client_attestation_pop_signing_alg_values_supported`
+     * (draft-ietf-oauth-attestation-based-client-auth §5.1) and the
+     * wallet's preference, most preferred first. Empty: unconstrained
+     * (#404).
+     */
+    public var algorithms: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1177,11 +1186,20 @@ public struct AttestationParams {
          */clientId: String, 
         /**
          * The server-provided challenge, when the AS demanded one.
-         */challenge: String) {
+         */challenge: String, 
+        /**
+         * The JWS algorithms the PoP may use: the intersection of the
+         * authorization server's
+         * `client_attestation_pop_signing_alg_values_supported`
+         * (draft-ietf-oauth-attestation-based-client-auth §5.1) and the
+         * wallet's preference, most preferred first. Empty: unconstrained
+         * (#404).
+         */algorithms: [String]) {
         self.flowId = flowId
         self.audience = audience
         self.clientId = clientId
         self.challenge = challenge
+        self.algorithms = algorithms
     }
 }
 
@@ -1201,6 +1219,9 @@ extension AttestationParams: Equatable, Hashable {
         if lhs.challenge != rhs.challenge {
             return false
         }
+        if lhs.algorithms != rhs.algorithms {
+            return false
+        }
         return true
     }
 
@@ -1209,6 +1230,7 @@ extension AttestationParams: Equatable, Hashable {
         hasher.combine(audience)
         hasher.combine(clientId)
         hasher.combine(challenge)
+        hasher.combine(algorithms)
     }
 }
 
@@ -1223,7 +1245,8 @@ public struct FfiConverterTypeAttestationParams: FfiConverterRustBuffer {
                 flowId: FfiConverterString.read(from: &buf), 
                 audience: FfiConverterString.read(from: &buf), 
                 clientId: FfiConverterString.read(from: &buf), 
-                challenge: FfiConverterString.read(from: &buf)
+                challenge: FfiConverterString.read(from: &buf), 
+                algorithms: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -1232,6 +1255,7 @@ public struct FfiConverterTypeAttestationParams: FfiConverterRustBuffer {
         FfiConverterString.write(value.audience, into: &buf)
         FfiConverterString.write(value.clientId, into: &buf)
         FfiConverterString.write(value.challenge, into: &buf)
+        FfiConverterSequenceString.write(value.algorithms, into: &buf)
     }
 }
 
@@ -2013,6 +2037,14 @@ public struct DpopProofParams {
      * The server-provided DPoP nonce, when one was demanded.
      */
     public var nonce: String
+    /**
+     * The JWS algorithms the proof may use (RFC 9449 §5.1), most
+     * preferred first — the intersection of the authorization server's
+     * `dpop_signing_alg_values_supported` and the wallet's preference.
+     * Empty: unconstrained (an AS that publishes no list); a host whose
+     * device key matches none of them refuses (#404).
+     */
+    public var algorithms: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2034,13 +2066,21 @@ public struct DpopProofParams {
          */accessToken: String, 
         /**
          * The server-provided DPoP nonce, when one was demanded.
-         */nonce: String) {
+         */nonce: String, 
+        /**
+         * The JWS algorithms the proof may use (RFC 9449 §5.1), most
+         * preferred first — the intersection of the authorization server's
+         * `dpop_signing_alg_values_supported` and the wallet's preference.
+         * Empty: unconstrained (an AS that publishes no list); a host whose
+         * device key matches none of them refuses (#404).
+         */algorithms: [String]) {
         self.flowId = flowId
         self.keyId = keyId
         self.htm = htm
         self.htu = htu
         self.accessToken = accessToken
         self.nonce = nonce
+        self.algorithms = algorithms
     }
 }
 
@@ -2066,6 +2106,9 @@ extension DpopProofParams: Equatable, Hashable {
         if lhs.nonce != rhs.nonce {
             return false
         }
+        if lhs.algorithms != rhs.algorithms {
+            return false
+        }
         return true
     }
 
@@ -2076,6 +2119,7 @@ extension DpopProofParams: Equatable, Hashable {
         hasher.combine(htu)
         hasher.combine(accessToken)
         hasher.combine(nonce)
+        hasher.combine(algorithms)
     }
 }
 
@@ -2092,7 +2136,8 @@ public struct FfiConverterTypeDpopProofParams: FfiConverterRustBuffer {
                 htm: FfiConverterString.read(from: &buf), 
                 htu: FfiConverterString.read(from: &buf), 
                 accessToken: FfiConverterString.read(from: &buf), 
-                nonce: FfiConverterString.read(from: &buf)
+                nonce: FfiConverterString.read(from: &buf), 
+                algorithms: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -2103,6 +2148,7 @@ public struct FfiConverterTypeDpopProofParams: FfiConverterRustBuffer {
         FfiConverterString.write(value.htu, into: &buf)
         FfiConverterString.write(value.accessToken, into: &buf)
         FfiConverterString.write(value.nonce, into: &buf)
+        FfiConverterSequenceString.write(value.algorithms, into: &buf)
     }
 }
 
