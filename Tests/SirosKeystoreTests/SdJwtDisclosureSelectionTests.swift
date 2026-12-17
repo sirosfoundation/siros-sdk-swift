@@ -93,6 +93,49 @@ final class SdJwtDisclosureSelectionTests: XCTestCase {
         XCTAssertEqual(Set(result), Set([first, second]))
     }
 
+    /// Security audit fix: an indivisible parent disclosure must not turn a
+    /// nested selection into consent for its plaintext siblings.
+    func testNestedObjectSelectionRefusesPlaintextSiblingExposure() throws {
+        let address = try disclosure([
+            "address-salt", "address",
+            ["street": "1 Main St", "city": "Stockholm", "national_id": "SE-12345678"],
+        ])
+        let issuer = try issuerJwt(["_sd": [digest(address)]])
+
+        XCTAssertThrowsError(try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer,
+            disclosures: [address],
+            disclosedClaims: [path("address", "street")]
+        ))
+
+        let both = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer,
+            disclosures: [address],
+            disclosedClaims: [path("address", "street"), path("address", "city"), path("address", "national_id")]
+        )
+        XCTAssertEqual(both, [address])
+    }
+
+    func testNestedArrayElementSelectionRefusesPlaintextSiblingExposure() throws {
+        let element = try disclosure([
+            "element-salt", ["street": "1 Main St", "national_id": "SE-12345678"],
+        ])
+        let issuer = try issuerJwt(["addresses": [["...": digest(element)]]])
+
+        XCTAssertThrowsError(try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer,
+            disclosures: [element],
+            disclosedClaims: [path("addresses", 0, "street")]
+        ))
+
+        let wholeElement = try SdJwtDisclosureSelection.select(
+            issuerJwt: issuer,
+            disclosures: [element],
+            disclosedClaims: [path("addresses", 0)]
+        )
+        XCTAssertEqual(wholeElement, [element])
+    }
+
     private func disclosure(_ array: [Any]) throws -> String {
         try encode(JSONSerialization.data(withJSONObject: array))
     }
