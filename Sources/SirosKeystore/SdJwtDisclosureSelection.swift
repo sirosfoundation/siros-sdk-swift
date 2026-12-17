@@ -59,6 +59,22 @@ public enum SdJwtDisclosureSelection {
                 digest = parents[current]
             }
         }
+
+        // Disclosures are digest-signed, indivisible byte strings. Including a
+        // nearest disclosure or one of its ancestors exposes all plaintext in
+        // that value, not just the nested path that caused its inclusion.
+        // Refuse the selection instead of silently revealing a sibling.
+        for digest in included {
+            guard let disclosure = byDigest[digest], let root = disclosure.path else {
+                throw KeystoreError.invalidParameter("SD-JWT disclosure has no signed placement")
+            }
+            for exposed in plaintextLeaves(disclosure.value, at: root)
+            where !selected.contains(where: { covers($0, exposed) }) {
+                throw KeystoreError.invalidParameter(
+                    "The selection would expose plaintext claims outside the consented paths"
+                )
+            }
+        }
         return disclosures.filter { included.contains(SdJwtDisclosureDigest.sha256Base64Url($0)) }
     }
 
@@ -184,6 +200,39 @@ public enum SdJwtDisclosureSelection {
         try walk(disclosure.value, path: path, parent: digest, nodes: &nodes, parents: &parents,
                  available: &available, active: &active)
         active.remove(digest)
+    }
+
+    private static func plaintextLeaves(
+        _ value: Any,
+        at path: [DcqlClaimPath.Component]
+    ) -> [[DcqlClaimPath.Component]] {
+        if let object = value as? [String: Any] {
+            if object.count == 1, object["..."] is String { return [] }
+            return object.filter { $0.key != "_sd" && $0.key != "_sd_alg" }.flatMap { name, child in
+                plaintextLeaves(child, at: path + [.name(name)])
+            }
+        }
+        if let array = value as? [Any] {
+            return array.enumerated().flatMap { index, child in
+                plaintextLeaves(child, at: path + [.index(index)])
+            }
+        }
+        return [path]
+    }
+
+    private static func covers(
+        _ selected: DcqlClaimPath,
+        _ exposed: [DcqlClaimPath.Component]
+    ) -> Bool {
+        guard selected.components.count <= exposed.count else { return false }
+        return zip(selected.components, exposed).allSatisfy { wanted, actual in
+            switch (wanted, actual) {
+            case (.name(let lhs), .name(let rhs)): return lhs == rhs
+            case (.index(let lhs), .index(let rhs)): return lhs == rhs
+            case (.all, .index): return true
+            default: return false
+            }
+        }
     }
 
     private static func matches(
