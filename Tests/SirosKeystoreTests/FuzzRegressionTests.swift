@@ -1,5 +1,6 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 import XCTest
+import SirosCredentials
 @testable import SirosKeystore
 @preconcurrency import SwiftCBOR
 
@@ -35,7 +36,7 @@ final class FuzzRegressionTests: XCTestCase {
             0xce, 0x33, 0x57, 0x6b, 0x31, 0x5e, 0xce, 0xcb, 0xb6, 0x40, 0x68, 0x37, 0xbf, 0x51, 0xf5,
         ]
         for input in seeds + failCases("MdocCoseFuzzer") {
-            guard let sign1 = try? CBOR.decode([UInt8](input)) else { continue }
+            guard let sign1 = try? SafeCbor.decode([UInt8](input)) else { continue }
             _ = MdocCose.verify1(sign1, payload: Array("ReaderAuthentication fuzz payload".utf8), publicKeyX963: publicKey)
         }
     }

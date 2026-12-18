@@ -5,6 +5,7 @@
 // trap, signal or hang.
 import Foundation
 import SirosKeystore
+import SirosCredentials
 @preconcurrency import SwiftCBOR
 
 private let payload = Array("ReaderAuthentication fuzz payload".utf8)
@@ -18,7 +19,7 @@ private let publicKeyX963: [UInt8] = [
 @_cdecl("LLVMFuzzerTestOneInput")
 func llvmFuzzerTestOneInput(_ data: UnsafePointer<UInt8>, _ size: Int) -> CInt {
     let bytes = [UInt8](UnsafeBufferPointer(start: data, count: size))
-    guard let sign1 = try? CBOR.decode(bytes) else { return 0 }
+    guard let sign1 = try? SafeCbor.decode(bytes) else { return 0 }
     _ = MdocCose.verify1(sign1, payload: payload, publicKeyX963: publicKeyX963)
     return 0
 }
