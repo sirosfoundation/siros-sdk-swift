@@ -15,6 +15,29 @@ final class WalletNavigationTests: XCTestCase {
         XCTAssertNil(vm.currentMenuItem)
     }
 
+    /// #270: light status-bar content is requested only while Home's blue
+    /// header is really visible, never over a white/stacked screen.
+    func testHomeBrandHeaderVisibilityTracksTheActualScreen() {
+        let vm = WalletViewModel()
+        vm.walletState = .ready
+        vm.destination = .home
+        XCTAssertTrue(vm.homeBrandHeaderVisible)
+
+        vm.destination = .credentials
+        XCTAssertFalse(vm.homeBrandHeaderVisible)
+        vm.destination = .home
+        vm.showAddCredential = true
+        XCTAssertFalse(vm.homeBrandHeaderVisible)
+        vm.closeAddCredential()
+        XCTAssertTrue(vm.homeBrandHeaderVisible)
+
+        vm.showHistory = true
+        XCTAssertFalse(vm.homeBrandHeaderVisible)
+        vm.closeHistory()
+        vm.walletState = .disconnected
+        XCTAssertFalse(vm.homeBrandHeaderVisible)
+    }
+
     /// The three tabs `selectedTab` has always named keep their numbers.
     func testDestinationsAreSelectedTabsValues() {
         let vm = WalletViewModel()

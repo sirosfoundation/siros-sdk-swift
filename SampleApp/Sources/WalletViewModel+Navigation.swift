@@ -39,6 +39,25 @@ extension WalletViewModel {
         set { selectedTab = newValue.rawValue }
     }
 
+    /// True only while ContentView is showing MainTabView's Home branch,
+    /// whose brand-blue header extends behind the status bar. Every stacked
+    /// screen returns false so light text is not forced over a white surface.
+    var homeBrandHeaderVisible: Bool {
+        guard case .ready = walletState else { return false }
+        return destination == .home &&
+            flowStarting == nil &&
+            pendingPresentation == nil &&
+            selectedCredential == nil &&
+            !showHistory &&
+            !showTransactionLog &&
+            !showActivate &&
+            !showIDVPreparation &&
+            !showAddCredential &&
+            !showWscaDeveloper &&
+            !showDevices &&
+            !showWmpEndpoints
+    }
+
     /// Closes every screen stacked over the current destination.
     func closeOverlays() {
         closeActivate()
