@@ -29,17 +29,14 @@ enum ScaSignFlow {
     /// flagged sign (R2PS OPAQUE, FIDO2 on a raw transport), with the
     /// possession method each one reports.
     ///
-    /// No case here ever produces `key_in_local_native_wscd` (present in
-    /// `AuthenticationFactor.methods[.possession]`, never reachable): there is
-    /// no Secure Enclave/platform-keystore plugin, in this manager or outside
-    /// it, that an SCA sign can use today (#199 gap 4). See the PR that added
-    /// this comment for a concrete extension-point proposal; this function is
-    /// deliberately not where that gets stubbed in ahead of a real signer to
-    /// plug into.
+    /// `apple-se` takes the native-platform path below, not the PIN path:
+    /// its fresh user-presence ceremony reports whether the second factor was
+    /// knowledge or inherence only AFTER it runs.
     static func possessionMethod(pluginId: String?) -> String? {
         switch pluginId {
         case "r2ps": return "key_in_remote_wscd"
         case "fido2": return "key_in_local_external_wscd"
+        case "apple-se": return "key_in_local_native_wscd"
         default: return nil
         }
     }
@@ -151,6 +148,38 @@ enum ScaSignFlow {
         // stay `Hashable` for this.
         guard report.factors.count == expected.count, Set(report.factors) == Set(expected) else {
             throw refuse("the authentication applied by the sign differs from the factors claimed in the payload")
+        }
+        return SignerScaOutcome(signature: report.signature, signedData: data, factors: report.factors)
+    }
+
+    /// Native-platform SCA where the factor class cannot be predicted from a
+    /// PIN. A fresh user-presence preflight establishes the actual factors;
+    /// its signature is discarded. Only then is the payload built and signed
+    /// with a second fresh authentication, which must report the same set.
+    /// This never labels a biometric as knowledge (or a passcode as biometric).
+    static func runNativePlatform(
+        capability: SignerFactorCapability,
+        payload: ([AuthenticationFactor]) throws -> Data,
+        preflight: () throws -> ScaSignReport,
+        sign: (_ data: Data) throws -> ScaSignReport
+    ) throws -> SignerScaOutcome {
+        guard capability.canReachTwoCategories else {
+            throw refuse(capability.reason ?? "the key cannot reach two authentication categories")
+        }
+        let established = try preflight()
+        let expected = established.factors
+        guard established.satisfiesTwoCategories,
+              expected.allSatisfy(\.isDefined),
+              Set(expected.map(\.category)).count >= 2,
+              expected.contains(where: { $0.category == .possession && $0.method == "key_in_local_native_wscd" }) else {
+            throw refuse(established.shortfall ?? "the platform authentication did not establish two categories")
+        }
+        let data = try payload(expected)
+        let report = try sign(data)
+        guard report.satisfiesTwoCategories,
+              report.factors.count == expected.count,
+              Set(report.factors) == Set(expected) else {
+            throw refuse("the platform authentication changed between factor discovery and signing")
         }
         return SignerScaOutcome(signature: report.signature, signedData: data, factors: report.factors)
     }

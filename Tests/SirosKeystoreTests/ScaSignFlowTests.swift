@@ -244,4 +244,54 @@ final class ScaSignFlowTests: XCTestCase {
         // Non-ASCII digits are not a PIN.
         XCTAssertEqual(ScaSignFlow.classifySecret(Data("١٢٣٤٥٦".utf8)), "passphrase_less_than_8_chars")
     }
+
+    // MARK: - Native platform / Secure Enclave SCA (#199 gap 4)
+
+    private let native = AuthenticationFactor(.possession, "key_in_local_native_wscd")
+    private let face = AuthenticationFactor(.inherence, "face_device")
+
+    func testSecureEnclaveUsesTheNativePossessionVocabulary() {
+        XCTAssertEqual(ScaSignFlow.possessionMethod(pluginId: "apple-se"), "key_in_local_native_wscd")
+    }
+
+    func testNativePlatformDiscoversFactorsBeforeBuildingAndSigningThePayload() throws {
+        var calls: [Data] = []
+        var claimed: [AuthenticationFactor] = []
+        let outcome = try ScaSignFlow.runNativePlatform(
+            capability: can,
+            payload: { factors in claimed = factors; return Data("kb-jwt".utf8) },
+            preflight: {
+                calls.append(Data())
+                return ScaSignReport(signature: Data([0]), factors: [native, face], satisfiesTwoCategories: true, shortfall: nil)
+            },
+            sign: { data in
+                calls.append(data)
+                return ScaSignReport(signature: Data([9]), factors: [native, face], satisfiesTwoCategories: true, shortfall: nil)
+            }
+        )
+        XCTAssertEqual(claimed, [native, face])
+        XCTAssertEqual(calls, [Data(), Data("kb-jwt".utf8)])
+        XCTAssertEqual(outcome.signature, Data([9]), "only the second signature is used; the probe is discarded")
+        XCTAssertEqual(outcome.factors, [native, face])
+    }
+
+    func testNativePlatformRefusesAChangedFactorSetOrOneWithoutNativePossession() {
+        let second = ScaSignReport(signature: Data([9]), factors: [native, pin6], satisfiesTwoCategories: true, shortfall: nil)
+        expectRefusal {
+            _ = try ScaSignFlow.runNativePlatform(
+                capability: can,
+                payload: { _ in Data("kb-jwt".utf8) },
+                preflight: { ScaSignReport(signature: Data([0]), factors: [native, face], satisfiesTwoCategories: true, shortfall: nil) },
+                sign: { _ in second }
+            )
+        }
+        expectRefusal {
+            _ = try ScaSignFlow.runNativePlatform(
+                capability: can,
+                payload: { _ in Data() },
+                preflight: { ScaSignReport(signature: Data([0]), factors: [remote, face], satisfiesTwoCategories: true, shortfall: nil) },
+                sign: { _ in fatalError("must not sign without native possession") }
+            )
+        }
+    }
 }
