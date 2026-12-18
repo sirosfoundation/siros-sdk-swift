@@ -73,7 +73,7 @@ jobs:
           - { name: SseEventParserFuzzer, dict: wmp-json.dict }
           - { name: DCAPIRequestParserFuzzer, dict: dcapi.dict }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the swift.org toolchain (libFuzzer)
         run: |
@@ -145,7 +145,7 @@ jobs:
           - { name: WmpCodecFuzzer, dict: wmp-json.dict }
           - { name: SseEventParserFuzzer, dict: wmp-json.dict }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the seed script's tools
         run: apt-get update && apt-get install -y --no-install-recommends curl python3 ca-certificates unzip
