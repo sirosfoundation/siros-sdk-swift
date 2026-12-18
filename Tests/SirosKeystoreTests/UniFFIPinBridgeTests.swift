@@ -28,6 +28,18 @@ final class UniFFIPinBridgeTests: XCTestCase {
         }
     }
 
+    /// The algorithm argument required by the FFI sign calls comes from the
+    /// exact key, never an ES256 literal (#330).
+    func testSigningAlgorithmIsReadFromTheExactKey() throws {
+        let keys = [
+            FfiKeyInfo(kid: "p256", algorithm: .es256, pluginId: "softkey", createdAt: 0),
+            FfiKeyInfo(kid: "p384", algorithm: .es384, pluginId: "softkey", createdAt: 1),
+        ]
+        XCTAssertEqual(try UniFFISigner.requiredKeyInfo(for: "p384", in: keys).algorithm, .es384)
+        XCTAssertEqual(try UniFFISigner.requiredKeyInfo(for: "p256", in: keys).algorithm, .es256)
+        XCTAssertThrowsError(try UniFFISigner.requiredKeyInfo(for: "missing", in: keys))
+    }
+
     func testRequestNewPinChoosesConfirmsAndReturnsTheSamePin() throws {
         let provider = FakeProvider(["12", "123456", "123456"])
         let bridge = AuthCallbackBridge(provider: provider)

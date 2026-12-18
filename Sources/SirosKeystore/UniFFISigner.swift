@@ -220,11 +220,15 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
 
     public func sign(keyId: String, data: Data) async throws -> Data {
         try await onFFIQueue {
+            // The manager currently infers this too, but the binding requires
+            // an algorithm. Name the key's real one: an ES384 key must never
+            // cross the FFI boundary labelled ES256.
+            let algorithm = try Self.requiredKeyInfo(for: keyId, in: self.ffi.listKeys()).algorithm
             let result = try self.withPinRecovery { auth in
                 try self.ffi.sign(
                     kid: keyId,
                     data: data,
-                    algorithm: .es256, // algorithm is inferred from key by the manager
+                    algorithm: algorithm,
                     auth: auth,
                     progress: NoOpProgressCallback()
                 )
@@ -350,7 +354,9 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         payload: @escaping ([AuthenticationFactor]) throws -> Data
     ) async throws -> SignerScaOutcome {
         try await onFFIQueue {
-            let pluginId = try self.ffi.listKeys().first(where: { $0.kid == keyId })?.pluginId
+            let keyInfo = try Self.requiredKeyInfo(for: keyId, in: self.ffi.listKeys())
+            let pluginId = keyInfo.pluginId
+            let algorithm = keyInfo.algorithm
             let capability = try self.ffi.authenticationCapability(kid: keyId)
             let provider = self.authProvider
             return try ScaSignFlow.run(
@@ -368,7 +374,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
                     // immediately so everything downstream of this point threads the wipeable type;
                     // the host's own `Data` is not reachable or wipeable by this SDK (see
                     // `SecureBytes`'s doc comment on residual exposure).
-                    do { return SecureBytes(try provider.requestPin(pluginId: pluginId ?? "")) }
+                    do { return SecureBytes(try provider.requestPin(pluginId: pluginId)) }
                     catch { throw FfiWscdError.AuthCancelled(msg: "the user cancelled the PIN prompt") }
                 },
                 payload: payload,
@@ -390,7 +396,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
                         try self.ffi.signWithFactors(
                             kid: keyId,
                             data: data,
-                            algorithm: .es256, // inferred from the key by the manager
+                            algorithm: algorithm,
                             options: FfiSignOptions(requireFreshUserAuthentication: true, hostVerifiedFactor: nil),
                             auth: auth,
                             progress: NoOpProgressCallback()
@@ -528,6 +534,15 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     /// Kotlin SDK's `BLS12381_G1_SCHNORR_NAME`.
     private static let bls12381G1SchnorrName = "EcsdsaBls12381Bp1Sha256Sec1"
     private static let bls12381G1SchnorrNameUppercased = bls12381G1SchnorrName.uppercased()
+
+    /// Resolves the exact key whose algorithm must accompany an FFI sign.
+    /// A missing id is an error, never a reason to guess ES256.
+    fileprivate static func requiredKeyInfo(for keyId: String, in keys: [FfiKeyInfo]) throws -> FfiKeyInfo {
+        guard let key = keys.first(where: { $0.kid == keyId }) else {
+            throw KeystoreError.keyNotFound("Key not found: \(keyId)")
+        }
+        return key
+    }
 
     fileprivate static func mapAlgorithm(_ s: String) throws -> FfiAlgorithm {
         switch s.uppercased() {
