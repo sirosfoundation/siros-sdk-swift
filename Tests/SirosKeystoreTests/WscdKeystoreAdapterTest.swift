@@ -217,7 +217,12 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         }
         XCTAssertFalse(restored.isUnlocked)
         XCTAssertEqual(restoredSigner.softkeyContainer, Data())
-        XCTAssertThrowsError(try await restored.exportEncryptedContainer())
+        do {
+            _ = try await restored.exportEncryptedContainer()
+            XCTFail("a failed restore must not permit a later export")
+        } catch {
+            // Expected: the adapter stays locked after the failed restore.
+        }
     }
 
     func testRepeatedExportsDoNotAppendUnchangedSoftkeyEvents() async throws {
