@@ -33,6 +33,9 @@ public protocol SecureEnclaveKeystoreBackend: Sendable {
     ///   which has a leading `0x04`).
     func generateKey(keyTag: String) throws -> (x: Data, y: Data)
 
+    /// Read the persisted key's public coordinates without creating a key.
+    func publicKey(keyTag: String) throws -> (x: Data, y: Data)
+
     /// Sign `data` with the Secure Enclave key stored under `keyTag`.
     ///
     /// `SecureEnclave.P256.Signing.PrivateKey.signature(for:)` hashes its
@@ -162,6 +165,19 @@ public final class SystemSecureEnclaveKeyStore: SecureEnclaveKeystoreBackend, @u
         try writeDataRepresentation(key.dataRepresentation, forTag: keyTag, accessControl: accessControl)
         let raw = key.publicKey.rawRepresentation
         precondition(raw.count == 64, "P-256 rawRepresentation must be x || y, 64 bytes")
+        return (x: raw.prefix(32), y: raw.suffix(32))
+    }
+
+    public func publicKey(keyTag: String) throws -> (x: Data, y: Data) {
+        guard isAvailable else { throw SecureEnclaveKeystoreError.notAvailable }
+        let raw = try loadKey(forTag: keyTag).publicKey.rawRepresentation
+        guard raw.count == 64 else {
+            throw SecureEnclaveKeystoreError.signingFailed(
+                NSError(domain: "org.siros.wscd.apple-se", code: -2, userInfo: [
+                    NSLocalizedDescriptionKey: "P-256 public key was not x || y (64 bytes)"
+                ])
+            )
+        }
         return (x: raw.prefix(32), y: raw.suffix(32))
     }
 

@@ -81,7 +81,7 @@ public extension WscdAuthProvider {
 ///
 /// Usage:
 /// ```swift
-/// let config = FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: "")
+/// let config = FfiWscdConfig(defaultPlugin: "softkey", softkeyKeysFile: "", allowPlaintextSoftkeyFile: false)
 /// let signer = try UniFFISigner(config: config)
 /// let keystore = WscdKeystoreAdapter(signer: signer)
 /// ```
@@ -153,8 +153,8 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     /// call - possibly on a different device sharing this account, since
     /// CTAP2 roaming authenticators aren't tied to one device) instead of
     /// starting with no known keys.
-    public func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data) throws {
-        try ffi.registerFido2PluginWithState(transport: Ctap2TransportBridge(transport), state: state)
+    public func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data, stateKey: Data) throws {
+        try ffi.registerFido2PluginWithState(transport: Ctap2TransportBridge(transport), state: state, stateKey: stateKey)
     }
 
     /// Export the FIDO2 plugin's current key metadata (key handles + public
@@ -164,8 +164,8 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     /// `registerFido2PluginWithState` call on any device sharing this
     /// account. Call after every enrollment/key-generation that could have
     /// changed the plugin's state.
-    public func exportFido2State() throws -> Data {
-        try ffi.exportFido2State()
+    public func exportFido2State(stateKey: Data) throws -> Data {
+        try ffi.exportFido2State(stateKey: stateKey)
     }
 
     /// Register the Apple Secure Enclave (`apple-se`) plugin.
@@ -187,10 +187,11 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     /// unaffected by this call - `state` only restores the Rust plugin's
     /// `kid -> key_tag` registry, the same split `registerFido2PluginWithState`
     /// has for FIDO2 credential handles.
-    public func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data) throws {
+    public func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data, stateKey: Data) throws {
         try ffi.registerAppleSecureEnclavePluginWithState(
             callback: SecureEnclaveCallbackBridge(backend),
-            state: state
+            state: state,
+            stateKey: stateKey
         )
     }
 
@@ -199,8 +200,8 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     /// Secure Enclave never releases that) for persisting via
     /// `SirosWallet.saveWscdCredentials`, so it survives to the next
     /// `registerAppleSecureEnclavePluginWithState` call.
-    public func exportAppleSecureEnclaveState() throws -> Data {
-        try ffi.exportAppleSecureEnclaveState()
+    public func exportAppleSecureEnclaveState(stateKey: Data) throws -> Data {
+        try ffi.exportAppleSecureEnclaveState(stateKey: stateKey)
     }
 
     // MARK: - Signer conformance
@@ -984,6 +985,15 @@ final class SecureEnclaveCallbackBridge: FfiSecureEnclaveCallback, @unchecked Se
         }
     }
 
+    func publicKey(keyTag: String) throws -> FfiSecureEnclavePublicKey {
+        do {
+            let (x, y) = try backend.publicKey(keyTag: keyTag)
+            return FfiSecureEnclavePublicKey(x: x, y: y)
+        } catch {
+            throw Self.mapError(error)
+        }
+    }
+
     func sign(keyTag: String, data: Data) throws -> Data {
         do {
             return try backend.sign(keyTag: keyTag, data: data)
@@ -998,6 +1008,13 @@ final class SecureEnclaveCallbackBridge: FfiSecureEnclaveCallback, @unchecked Se
         } catch {
             throw Self.mapError(error)
         }
+    }
+
+    func assertKey(keyTag: String, clientDataHash: Data) throws -> FfiAppAttestAssertion {
+        // This bridge has no installation App Attest key ID. Never fabricate
+        // evidence: v0.16 explicitly permits Unsupported until a host
+        // provisions DCAppAttestService and supplies its assertion provider.
+        throw FfiWscdError.Unsupported(msg: "No App Attest assertion provider is configured")
     }
 
     /// Maps any error a `SecureEnclaveKeystoreBackend` can throw to the

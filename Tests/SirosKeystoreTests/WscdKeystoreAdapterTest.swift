@@ -117,6 +117,51 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         XCTAssertEqual(after["fido2"], fido2State)
     }
 
+    func testWscdStateKeyIsStoredBase64UrlAndSurvivesContainerRestore() async throws {
+        let adapter = try await unlockedAdapter()
+
+        let generated = try await adapter.getOrCreateWscdStateKey()
+        let reused = try await adapter.getOrCreateWscdStateKey()
+
+        XCTAssertEqual(generated.count, 32)
+        XCTAssertEqual(generated, reused)
+        let encoded = await adapter.extensionEntries(namespace: "org.siros.wscd")["mainKey"]
+        XCTAssertNotNil(encoded)
+        XCTAssertFalse(encoded!.contains("="))
+
+        let exported = try await adapter.exportEncryptedContainer()
+        let restored = WscdKeystoreAdapter(signer: MockSigner())
+        try await restored.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
+        XCTAssertEqual(try await restored.getOrCreateWscdStateKey(), generated)
+    }
+
+    func testConcurrentWscdStateKeyRequestsShareOnePersistedKey() async throws {
+        let adapter = try await unlockedAdapter()
+        async let first = adapter.getOrCreateWscdStateKey()
+        async let second = adapter.getOrCreateWscdStateKey()
+        async let third = adapter.getOrCreateWscdStateKey()
+        let keys = try await [first, second, third]
+
+        XCTAssertEqual(keys[0], keys[1])
+        XCTAssertEqual(keys[0], keys[2])
+        let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
+        XCTAssertEqual(entries.count, 1)
+    }
+
+    func testMalformedWscdStateKeyFailsClosedInsteadOfBeingReplaced() async throws {
+        let adapter = try await unlockedAdapter()
+        try await adapter.setExtensionEntry(namespace: "org.siros.wscd", key: "mainKey", value: "AA")
+
+        do {
+            _ = try await adapter.getOrCreateWscdStateKey()
+            XCTFail("A malformed stored state key must not be silently replaced")
+        } catch {
+            // Expected: fail closed without exposing or overwriting the value.
+        }
+        let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
+        XCTAssertEqual(entries["mainKey"], "AA")
+    }
+
     // MARK: - generateKeyAttestation
 
     /// Raw WSCD vocabulary ("hardware"/"pin") must be translated to the

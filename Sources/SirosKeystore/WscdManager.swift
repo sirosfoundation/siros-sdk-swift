@@ -23,14 +23,14 @@ public protocol WscdManager: SignerLifecycleManager {
     /// call - possibly on a different device sharing this account, since
     /// CTAP2 roaming authenticators aren't tied to one device) instead of
     /// starting with no known keys.
-    func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data) throws
+    func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data, stateKey: Data) throws
 
     /// Export the FIDO2 plugin's current key metadata (key handles + public
     /// keys only, never private key material) for persisting via
     /// `SirosWallet.saveWscdCredentials`, so it survives to the next
     /// `registerFido2PluginWithState` call on any device sharing this
     /// account.
-    func exportFido2State() throws -> Data
+    func exportFido2State(stateKey: Data) throws -> Data
 
     /// Register the R2PS remote HSM plugin.
     func registerR2psPlugin(config: R2psConfig, transport: R2psTransportProvider) throws
@@ -50,13 +50,13 @@ public protocol WscdManager: SignerLifecycleManager {
     /// known keys. The Secure Enclave keys themselves live in `backend`'s
     /// own Keychain storage and are unaffected by this call - `state` only
     /// restores the Rust plugin's `kid -> key_tag` registry.
-    func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data) throws
+    func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data, stateKey: Data) throws
 
     /// Export the Apple Secure Enclave plugin's current key metadata
     /// (Keychain tags + public keys only, never private key material) for
     /// persisting via `SirosWallet.saveWscdCredentials`, so it survives to
     /// the next `registerAppleSecureEnclavePluginWithState` call.
-    func exportAppleSecureEnclaveState() throws -> Data
+    func exportAppleSecureEnclaveState(stateKey: Data) throws -> Data
 }
 
 /// R2PS server connection parameters.

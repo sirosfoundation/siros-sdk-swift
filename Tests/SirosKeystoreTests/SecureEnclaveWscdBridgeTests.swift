@@ -32,6 +32,15 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
             return pair
         }
 
+        func publicKey(keyTag: String) throws -> (x: Data, y: Data) {
+            if let failWith { throw failWith }
+            lock.lock(); defer { lock.unlock() }
+            guard let pair = keys[keyTag] else {
+                throw SecureEnclaveKeystoreError.keyNotFound(keyTag)
+            }
+            return pair
+        }
+
         func sign(keyTag: String, data: Data) throws -> Data {
             if let failWith { throw failWith }
             lock.lock(); defer { lock.unlock() }
@@ -66,7 +75,7 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
     }
 
     private func signer(_ backend: SecureEnclaveKeystoreBackend) throws -> UniFFISigner {
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "apple-se", softkeyKeysFile: ""))
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "apple-se", softkeyKeysFile: "", allowPlaintextSoftkeyFile: false))
         try signer.registerAppleSecureEnclavePlugin(backend: backend)
         return signer
     }
@@ -81,6 +90,13 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
         let signature = try await signer.sign(keyId: kid, data: Data("hello".utf8))
         XCTAssertEqual(signature.prefix(5), Data("hello".utf8))
         XCTAssertEqual(backend.keyCount, 1, "sanity: exactly the one generated key should be live in the backend")
+
+        // v0.16 sealed state: export and restore with the same caller-owned
+        // key, then prove the reconstructed public-key callback keeps signing.
+        let stateKey = Data((0..<32).map { UInt8($0) })
+        let sealedState = try signer.exportAppleSecureEnclaveState(stateKey: stateKey)
+        try signer.registerAppleSecureEnclavePluginWithState(backend: backend, state: sealedState, stateKey: stateKey)
+        XCTAssertEqual(try await signer.sign(keyId: kid, data: Data("restored".utf8)).prefix(8), Data("restored".utf8))
 
         // A key that never existed must fail, not silently succeed.
         do {

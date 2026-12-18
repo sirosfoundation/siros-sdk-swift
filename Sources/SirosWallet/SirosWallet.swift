@@ -385,6 +385,23 @@ public final class SirosWallet: @unchecked Sendable {
         await persistAndSyncKeystore()
     }
 
+    /// The caller-owned 32-byte key for WSCD v0.16 sealed plugin state. A new
+    /// cryptographically random key is generated only when the synced
+    /// extension container has none; every device sharing the account reuses
+    /// it. The container is persisted and synced before the key is returned.
+    public func wscdStateKey() async throws -> Data {
+        #if canImport(CryptoKit)
+        guard let adapter = keystore as? WscdKeystoreAdapter else {
+            throw KeystoreError.invalidParameter("WSCD state keys require a WscdKeystoreAdapter")
+        }
+        let stateKey = try await adapter.getOrCreateWscdStateKey()
+        try await persistAndSyncKeystoreOrThrow()
+        return stateKey
+        #else
+        throw KeystoreError.invalidParameter("WSCD state keys are unavailable on this platform")
+        #endif
+    }
+
     /// Exposes `authProvider` as a `WscdAutoEnrollHint` when it implements
     /// one - `nil` otherwise (e.g. a host-supplied `AuthProvider` that
     /// doesn't). Intended use: right after a successful `login()`, the host

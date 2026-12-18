@@ -24,6 +24,40 @@ public struct TransactionDataItem: Sendable {
     }
 }
 
+private actor WscdStateKeyStore {
+    private static let namespace = "org.siros.wscd"
+    private static let entry = "mainKey"
+    private let keystore: JweKeystore
+
+    init(keystore: JweKeystore) {
+        self.keystore = keystore
+    }
+
+    /// The account-owned key for v0.16 sealed plugin state. The actor makes
+    /// the read-generate-write sequence atomic, including across suspension.
+    func getOrCreate() async throws -> Data {
+        let entries = await keystore.extensionEntries(namespace: Self.namespace)
+        if let encoded = entries[Self.entry] {
+            var base64 = encoded
+                .replacingOccurrences(of: "-", with: "+")
+                .replacingOccurrences(of: "_", with: "/")
+            base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+            guard let key = Data(base64Encoded: base64), key.count == 32 else {
+                throw KeystoreError.invalidParameter("Stored WSCD state key must be exactly 32 bytes of base64url")
+            }
+            return key
+        }
+
+        let key = Data((0..<32).map { _ in UInt8.random(in: UInt8.min...UInt8.max) })
+        let encoded = key.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        try await keystore.setExtensionEntry(namespace: Self.namespace, key: Self.entry, value: encoded)
+        return key
+    }
+}
+
 /// Adapts a `Signer` (e.g. backed by WSCD/UniFFI bindings) into the
 /// full `KeystoreManager` protocol expected by `SirosWallet`.
 ///
@@ -61,7 +95,8 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     /// precedent yet, so a "softkey" plugin's own private key material isn't
     /// folded into `credentialsKeystore.keys` here - a known gap, not
     /// introduced by this change.
-    private let credentialsKeystore = JweKeystore()
+    private let credentialsKeystore: JweKeystore
+    private let wscdStateKeyStore: WscdStateKeyStore
 
     /// Admits key creation only while no erase is under way; see `KeyOperationGate`.
     private let keyGate = KeyOperationGate()
@@ -102,9 +137,19 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     private let assuranceScheme: Iso18045AssuranceScheme
 
     public init(signer: Signer, profile: InteropProfile = .default, assuranceScheme: Iso18045AssuranceScheme = .default) {
+        let credentialsKeystore = JweKeystore()
+        self.credentialsKeystore = credentialsKeystore
+        self.wscdStateKeyStore = WscdStateKeyStore(keystore: credentialsKeystore)
         self.signer = signer
         self.profile = profile
         self.assuranceScheme = assuranceScheme
+    }
+
+    /// Return the account's 32-byte WSCD state key, generating and storing it
+    /// once in the PRF-protected, privatedata-synced extensions container.
+    /// Malformed stored keys fail closed and are never replaced or logged.
+    public func getOrCreateWscdStateKey() async throws -> Data {
+        try await wscdStateKeyStore.getOrCreate()
     }
 
     // MARK: - WscdManager conformance
@@ -150,12 +195,12 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         try requireWscdManager().registerFido2Plugin(transport: transport)
     }
 
-    public func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data) throws {
-        try requireWscdManager().registerFido2PluginWithState(transport: transport, state: state)
+    public func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data, stateKey: Data) throws {
+        try requireWscdManager().registerFido2PluginWithState(transport: transport, state: state, stateKey: stateKey)
     }
 
-    public func exportFido2State() throws -> Data {
-        try requireWscdManager().exportFido2State()
+    public func exportFido2State(stateKey: Data) throws -> Data {
+        try requireWscdManager().exportFido2State(stateKey: stateKey)
     }
 
     public func registerR2psPlugin(config: R2psConfig, transport: R2psTransportProvider) throws {
@@ -166,12 +211,12 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         try requireWscdManager().registerAppleSecureEnclavePlugin(backend: backend)
     }
 
-    public func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data) throws {
-        try requireWscdManager().registerAppleSecureEnclavePluginWithState(backend: backend, state: state)
+    public func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data, stateKey: Data) throws {
+        try requireWscdManager().registerAppleSecureEnclavePluginWithState(backend: backend, state: state, stateKey: stateKey)
     }
 
-    public func exportAppleSecureEnclaveState() throws -> Data {
-        try requireWscdManager().exportAppleSecureEnclaveState()
+    public func exportAppleSecureEnclaveState(stateKey: Data) throws -> Data {
+        try requireWscdManager().exportAppleSecureEnclaveState(stateKey: stateKey)
     }
 
     // MARK: - KeystoreManager conformance

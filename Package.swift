@@ -363,6 +363,11 @@ let package = Package(
         // XCFramework's module.modulemap).
         .binaryTarget(
             name: "siros_wscd_managerFFI",
+            // v0.16.0 (2026-12-18): authenticated, encrypted hardware-plugin
+            // state. Export/restore calls take the caller-owned 32-byte state
+            // key; legacy unauthenticated plaintext is refused. The softkey
+            // plaintext file requires an explicit development opt-in, and the
+            // Secure Enclave callback gains public-key/App-Attest assertions.
             // v0.15.1 (2026-12-09): the generic key-handling pair —
             // #177 the preview-sign refusal of an unstated algorithm,
             // and #178 the generic FFI public key: `FfiEcPublicKey` (x/y
@@ -383,8 +388,8 @@ let package = Package(
             // (`FfiAlgorithm.es384`, served by softkey and the Android
             // Keystore TEE; the Secure Enclave stays P-256), and the lifecycle
             // requests carry the key algorithm.
-            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.15.1/siros_wscd_manager.xcframework.zip",
-            checksum: "547e3eac8c22d516ea990775777cc1a8feee6453ee940f36538966e99deb8863"
+            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.16.0/siros_wscd_manager.xcframework.zip",
+            checksum: "709756662436b079c330b173be308a49fc19877757a4814da02bb5c20a6e0b25"
         ),
 
         // --- Keystore: JWE-encrypted key management ---
