@@ -573,7 +573,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
 
     /// Resolves the exact key whose algorithm must accompany an FFI sign.
     /// A missing id is an error, never a reason to guess ES256.
-    fileprivate static func requiredKeyInfo(for keyId: String, in keys: [FfiKeyInfo]) throws -> FfiKeyInfo {
+    static func requiredKeyInfo(for keyId: String, in keys: [FfiKeyInfo]) throws -> FfiKeyInfo {
         guard let key = keys.first(where: { $0.kid == keyId }) else {
             throw KeystoreError.keyNotFound("Key not found: \(keyId)")
         }
@@ -627,7 +627,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     /// evaluation under a certification scheme. No scheme is therefore claimed
     /// here; actual attestation artifacts remain available through
     /// `attestationChain(keyId:)` independently of this security property.
-    fileprivate static func certificationToSdk(_ cert: FfiCertificationLevel) -> CertificationInfo {
+    static func certificationToSdk(_ cert: FfiCertificationLevel) -> CertificationInfo {
         switch cert {
         case .unattested, .attestedSharedEnvironment, .attestedDedicatedHardware: return .none
         }
