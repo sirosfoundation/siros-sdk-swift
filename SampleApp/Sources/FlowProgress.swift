@@ -44,7 +44,7 @@ private let stepLabelKeys: [String: String] = [
 /// Localized label for a raw FlowStep token, falling back to a generic
 /// "Processing…" for unrecognized tokens.
 func flowStepLabel(_ step: String) -> String {
-    L10n.string(stepLabelKeys[step] ?? "flow.steps.unknown")
+    localizedString(stepLabelKeys[step] ?? "flow.steps.unknown")
 }
 
 /// See `FlowStepCatalog.flowStepProgress`.

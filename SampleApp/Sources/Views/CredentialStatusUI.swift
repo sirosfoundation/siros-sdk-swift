@@ -15,11 +15,11 @@ extension CredentialStatus {
     var ribbonLabel: String {
         switch self {
         case .valid: return ""
-        case .expired: return L10n.string("credentials.statusExpired")
-        case .notYetValid: return L10n.string("credentials.statusNotYetValid")
-        case .revoked: return L10n.string("credentials.statusRevoked")
-        case .suspended: return L10n.string("credentials.statusSuspended")
-        case .unknown: return L10n.string("credentials.statusUnknown")
+        case .expired: return localizedString("credentials.statusExpired")
+        case .notYetValid: return localizedString("credentials.statusNotYetValid")
+        case .revoked: return localizedString("credentials.statusRevoked")
+        case .suspended: return localizedString("credentials.statusSuspended")
+        case .unknown: return localizedString("credentials.statusUnknown")
         }
     }
 
@@ -28,11 +28,11 @@ extension CredentialStatus {
     var detailMessage: String {
         switch self {
         case .valid: return ""
-        case .expired: return L10n.string("credentials.statusExpiredDetail")
-        case .notYetValid: return L10n.string("credentials.statusNotYetValidDetail")
-        case .revoked: return L10n.string("credentials.statusRevokedDetail")
-        case .suspended: return L10n.string("credentials.statusSuspendedDetail")
-        case .unknown: return L10n.string("credentials.statusUnknownDetail")
+        case .expired: return localizedString("credentials.statusExpiredDetail")
+        case .notYetValid: return localizedString("credentials.statusNotYetValidDetail")
+        case .revoked: return localizedString("credentials.statusRevokedDetail")
+        case .suspended: return localizedString("credentials.statusSuspendedDetail")
+        case .unknown: return localizedString("credentials.statusUnknownDetail")
         }
     }
 

@@ -107,9 +107,9 @@ final class WalletNavigationTests: XCTestCase {
         XCTAssertEqual(ThemeMode.dark.colorScheme, .dark)
     }
 
-    /// Every string the designed screens look up is in both language tables
-    /// (read from the source tree, as `FlowStepLabelTests` does).
-    func testTheDesignedScreensStringsAreInBothLanguageTables() throws {
+    /// Every string the designed screens look up has both localizations in
+    /// the String Catalog.
+    func testTheDesignedScreensStringsAreInBothLanguageLocalizations() throws {
         let keys = [
             "chrome.title", "chrome.myWallet", "chrome.walletOf", "nav.home", "nav.scanQr", "nav.menu", "nav.back",
             "home.welcomeBack", "home.welcomeBackName", "home.attentionOne", "home.attentionOther",
@@ -124,16 +124,11 @@ final class WalletNavigationTests: XCTestCase {
             "settings.appearanceSection", "settings.appearanceSystem", "settings.appearanceLight",
             "settings.appearanceDark",
         ]
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        for name in ["en", "sv"] {
-            let data = try Data(contentsOf: root.appendingPathComponent("Resources/i18n/\(name).json"))
-            let table = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let catalog = try StringCatalogTestSupport.catalog()
+        for language in ["en", "sv"] {
             for key in keys {
-                var current: Any? = table
-                for segment in key.split(separator: ".") {
-                    current = (current as? [String: Any])?[String(segment)]
-                }
-                XCTAssertNotNil(current as? String, "\(key) is missing from \(name).json")
+                let value = StringCatalogTestSupport.value(key, language: language, catalog: catalog)
+                XCTAssertNotNil(value, "\(key) is missing from the \(language) localization")
             }
         }
     }

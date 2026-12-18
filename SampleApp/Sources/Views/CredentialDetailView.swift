@@ -22,9 +22,9 @@ struct CredentialDetailView: View {
             VStack(spacing: 0) {
                 // Tab picker
                 Picker("", selection: $selectedTab) {
-                    Text(L10n.string("credentials.tabInfo")).tag(0)
-                    Text(L10n.string("credentials.tabClaims")).tag(1)
-                    Text(L10n.string("credentials.tabRaw")).tag(2)
+                    Text(localizedString("credentials.tabInfo")).tag(0)
+                    Text(localizedString("credentials.tabClaims")).tag(1)
+                    Text(localizedString("credentials.tabRaw")).tag(2)
                 }
                 .pickerStyle(.segmented)
                 .padding()
@@ -41,7 +41,7 @@ struct CredentialDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.string("nav.back")) { viewModel.closeCredentialDetail() }
+                    Button(localizedString("nav.back")) { viewModel.closeCredentialDetail() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -59,16 +59,16 @@ struct CredentialDetailView: View {
                 }
             }
             .confirmationDialog(
-                L10n.string("credentials.deleteConfirmTitle"),
+                localizedString("credentials.deleteConfirmTitle"),
                 isPresented: $showDeleteConfirmation,
                 titleVisibility: .visible
             ) {
-                Button(L10n.string("common.delete"), role: .destructive) {
+                Button(localizedString("common.delete"), role: .destructive) {
                     viewModel.deleteCredential(credential.id)
                 }
-                Button(L10n.string("common.cancel"), role: .cancel) {}
+                Button(localizedString("common.cancel"), role: .cancel) {}
             } message: {
-                Text(L10n.string("credentials.deleteConfirmMessage", credential.metadata?.name ?? credential.format))
+                Text(localizedString("credentials.deleteConfirmMessage", credential.metadata?.name ?? credential.format))
             }
         }
     }
@@ -99,7 +99,7 @@ struct CredentialDetailView: View {
                     )
                 }
 
-                infoRow(L10n.string("credentials.fieldFormat"), credential.format)
+                infoRow(localizedString("credentials.fieldFormat"), credential.format)
 
                 // Which interoperability profile this credential was issued
                 // under, read off its own holder binding. Informational: the
@@ -107,25 +107,25 @@ struct CredentialDetailView: View {
                 // simply what a dual-ecosystem wallet is hard to debug without.
                 if let binding = CredentialUtils.holderBinding(credential) {
                     infoRow(
-                        L10n.string("credentials.fieldHolderBinding"),
+                        localizedString("credentials.fieldHolderBinding"),
                         binding == .didJwk ? "DIIP (cnf.kid)" : "HAIP (cnf.jwk)"
                     )
                 }
 
                 if let vct = credential.metadata?.vct {
-                    infoRow(L10n.string("credentials.fieldType"), vct)
+                    infoRow(localizedString("credentials.fieldType"), vct)
                 }
                 if let doctype = credential.metadata?.doctype {
-                    infoRow(L10n.string("credentials.fieldDocumentType"), doctype)
+                    infoRow(localizedString("credentials.fieldDocumentType"), doctype)
                 }
                 if let issuer = credential.metadata?.issuer?.name {
-                    infoRow(L10n.string("credentials.fieldIssuer"), issuer)
+                    infoRow(localizedString("credentials.fieldIssuer"), issuer)
                 }
                 if let issuedAt = credential.issuedAt {
-                    infoRow(L10n.string("credentials.fieldIssued"), formatTimestamp(issuedAt))
+                    infoRow(localizedString("credentials.fieldIssued"), formatTimestamp(issuedAt))
                 }
                 if let expiresAt = credential.expiresAt {
-                    infoRow(L10n.string("credentials.fieldExpires"), formatTimestamp(expiresAt))
+                    infoRow(localizedString("credentials.fieldExpires"), formatTimestamp(expiresAt))
                 }
             }
             .padding()
@@ -139,7 +139,7 @@ struct CredentialDetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 let claims = CredentialUtils.extractClaims(credential)
                 if claims.isEmpty {
-                    Text(L10n.string("credentials.noClaims"))
+                    Text(localizedString("credentials.noClaims"))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 32)
@@ -166,13 +166,13 @@ struct CredentialDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 let parts = CredentialUtils.parseSdJwtParts(credential.raw)
                 if let header = parts.header {
-                    CopyableTextBlock(text: header, label: L10n.string("credentials.headerLabel"))
+                    CopyableTextBlock(text: header, label: localizedString("credentials.headerLabel"))
                 }
                 if let payload = parts.payload {
-                    CopyableTextBlock(text: payload, label: L10n.string("credentials.payloadLabel"))
+                    CopyableTextBlock(text: payload, label: localizedString("credentials.payloadLabel"))
                 }
                 ForEach(Array(parts.disclosures.enumerated()), id: \.offset) { index, disclosure in
-                    CopyableTextBlock(text: disclosure, label: L10n.string("credentials.disclosureLabel", index + 1))
+                    CopyableTextBlock(text: disclosure, label: localizedString("credentials.disclosureLabel", index + 1))
                 }
                 if parts.header == nil && parts.payload == nil && parts.disclosures.isEmpty {
                     CopyableTextBlock(text: credential.raw)

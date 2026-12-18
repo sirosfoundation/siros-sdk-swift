@@ -8,9 +8,8 @@ import SirosWallet
 /// own localized message, not as the backend's raw description. The errors here
 /// are the ones `FaceTecIDVProvider` produces for those codes.
 ///
-/// The text is looked up through `L10n`, which does not resolve its JSON tables
-/// under every build configuration (see `UITests`), so these tests read the
-/// en/sv tables directly, like `MessageBannerTests`, instead of going through it.
+/// The String Catalog is read from the source tree so every localization is
+/// checked independently of the simulator's selected locale.
 @MainActor
 final class IdvErrorMessageTests: XCTestCase {
 
@@ -43,33 +42,16 @@ final class IdvErrorMessageTests: XCTestCase {
         ]
     }
 
-    private func table(_ language: String) throws -> [String: Any] {
-        // SampleApp/Tests/IdvErrorMessageTests.swift -> SampleApp/Resources/i18n/<language>.json
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Resources/i18n/\(language).json")
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-    }
-
-    private func text(_ key: String, in table: [String: Any]) -> String? {
-        var current: Any = table
-        for segment in key.split(separator: ".") {
-            guard let next = (current as? [String: Any])?[String(segment)] else { return nil }
-            current = next
-        }
-        return current as? String
-    }
-
     func testEveryIdvErrorHasItsOwnKeyAndATranslation() throws {
-        let en = try table("en")
-        let sv = try table("sv")
+        let catalog = try StringCatalogTestSupport.catalog()
         var keys = Set<String>()
         for (code, error) in errors {
             let key = WalletViewModel.idvErrorKey(for: error)
             keys.insert(key)
-            XCTAssertNotNil(text(key, in: en), "\(code): \(key) missing from en.json")
-            XCTAssertNotNil(text(key, in: sv), "\(code): \(key) missing from sv.json")
+            for language in ["en", "sv"] {
+                let value = StringCatalogTestSupport.value(key, language: language, catalog: catalog)
+                XCTAssertNotNil(value, "\(code): \(key) missing from the \(language) localization")
+            }
         }
         // match_failed, document_unreadable and policy_rejected share one typed
         // error (verificationFailed), so they share a key.

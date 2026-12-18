@@ -29,9 +29,9 @@ struct HomeView: View {
 
     private var greeting: String {
         if let name = viewModel.displayName, !name.isEmpty {
-            return L10n.string("home.welcomeBackName", name)
+            return localizedString("home.welcomeBackName", name)
         }
-        return L10n.string("home.welcomeBack")
+        return localizedString("home.welcomeBack")
     }
 
     var body: some View {
@@ -58,7 +58,7 @@ struct HomeView: View {
                         Image(systemName: "exclamationmark.triangle")
                             .font(.system(size: 30))
                             .foregroundColor(SirosTheme.attention)
-                        Text(count == 1 ? L10n.string("home.attentionOne") : L10n.string("home.attentionOther", count))
+                        Text(count == 1 ? localizedString("home.attentionOne") : localizedString("home.attentionOther", count))
                             .font(.body.weight(.semibold))
                             .foregroundColor(SirosTheme.brandOnPage)
                             .multilineTextAlignment(.leading)
@@ -83,10 +83,10 @@ struct HomeView: View {
         HStack(spacing: 32) {
             // "nav-tab-credentials" is the hook the credential-stack UI tests
             // use to reach the credential list from Home.
-            tile("wallet.pass", L10n.string("home.manageCredentials"), "nav-tab-credentials") {
+            tile("wallet.pass", localizedString("home.manageCredentials"), "nav-tab-credentials") {
                 viewModel.openManageCredentials(needsAttentionOnly: false)
             }
-            tile("person.2", L10n.string("home.shareInPerson"), "home-share-in-person") {
+            tile("person.2", localizedString("home.shareInPerson"), "home-share-in-person") {
                 viewModel.go(.share)
             }
         }
@@ -122,9 +122,9 @@ struct HomeView: View {
             if viewModel.showPhotoIdOnboarding && !viewModel.hasPhotoIdCredential() {
                 HomePromptCard(
                     systemImage: "person.text.rectangle",
-                    title: L10n.string("home.photoIdOnboardingTitle"),
-                    text: L10n.string("home.photoIdOnboardingDescription"),
-                    actionLabel: L10n.string("home.promptBegin"),
+                    title: localizedString("home.photoIdOnboardingTitle"),
+                    text: localizedString("home.photoIdOnboardingDescription"),
+                    actionLabel: localizedString("home.promptBegin"),
                     action: { viewModel.openIDVPreparation() },
                     onDismiss: nil
                 )
@@ -132,9 +132,9 @@ struct HomeView: View {
             if !viewModel.addCredentialsPromptDismissed {
                 HomePromptCard(
                     systemImage: "plus.circle",
-                    title: L10n.string("credentials.addTitle"),
-                    text: L10n.string("home.addCredentialsText"),
-                    actionLabel: L10n.string("home.promptGetStarted"),
+                    title: localizedString("credentials.addTitle"),
+                    text: localizedString("home.addCredentialsText"),
+                    actionLabel: localizedString("home.promptGetStarted"),
                     action: { viewModel.openAddCredential() },
                     onDismiss: { viewModel.addCredentialsPromptDismissed = true }
                 )
@@ -189,7 +189,7 @@ private struct HomePromptCard: View {
                         .foregroundColor(SirosTheme.ink)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.string("common.dismiss"))
+                .accessibilityLabel(localizedString("common.dismiss"))
             }
         }
         .walletCard(padding: 12)

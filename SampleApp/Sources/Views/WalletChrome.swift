@@ -67,9 +67,9 @@ struct WalletHeader: View {
 
     private var walletLabel: String {
         if let displayName, !displayName.isEmpty {
-            return L10n.string("chrome.walletOf", displayName)
+            return localizedString("chrome.walletOf", displayName)
         }
-        return L10n.string("chrome.myWallet")
+        return localizedString("chrome.myWallet")
     }
 
     var body: some View {
@@ -78,7 +78,7 @@ struct WalletHeader: View {
                 SirosMarkView(size: 28)
                     .frame(width: 28, height: 28)
                     .overlay(Circle().stroke(onBrand ? Color.white : Color.clear, lineWidth: 1.5))
-                Text(L10n.string("chrome.title"))
+                Text(localizedString("chrome.title"))
                     .font(.body.weight(.semibold))
                     .foregroundColor(foreground)
                     .lineLimit(1)
@@ -115,13 +115,13 @@ struct WalletBottomBar: View {
 
     var body: some View {
         HStack(alignment: .bottom) {
-            item(L10n.string("nav.home"), selected == .home, "nav-home", onHome) { tint in
+            item(localizedString("nav.home"), selected == .home, "nav-home", onHome) { tint in
                 Image(systemName: "house")
                     .font(.system(size: 26))
                     .foregroundColor(tint)
             }
             Spacer()
-            item(L10n.string("nav.scanQr"), selected == .scanQr, "nav-scan-qr", onScanQr) { _ in
+            item(localizedString("nav.scanQr"), selected == .scanQr, "nav-scan-qr", onScanQr) { _ in
                 ZStack {
                     Circle().fill(SirosTheme.scanButton)
                     Image(systemName: "qrcode")
@@ -131,7 +131,7 @@ struct WalletBottomBar: View {
                 .frame(width: 48, height: 48)
             }
             Spacer()
-            item(L10n.string("nav.menu"), selected == .menu, "nav-menu", onMenu) { tint in
+            item(localizedString("nav.menu"), selected == .menu, "nav-menu", onMenu) { tint in
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 26))
                     .foregroundColor(tint)
@@ -178,7 +178,7 @@ struct BackBar: View {
             Button(action: onBack) {
                 HStack(spacing: 10) {
                     Image(systemName: "arrow.left")
-                    Text(L10n.string("nav.back"))
+                    Text(localizedString("nav.back"))
                         .font(.body.weight(.semibold))
                 }
                 .foregroundColor(SirosTheme.ink)
@@ -215,7 +215,7 @@ struct ScreenTitle: View {
                             .foregroundColor(SirosTheme.ink)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.string("nav.back"))
+                    .accessibilityLabel(localizedString("nav.back"))
                 }
                 Text(text)
                     .font(onBack == nil ? .largeTitle.weight(.medium) : .title2.weight(.medium))

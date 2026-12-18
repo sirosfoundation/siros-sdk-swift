@@ -25,8 +25,8 @@ struct WmpEndpointsScreen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                ScreenTitle(text: L10n.string("menu.groups"))
-                Button(L10n.string("wmpEndpoints.refresh")) {
+                ScreenTitle(text: localizedString("menu.groups"))
+                Button(localizedString("wmpEndpoints.refresh")) {
                     viewModel.refreshWmpEndpoints()
                 }
                 .buttonStyle(.bordered)
@@ -34,7 +34,7 @@ struct WmpEndpointsScreen: View {
             }
 
             if viewModel.wmpEndpoints.isEmpty {
-                Text(L10n.string("wmpEndpoints.empty"))
+                Text(localizedString("wmpEndpoints.empty"))
                     .font(.body)
                     .foregroundColor(SirosTheme.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -113,7 +113,7 @@ private struct WmpEndpointCard: View {
                     .foregroundColor(SirosTheme.secondaryText)
             }
 
-            Toggle(L10n.string("wmpEndpoints.trace"), isOn: $traceEnabled)
+            Toggle(localizedString("wmpEndpoints.trace"), isOn: $traceEnabled)
                 .font(.body.weight(.medium))
                 .tint(SirosTheme.brand)
                 .onChange(of: traceEnabled) { _, enabled in
@@ -132,10 +132,10 @@ private struct WmpEndpointCard: View {
             }
 
             HStack {
-                TextField(L10n.string("wmpEndpoints.reply"), text: $reply)
+                TextField(localizedString("wmpEndpoints.reply"), text: $reply)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
-                Button(L10n.string("wmpEndpoints.send")) {
+                Button(localizedString("wmpEndpoints.send")) {
                     let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }
                     onSend(text)
@@ -151,26 +151,26 @@ private struct WmpEndpointCard: View {
             if let onLeave {
                 HStack {
                     Spacer()
-                    Button(L10n.string("wmpEndpoints.leave")) {
+                    Button(localizedString("wmpEndpoints.leave")) {
                         confirmingLeave = true
                     }
                     .font(.caption)
                     .foregroundColor(SirosTheme.error)
                     .confirmationDialog(
-                        L10n.string("wmpEndpoints.leaveConfirmTitle"),
+                        localizedString("wmpEndpoints.leaveConfirmTitle"),
                         isPresented: $confirmingLeave,
                         titleVisibility: .visible
                     ) {
                         Button(
-                            L10n.string("wmpEndpoints.leaveConfirm"),
+                            localizedString("wmpEndpoints.leaveConfirm"),
                             role: .destructive
                         ) {
                             onLeave(endpoint.wmpBackend)
                         }
-                        Button(L10n.string("common.cancel"), role: .cancel) {}
+                        Button(localizedString("common.cancel"), role: .cancel) {}
                     } message: {
                         Text(
-                            L10n.string(
+                            localizedString(
                                 "wmpEndpoints.leaveConfirmText",
                                 endpoint.groupName ?? endpoint.groupId ?? endpoint.wmpBackend
                             )

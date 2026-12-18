@@ -14,17 +14,17 @@ struct AboutView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                ScreenTitle(text: L10n.string("menu.about"))
-                Text(L10n.string("about.text"))
+                ScreenTitle(text: localizedString("menu.about"))
+                Text(localizedString("about.text"))
                     .font(.body)
                     .foregroundColor(SirosTheme.ink)
                 VStack(spacing: 12) {
-                    row(L10n.string("about.version"), version)
+                    row(localizedString("about.version"), version)
                     Rectangle().fill(SirosTheme.hairline).frame(height: 1)
-                    row(L10n.string("about.license"), "BSD 2-Clause")
+                    row(localizedString("about.license"), "BSD 2-Clause")
                 }
                 .walletCard()
-                Text(L10n.string("menu.poweredBy"))
+                Text(localizedString("menu.poweredBy"))
                     .font(.subheadline)
                     .foregroundColor(SirosTheme.secondaryText)
             }

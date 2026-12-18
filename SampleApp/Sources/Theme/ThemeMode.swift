@@ -31,9 +31,9 @@ enum ThemeMode: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .system: return L10n.string("settings.appearanceSystem")
-        case .light: return L10n.string("settings.appearanceLight")
-        case .dark: return L10n.string("settings.appearanceDark")
+        case .system: return localizedString("settings.appearanceSystem")
+        case .light: return localizedString("settings.appearanceLight")
+        case .dark: return localizedString("settings.appearanceDark")
         }
     }
 }

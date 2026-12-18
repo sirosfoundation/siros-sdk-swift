@@ -39,8 +39,8 @@ struct TransactionConsentSheet: View {
                     if requiresAcknowledgement { unsignedWarning }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.string("transactionConsent.verifier", request.verifier))
-                        Text(L10n.string("transactionConsent.credential", request.credentialName))
+                        Text(localizedString("transactionConsent.verifier", request.verifier))
+                        Text(localizedString("transactionConsent.credential", request.credentialName))
                     }
                     .font(.subheadline)
                     .foregroundColor(SirosTheme.onSurfaceVariant)
@@ -55,7 +55,7 @@ struct TransactionConsentSheet: View {
                 }
                 .padding()
             }
-            .navigationTitle(L10n.string("transactionConsent.title"))
+            .navigationTitle(localizedString("transactionConsent.title"))
             .navigationBarTitleDisplayMode(.inline)
             // SwiftUI clears the `.sheet(item:)` binding BEFORE this runs on an interactive
             // dismissal, so the view model's current prompt cannot be consulted. Answer
@@ -70,7 +70,7 @@ struct TransactionConsentSheet: View {
         let shown = request.attributes.filter { !$0.claims.isEmpty }
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(L10n.string("transactionConsent.attributesTitle"))
+                Text(localizedString("transactionConsent.attributesTitle"))
                     .font(.caption.weight(.semibold))
                     .foregroundColor(SirosTheme.onSurfaceVariant)
                 ForEach(Array(shown.enumerated()), id: \.offset) { _, group in
@@ -83,12 +83,12 @@ struct TransactionConsentSheet: View {
 
     private var unsignedWarning: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(L10n.string("transactionConsent.unsignedWarningTitle"), systemImage: "exclamationmark.triangle.fill")
+            Label(localizedString("transactionConsent.unsignedWarningTitle"), systemImage: "exclamationmark.triangle.fill")
                 .font(.headline)
                 .foregroundColor(SirosTheme.error)
-            Text(L10n.string("transactionConsent.unsignedWarningBody"))
+            Text(localizedString("transactionConsent.unsignedWarningBody"))
                 .font(.subheadline)
-            Toggle(L10n.string("transactionConsent.unsignedAcknowledge"), isOn: $acknowledgedUnsigned)
+            Toggle(localizedString("transactionConsent.unsignedAcknowledge"), isOn: $acknowledgedUnsigned)
                 .font(.subheadline)
         }
         .padding()
@@ -133,14 +133,14 @@ struct TransactionConsentSheet: View {
         // SDK says all entries share it; otherwise the app's own wording.
         return VStack(spacing: 10) {
             Button(action: { pending.answer(true) }) {
-                Text(request.commonAffirmativeLabel ?? L10n.string(request.entries.count > 1 ? "transactionConsent.confirmAll" : "transactionConsent.confirm"))
+                Text(request.commonAffirmativeLabel ?? localizedString(request.entries.count > 1 ? "transactionConsent.confirmAll" : "transactionConsent.confirm"))
                     .frame(maxWidth: .infinity, minHeight: 48)
             }
             .buttonStyle(.borderedProminent)
             .disabled(requiresAcknowledgement && !acknowledgedUnsigned)
 
             Button(action: { pending.decline() }) {
-                Text(request.commonDenialLabel ?? L10n.string("transactionConsent.cancel"))
+                Text(request.commonDenialLabel ?? localizedString("transactionConsent.cancel"))
                     .frame(maxWidth: .infinity, minHeight: 48)
             }
             .buttonStyle(.bordered)
@@ -157,7 +157,7 @@ struct TransactionLogView: View {
         NavigationStack {
             Group {
                 if viewModel.transactionLog.isEmpty {
-                    Text(L10n.string("transactionLog.empty"))
+                    Text(localizedString("transactionLog.empty"))
                         .font(.body)
                         .foregroundColor(SirosTheme.onSurfaceVariant)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -168,11 +168,11 @@ struct TransactionLogView: View {
                     .listStyle(.plain)
                 }
             }
-            .navigationTitle(L10n.string("transactionLog.title"))
+            .navigationTitle(localizedString("transactionLog.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.string("nav.back")) { viewModel.closeTransactionLog() }
+                    Button(localizedString("nav.back")) { viewModel.closeTransactionLog() }
                 }
             }
         }
@@ -196,19 +196,19 @@ struct TransactionLogRow: View {
                 Image(systemName: icon)
                 // Text from a request is neutralised again at render: an entry read back from storage
                 // did not necessarily go through the SDK's sanitising initialiser.
-                Text(entry.typeName.map(TransactionLogEntry.displaySafe) ?? L10n.string("transactionLog.unknownType")).font(.body.weight(.medium)).lineLimit(2)
+                Text(entry.typeName.map(TransactionLogEntry.displaySafe) ?? localizedString("transactionLog.unknownType")).font(.body.weight(.medium)).lineLimit(2)
                 Spacer()
-                Text(L10n.string("transactionLog.outcome.\(entry.outcome.rawValue)")).font(.caption)
+                Text(localizedString("transactionLog.outcome.\(entry.outcome.rawValue)")).font(.caption)
             }
             if let id = entry.transactionId {
-                Text(L10n.string("transactionLog.transactionId", TransactionLogEntry.displaySafe(id))).font(.caption).lineLimit(2)
+                Text(localizedString("transactionLog.transactionId", TransactionLogEntry.displaySafe(id))).font(.caption).lineLimit(2)
             }
             ForEach(entry.entities.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
-                Text("\(L10n.string("transactionLog.entity.\(key)")): \(TransactionLogEntry.displaySafe(value))").font(.caption).lineLimit(2)
+                Text("\(localizedString("transactionLog.entity.\(key)")): \(TransactionLogEntry.displaySafe(value))").font(.caption).lineLimit(2)
             }
             Text(TransactionLogEntry.displaySafe(entry.verifier)).font(.caption).lineLimit(2).foregroundColor(SirosTheme.onSurfaceVariant)
             if let reason = entry.reason {
-                Text(L10n.string("transactionLog.reasons.\(reason)")).font(.caption).foregroundColor(SirosTheme.error)
+                Text(localizedString("transactionLog.reasons.\(reason)")).font(.caption).foregroundColor(SirosTheme.error)
             }
             Text(Date(timeIntervalSince1970: Double(entry.timestamp) / 1000).formatted(date: .abbreviated, time: .shortened))
                 .font(.caption2)

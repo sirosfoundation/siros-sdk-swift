@@ -27,7 +27,7 @@ struct QRScannerContent: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                BrandPanel(caption: L10n.string("qr.caption")) {
+                BrandPanel(caption: localizedString("qr.caption")) {
                     ZStack {
                         #if targetEnvironment(simulator)
                         simulatorFallback
@@ -52,7 +52,7 @@ struct QRScannerContent: View {
 
                 // Paste URI fallback (always visible, like Kotlin)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.string("qr.manualInput"))
+                    Text(localizedString("qr.manualInput"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(SirosTheme.ink)
                     TextField("openid-credential-offer://...", text: $pasteUri)
@@ -67,7 +67,7 @@ struct QRScannerContent: View {
                         guard !trimmed.isEmpty else { return }
                         viewModel.handleQrResult(trimmed)
                     }) {
-                        Text(L10n.string("qr.pasteButton"))
+                        Text(localizedString("qr.pasteButton"))
                             .font(.body.weight(.semibold))
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -138,9 +138,9 @@ struct QRScannerContent: View {
             Image(systemName: "camera.fill")
                 .font(.system(size: 48))
                 .foregroundStyle(.secondary)
-            Text(L10n.string("qr.simulatorUnavailable"))
+            Text(localizedString("qr.simulatorUnavailable"))
                 .font(.headline)
-            Text(L10n.string("qr.simulatorFallbackHint"))
+            Text(localizedString("qr.simulatorFallbackHint"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

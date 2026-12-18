@@ -88,4 +88,4 @@ Notes:
 - `match_failed`, `policy_rejected` and `document_unreadable` share one
   `errorCode`; the backend's text is in the error's description.
 - `errorCode` is a stable key for localization. The sample app maps each one
-  to a message in `SampleApp/Resources/i18n` (`idv.errors.*`).
+  to a message in `SampleApp/Resources/Localizable.xcstrings` (`idv.errors.*`).

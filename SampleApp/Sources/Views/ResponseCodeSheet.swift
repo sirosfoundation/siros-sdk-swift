@@ -17,9 +17,9 @@ struct ResponseCodeSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(L10n.string("flow.responseCode.title"))
+            Text(localizedString("flow.responseCode.title"))
                 .font(.headline)
-            Text(L10n.string("flow.responseCode.explainer"))
+            Text(localizedString("flow.responseCode.explainer"))
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
@@ -29,7 +29,7 @@ struct ResponseCodeSheet: View {
                 .minimumScaleFactor(0.4)
                 .padding(.horizontal)
             if let uri = gate.redirectUri {
-                Text(L10n.string("flow.responseCode.scanHint"))
+                Text(localizedString("flow.responseCode.scanHint"))
                     .font(.caption)
                 if let image = QrCodeGenerator.generate(uri, sizePx: 600) {
                     Image(uiImage: image)
@@ -37,9 +37,9 @@ struct ResponseCodeSheet: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxWidth: 280)
-                        .accessibilityLabel(Text(L10n.string("flow.responseCode.qrDescription")))
+                        .accessibilityLabel(Text(localizedString("flow.responseCode.qrDescription")))
                 }
-                Button(L10n.string("flow.responseCode.openHere")) {
+                Button(localizedString("flow.responseCode.openHere")) {
                     // The same-device case: this phone IS the starting
                     // browser's device, so the open collects the gate.
                     if let url = URL(string: uri) {
@@ -51,7 +51,7 @@ struct ResponseCodeSheet: View {
                 }
                 .buttonStyle(.bordered)
             }
-            Button(L10n.string("common.done")) { onDismiss() }
+            Button(localizedString("common.done")) { onDismiss() }
                 .buttonStyle(.borderedProminent)
         }
         .padding()

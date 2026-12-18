@@ -35,30 +35,30 @@ struct Fido2PinEntryView: View {
 
     private var title: String {
         switch pending.request.kind {
-        case .enterPin: return L10n.string("fido2.pinTitle")
-        case .setNewPin: return L10n.string("fido2.choosePinTitle")
-        case .confirmNewPin: return L10n.string("fido2.confirmPinTitle")
+        case .enterPin: return localizedString("fido2.pinTitle")
+        case .setNewPin: return localizedString("fido2.choosePinTitle")
+        case .confirmNewPin: return localizedString("fido2.confirmPinTitle")
         }
     }
 
     private var description: String {
         switch pending.request.kind {
-        case .enterPin: return L10n.string("fido2.pinDescription")
-        case let .setNewPin(minLength): return L10n.string("fido2.choosePinDescription", minLength)
-        case .confirmNewPin: return L10n.string("fido2.confirmPinDescription")
+        case .enterPin: return localizedString("fido2.pinDescription")
+        case let .setNewPin(minLength): return localizedString("fido2.choosePinDescription", minLength)
+        case .confirmNewPin: return localizedString("fido2.confirmPinDescription")
         }
     }
 
     private var retryMessage: String? {
         guard let retry = pending.request.retry else { return nil }
         switch retry {
-        case let .tooShort(minLength): return L10n.string("fido2.retryTooShort", minLength)
-        case .tooLong: return L10n.string("fido2.retryTooLong")
-        case .invalidEncoding: return L10n.string("fido2.retryInvalidEncoding")
-        case .policyViolation: return L10n.string("fido2.retryPolicy")
-        case .mismatch: return L10n.string("fido2.retryMismatch")
-        case .wrongPin: return L10n.string("fido2.retryWrongPin")
-        case .notAccepted: return L10n.string("fido2.retryNotAccepted")
+        case let .tooShort(minLength): return localizedString("fido2.retryTooShort", minLength)
+        case .tooLong: return localizedString("fido2.retryTooLong")
+        case .invalidEncoding: return localizedString("fido2.retryInvalidEncoding")
+        case .policyViolation: return localizedString("fido2.retryPolicy")
+        case .mismatch: return localizedString("fido2.retryMismatch")
+        case .wrongPin: return localizedString("fido2.retryWrongPin")
+        case .notAccepted: return localizedString("fido2.retryNotAccepted")
         }
     }
 
@@ -86,9 +86,9 @@ struct Fido2PinEntryView: View {
                 HStack {
                     Group {
                         if pinVisible {
-                            TextField(L10n.string("fido2.pinPlaceholder"), text: $pin)
+                            TextField(localizedString("fido2.pinPlaceholder"), text: $pin)
                         } else {
-                            SecureField(L10n.string("fido2.pinPlaceholder"), text: $pin)
+                            SecureField(localizedString("fido2.pinPlaceholder"), text: $pin)
                         }
                     }
                     .textFieldStyle(.roundedBorder)
@@ -104,7 +104,7 @@ struct Fido2PinEntryView: View {
 
                 HStack(spacing: 12) {
                     Button(action: { pending.respond(nil) }) {
-                        Text(L10n.string("common.cancel"))
+                        Text(localizedString("common.cancel"))
                             .frame(maxWidth: .infinity)
                             .frame(height: 48)
                     }
@@ -112,7 +112,7 @@ struct Fido2PinEntryView: View {
                     .tint(.red)
 
                     Button(action: { pending.respond(pin) }) {
-                        Text(L10n.string("fido2.submitButton"))
+                        Text(localizedString("fido2.submitButton"))
                             .frame(maxWidth: .infinity)
                             .frame(height: 48)
                     }
@@ -122,7 +122,7 @@ struct Fido2PinEntryView: View {
                 }
             }
             .padding()
-            .navigationTitle(L10n.string("fido2.navTitle"))
+            .navigationTitle(localizedString("fido2.navTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { fieldFocused = true }
         }

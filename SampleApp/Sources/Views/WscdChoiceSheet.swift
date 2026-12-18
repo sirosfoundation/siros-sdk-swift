@@ -38,11 +38,11 @@ struct WscdChoiceSheet: View {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 28))
                         .foregroundColor(SirosTheme.brand)
-                    Text(L10n.string("wscdChoice.title"))
+                    Text(localizedString("wscdChoice.title"))
                         .font(.title2.bold())
                 }
 
-                Text(L10n.string("wscdChoice.description", choice.request.credentialType, choice.request.issuer))
+                Text(localizedString("wscdChoice.description", choice.request.credentialType, choice.request.issuer))
                     .font(.body)
                     .foregroundColor(SirosTheme.onSurfaceVariant)
 
@@ -69,13 +69,13 @@ struct WscdChoiceSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.string("wscdChoice.rememberLabel"))
+                    Text(localizedString("wscdChoice.rememberLabel"))
                         .font(.caption)
                         .foregroundColor(SirosTheme.onSurfaceVariant)
-                    Picker(L10n.string("wscdChoice.rememberLabel"), selection: $rememberScope) {
-                        Text(L10n.string("wscdChoice.rememberOnce")).tag(WscdRememberScope.once)
-                        Text(L10n.string("wscdChoice.rememberThisIssuer")).tag(WscdRememberScope.thisIssuer)
-                        Text(L10n.string("wscdChoice.rememberAlways")).tag(WscdRememberScope.allIssuers)
+                    Picker(localizedString("wscdChoice.rememberLabel"), selection: $rememberScope) {
+                        Text(localizedString("wscdChoice.rememberOnce")).tag(WscdRememberScope.once)
+                        Text(localizedString("wscdChoice.rememberThisIssuer")).tag(WscdRememberScope.thisIssuer)
+                        Text(localizedString("wscdChoice.rememberAlways")).tag(WscdRememberScope.allIssuers)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -84,7 +84,7 @@ struct WscdChoiceSheet: View {
                 Spacer()
 
                 Button(action: { choice.decline() }) {
-                    Text(L10n.string("common.cancel"))
+                    Text(localizedString("common.cancel"))
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                 }
@@ -92,7 +92,7 @@ struct WscdChoiceSheet: View {
                 .tint(.red)
             }
             .padding()
-            .navigationTitle(L10n.string("wscdChoice.navTitle"))
+            .navigationTitle(localizedString("wscdChoice.navTitle"))
             .navigationBarTitleDisplayMode(.inline)
         }
         // The sheet going away (swiped, or replaced) cancels ITS OWN question only: the handle is a no-op once

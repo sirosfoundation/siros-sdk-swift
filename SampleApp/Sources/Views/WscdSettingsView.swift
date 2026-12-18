@@ -57,11 +57,11 @@ struct WscdSettingsView: View {
                     TofuCard()
 
                     Divider()
-                    Text(L10n.string("wscd.pluginPickerSection"))
+                    Text(localizedString("wscd.pluginPickerSection"))
                         .font(.subheadline)
                         .fontWeight(.semibold)
 
-                    Picker(L10n.string("wscd.pluginLabel"), selection: Binding(
+                    Picker(localizedString("wscd.pluginLabel"), selection: Binding(
                         get: { viewModel.selectedPluginId },
                         set: { viewModel.selectPlugin($0) }
                     )) {
@@ -76,7 +76,7 @@ struct WscdSettingsView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
-            .navigationTitle(L10n.string("wscd.settingsTitle"))
+            .navigationTitle(localizedString("wscd.settingsTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -108,7 +108,7 @@ private struct PluginSpecificSection: View {
         VStack(alignment: .leading, spacing: 16) {
             PreferredWscdCard()
 
-            DisclosureGroup(L10n.string("common.developer"), isExpanded: $developerExpanded) {
+            DisclosureGroup(localizedString("common.developer"), isExpanded: $developerExpanded) {
                 DeveloperSection()
                     .padding(.top, 8)
             }
@@ -138,11 +138,11 @@ private struct PreferredWscdCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.string("wscd.preferredWscdTitle"))
+                    Text(localizedString("wscd.preferredWscdTitle"))
                         .font(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundStyle(.secondary)
-                    Text(L10n.string("wscd.preferredWscdDescription", pluginId))
+                    Text(localizedString("wscd.preferredWscdDescription", pluginId))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -231,11 +231,11 @@ private struct WscdMappingCard: View {
         let devDefaultOnly = viewModel.wscdDefaultMapping.keys.filter { !discoveredKeys.contains($0) }
 
         VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.string("wscd.mappingTitle"))
+            Text(localizedString("wscd.mappingTitle"))
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
-            Text(L10n.string("wscd.mappingDescription"))
+            Text(localizedString("wscd.mappingDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -245,7 +245,7 @@ private struct WscdMappingCard: View {
                         ProgressView()
                             .controlSize(.small)
                     }
-                    Text(L10n.string("wscd.discoverButton"))
+                    Text(localizedString("wscd.discoverButton"))
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -253,7 +253,7 @@ private struct WscdMappingCard: View {
             .disabled(viewModel.ts11DiscoveryInProgress)
 
             if discovered.isEmpty && savedOnly.isEmpty && devDefaultOnly.isEmpty {
-                Text(L10n.string("wscd.mappingEmpty"))
+                Text(localizedString("wscd.mappingEmpty"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -267,7 +267,7 @@ private struct WscdMappingCard: View {
                         let effectivePluginId = viewModel.wscdUserOverridesSnapshot[key] ?? pluginId
                         DiscoveredMappingRow(
                             title: dc.displayName,
-                            subtitle: dc.description ?? L10n.string("wscd.mappingDiscoveredAnyIssuer"),
+                            subtitle: dc.description ?? localizedString("wscd.mappingDiscoveredAnyIssuer"),
                             technical: "\(dc.schema.attestationLoS ?? "?") → \(effectivePluginId) · \(identifier)",
                             technicalColor: .accentColor,
                             isOn: viewModel.wscdUserOverridesSnapshot[key] != nil,
@@ -286,7 +286,7 @@ private struct WscdMappingCard: View {
                     MappingRow(
                         title: parts.credentialType,
                         subtitle: parts.issuer,
-                        technical: L10n.string("wscd.mappingSavedTechnical", viewModel.wscdUserOverridesSnapshot[key] ?? ""),
+                        technical: localizedString("wscd.mappingSavedTechnical", viewModel.wscdUserOverridesSnapshot[key] ?? ""),
                         technicalColor: .accentColor,
                         onRemove: { viewModel.clearWscdUserOverride(issuer: parts.issuer, credentialType: parts.credentialType) }
                     )
@@ -297,7 +297,7 @@ private struct WscdMappingCard: View {
                         MappingRow(
                             title: parts.credentialType,
                             subtitle: parts.issuer,
-                            technical: L10n.string("wscd.mappingDevDefaultTechnical", pluginId),
+                            technical: localizedString("wscd.mappingDevDefaultTechnical", pluginId),
                             technicalColor: .secondary,
                             onRemove: { viewModel.removeWscdDefaultMapping(key: key) }
                         )
@@ -307,11 +307,11 @@ private struct WscdMappingCard: View {
 
             if showAddOverride {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField(L10n.string("wscd.issuerUrlPlaceholder"), text: $newIssuer)
+                    TextField(localizedString("wscd.issuerUrlPlaceholder"), text: $newIssuer)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    TextField(L10n.string("wscd.credentialTypePlaceholder"), text: $newCredentialType)
+                    TextField(localizedString("wscd.credentialTypePlaceholder"), text: $newCredentialType)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -321,7 +321,7 @@ private struct WscdMappingCard: View {
                         }
                     }
                     HStack(spacing: 8) {
-                        Button(L10n.string("wscd.addButton")) {
+                        Button(localizedString("wscd.addButton")) {
                             viewModel.setWscdUserOverride(
                                 issuer: newIssuer.trimmingCharacters(in: .whitespacesAndNewlines),
                                 credentialType: newCredentialType.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -334,12 +334,12 @@ private struct WscdMappingCard: View {
                         .buttonStyle(.bordered)
                         .disabled(newIssuer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             || newCredentialType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        Button(L10n.string("common.cancel")) { showAddOverride = false }
+                        Button(localizedString("common.cancel")) { showAddOverride = false }
                             .buttonStyle(.bordered)
                     }
                 }
             } else {
-                Button(L10n.string("wscd.addOverrideButton")) { showAddOverride = true }
+                Button(localizedString("wscd.addOverrideButton")) { showAddOverride = true }
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity)
             }
@@ -364,22 +364,22 @@ private struct TofuCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(L10n.string("wscd.tofuTitle"))
+                Text(localizedString("wscd.tofuTitle"))
                     .font(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(.secondary)
                 Spacer()
                 if !viewModel.wscdTofuMappingSnapshot.isEmpty {
-                    Button(L10n.string("wscd.forgetAllButton")) { viewModel.clearAllWscdTofuMappings() }
+                    Button(localizedString("wscd.forgetAllButton")) { viewModel.clearAllWscdTofuMappings() }
                         .font(.caption)
                 }
             }
-            Text(L10n.string("wscd.tofuDescription"))
+            Text(localizedString("wscd.tofuDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
             if viewModel.wscdTofuMappingSnapshot.isEmpty {
-                Text(L10n.string("wscd.tofuEmpty"))
+                Text(localizedString("wscd.tofuEmpty"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -388,7 +388,7 @@ private struct TofuCard: View {
                     MappingRow(
                         title: parts.credentialType,
                         subtitle: parts.issuer,
-                        technical: L10n.string("wscd.tofuTechnical", pluginId),
+                        technical: localizedString("wscd.tofuTechnical", pluginId),
                         technicalColor: .accentColor,
                         onRemove: { viewModel.clearWscdTofuMapping(forKey: key) }
                     )
@@ -548,17 +548,17 @@ private struct DeveloperSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             // ── Build Info ──────────────────────────────────
-            sectionHeader(L10n.string("wscd.buildInfo"))
+            sectionHeader(localizedString("wscd.buildInfo"))
             infoCard {
-                infoRow(L10n.string("wscd.appVersion"), "0.1.0")
-                infoRow(L10n.string("wscd.platform"), "iOS")
-                infoRow(L10n.string("wscd.wscdManagerLabel"), L10n.string("wscd.wscdManager"))
+                infoRow(localizedString("wscd.appVersion"), "0.1.0")
+                infoRow(localizedString("wscd.platform"), "iOS")
+                infoRow(localizedString("wscd.wscdManagerLabel"), localizedString("wscd.wscdManager"))
             }
 
             // ── Transport / plugin-specific config ───────────
             if viewModel.selectedPluginId == "r2ps" {
-                sectionHeader(L10n.string("wscd.r2psServerSection"))
-                TextField(L10n.string("wscd.r2psServerUrlPlaceholder"), text: $viewModel.r2psServerUrl)
+                sectionHeader(localizedString("wscd.r2psServerSection"))
+                TextField(localizedString("wscd.r2psServerUrlPlaceholder"), text: $viewModel.r2psServerUrl)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -566,44 +566,44 @@ private struct DeveloperSection: View {
                 // yet (see `r2psServerPublicKeyPem`'s doc comment) - left
                 // blank by default rather than silently reusing the
                 // client's own key, which would be actively wrong.
-                TextField(L10n.string("wscd.r2psServerPublicKeyPlaceholder"), text: $viewModel.r2psServerPublicKeyPem, axis: .vertical)
+                TextField(localizedString("wscd.r2psServerPublicKeyPlaceholder"), text: $viewModel.r2psServerPublicKeyPem, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .font(.caption.monospaced())
                     .lineLimit(3...6)
                 if viewModel.r2psServerPublicKeyPem.isEmpty {
-                    Text(L10n.string("wscd.r2psNoPublicKeyWarning"))
+                    Text(localizedString("wscd.r2psNoPublicKeyWarning"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
 
             // ── WSCD Selection Policy (dev config) ───────────
-            sectionHeader(L10n.string("wscd.selectionPolicySection"))
+            sectionHeader(localizedString("wscd.selectionPolicySection"))
             infoCard {
-                Toggle(L10n.string("wscd.multiPluginToggle"), isOn: $viewModel.wscdMultiPluginEnabled)
+                Toggle(localizedString("wscd.multiPluginToggle"), isOn: $viewModel.wscdMultiPluginEnabled)
                     .font(.subheadline)
-                Text(L10n.string("wscd.requiresReconnect"))
+                Text(localizedString("wscd.requiresReconnect"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
 
             if viewModel.wscdMultiPluginEnabled {
-                Text(L10n.string("wscd.defaultMappingSection"))
+                Text(localizedString("wscd.defaultMappingSection"))
                     .font(.caption)
                     .fontWeight(.semibold)
                     .foregroundStyle(.secondary)
-                Text(L10n.string("wscd.defaultMappingDescription"))
+                Text(localizedString("wscd.defaultMappingDescription"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField(L10n.string("wscd.issuerUrlPlaceholder"), text: $newMappingIssuer)
+                    TextField(localizedString("wscd.issuerUrlPlaceholder"), text: $newMappingIssuer)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    TextField(L10n.string("wscd.credentialTypePlaceholder"), text: $newMappingCredentialType)
+                    TextField(localizedString("wscd.credentialTypePlaceholder"), text: $newMappingCredentialType)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -616,7 +616,7 @@ private struct DeveloperSection: View {
                             )
                         }
                     }
-                    Button(L10n.string("wscd.addMappingButton")) {
+                    Button(localizedString("wscd.addMappingButton")) {
                         viewModel.addWscdDefaultMapping(
                             issuer: newMappingIssuer,
                             credentialType: newMappingCredentialType,
@@ -631,14 +631,14 @@ private struct DeveloperSection: View {
             }
 
             // ── Lifecycle Status ──────────────────────────────
-            sectionHeader(L10n.string("wscd.lifecycleStatus"))
+            sectionHeader(localizedString("wscd.lifecycleStatus"))
             infoCard {
-                infoRow(L10n.string("wscd.stateLabel"), viewModel.lifecycleState.map(String.init(describing:)) ?? L10n.string("settings.wscdNotEnrolled"))
+                infoRow(localizedString("wscd.stateLabel"), viewModel.lifecycleState.map(String.init(describing:)) ?? localizedString("settings.wscdNotEnrolled"))
                 if let status = viewModel.lifecycleStatus {
-                    infoRow(L10n.string("wscd.contextId"), status.contextId)
-                    infoRow(L10n.string("wscd.pluginLabel"), status.pluginId)
-                    infoRow(L10n.string("wscd.factorKind"), String(describing: status.factorKind))
-                    infoRow(L10n.string("wscd.updatedLabel"), formatTimestamp(status.updatedAt))
+                    infoRow(localizedString("wscd.contextId"), status.contextId)
+                    infoRow(localizedString("wscd.pluginLabel"), status.pluginId)
+                    infoRow(localizedString("wscd.factorKind"), String(describing: status.factorKind))
+                    infoRow(localizedString("wscd.updatedLabel"), formatTimestamp(status.updatedAt))
                 }
             }
 
@@ -649,7 +649,7 @@ private struct DeveloperSection: View {
                         ProgressView()
                             .tint(.white)
                     }
-                    Text(L10n.string("wscd.enrollButton", viewModel.selectedPluginId))
+                    Text(localizedString("wscd.enrollButton", viewModel.selectedPluginId))
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
@@ -661,7 +661,7 @@ private struct DeveloperSection: View {
             )
 
             HStack(spacing: 8) {
-                Button(L10n.string("wscd.rotateButton")) {
+                Button(localizedString("wscd.rotateButton")) {
                     viewModel.rotateLifecycle()
                 }
                 .buttonStyle(.borderedProminent)
@@ -669,7 +669,7 @@ private struct DeveloperSection: View {
                 .frame(height: 44)
                 .disabled(viewModel.lifecycleState != .active)
 
-                Button(L10n.string("wscd.destroyButton")) {
+                Button(localizedString("wscd.destroyButton")) {
                     showDestroyConfirm = true
                 }
                 .buttonStyle(.bordered)
@@ -679,7 +679,7 @@ private struct DeveloperSection: View {
                 .disabled(viewModel.lifecycleState == nil || viewModel.lifecycleState == .destroyed)
             }
 
-            Button(L10n.string("wscd.refreshButton")) {
+            Button(localizedString("wscd.refreshButton")) {
                 viewModel.refreshWscdInfo()
             }
             .buttonStyle(.bordered)
@@ -687,10 +687,10 @@ private struct DeveloperSection: View {
             .frame(height: 44)
 
             // ── Keys ───────────────────────────────────────────
-            sectionHeader(L10n.string("wscd.storedKeys", viewModel.wscdKeys.count))
+            sectionHeader(localizedString("wscd.storedKeys", viewModel.wscdKeys.count))
             if viewModel.wscdKeys.isEmpty {
                 infoCard {
-                    Text(L10n.string("wscd.noKeys"))
+                    Text(localizedString("wscd.noKeys"))
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -704,13 +704,13 @@ private struct DeveloperSection: View {
                 }
             }
         }
-        .alert(L10n.string("wscd.destroyConfirmTitle"), isPresented: $showDestroyConfirm) {
-            Button(L10n.string("wscd.destroyButton"), role: .destructive) {
+        .alert(localizedString("wscd.destroyConfirmTitle"), isPresented: $showDestroyConfirm) {
+            Button(localizedString("wscd.destroyButton"), role: .destructive) {
                 viewModel.destroyLifecycle(mode: .remoteRevokeIfSupported)
             }
-            Button(L10n.string("common.cancel"), role: .cancel) {}
+            Button(localizedString("common.cancel"), role: .cancel) {}
         } message: {
-            Text(L10n.string("wscd.destroyConfirmMessage"))
+            Text(localizedString("wscd.destroyConfirmMessage"))
         }
     }
 
@@ -762,20 +762,20 @@ private struct DeveloperSection: View {
             }
             if let props = viewModel.wscdKeySecurityProps[key.keyId] {
                 HStack(spacing: 16) {
-                    Text(L10n.string("wscd.keyStorageLabel", props.keyStorage.joined(separator: ", ")))
+                    Text(localizedString("wscd.keyStorageLabel", props.keyStorage.joined(separator: ", ")))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(L10n.string("wscd.keyCertLabel", certificationText(props.certification)))
+                    Text(localizedString("wscd.keyCertLabel", certificationText(props.certification)))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 if !props.userAuthentication.isEmpty {
-                    Text(L10n.string("wscd.keyAuthLabel", props.userAuthentication.joined(separator: ", ")))
+                    Text(localizedString("wscd.keyAuthLabel", props.userAuthentication.joined(separator: ", ")))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 if !props.amr.isEmpty {
-                    Text(L10n.string("wscd.keyAmrLabel", props.amr.joined(separator: ", ")))
+                    Text(localizedString("wscd.keyAmrLabel", props.amr.joined(separator: ", ")))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

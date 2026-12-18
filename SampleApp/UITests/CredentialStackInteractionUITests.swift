@@ -130,19 +130,11 @@ final class CredentialStackInteractionUITests: XCTestCase {
         return !element.exists
     }
 
-    /// This app's i18n JSON loading (`L10n.swift`) does not resolve under
-    /// every build/launch configuration this suite has been run under -
-    /// confirmed pre-existing and unrelated to `CredentialStack` (it
-    /// reproduces on the plain login screen, before any credential-stack
-    /// code runs at all): a missing translation falls back to the raw dotted
-    /// key itself (e.g. `"common.delete"` instead of "Delete"). Matching
-    /// either form keeps this suite valid regardless of whether/when that
-    /// separate, pre-existing issue is fixed.
     /// Goes back from a card's detail screen to the deck and waits until the deck is really there again: the Back
     /// button exists, the detail's navigation bar is gone (the pop is animated) and the cards have stopped moving.
     /// Tapping a card while the pop is still running lands on the detail screen's remains, not on the deck.
     private func goBackToDeck(from title: String) {
-        let back = button(labeled: "Back", "nav.back")
+        let back = button(labeled: "Back")
         XCTAssertTrue(back.waitForExistence(timeout: uiTimeout), "the detail screen of \(title) must have a Back button")
         back.tap()
         XCTAssertTrue(waitForDisappearance(of: app.navigationBars[title], timeout: 20),
@@ -257,7 +249,7 @@ final class CredentialStackInteractionUITests: XCTestCase {
         // pressed, not whichever card happened to be frontmost.
         XCTAssertTrue(app.staticTexts["Alpha"].waitForExistence(timeout: uiTimeout),
                       "the long-press action sheet must be for the card that was actually pressed")
-        XCTAssertTrue(button(labeled: "Delete", "common.delete").waitForExistence(timeout: uiTimeout),
+        XCTAssertTrue(button(labeled: "Delete").waitForExistence(timeout: uiTimeout),
                       "a still, held long-press must fire the long-press action")
         XCTAssertFalse(app.navigationBars["Alpha"].exists, "a long-press must not open detail")
         // Dismiss by tapping outside the dialog rather than its "Cancel"
@@ -267,7 +259,7 @@ final class CredentialStackInteractionUITests: XCTestCase {
         // itself is clipped below the visible screen edge and isn't in the
         // accessibility tree at all. Tapping outside is the standard way to
         // dismiss any popover-style presentation regardless.
-        let deleteButton = button(labeled: "Delete", "common.delete")
+        let deleteButton = button(labeled: "Delete")
         let outside = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 60))
         outside.tap()
         // The dismissal is animated: a tap on the deck while the popover is still going away is swallowed by it (the

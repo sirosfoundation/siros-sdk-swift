@@ -244,10 +244,10 @@ extension WalletViewModel {
                 // The engine's no-match refusal: the verifier sees "wallet
                 // declined the request"; the wallet says what happened (and
                 // the redirect link below, when the error answer built one).
-                self.infoMessage = L10n.string("flow.noMatchingCredential")
+                self.infoMessage = localizedString("flow.noMatchingCredential")
                 self.showInfo = true
             } else if self.receivedCredentialCount > 0 {
-                self.infoMessage = L10n.string("flow.credentialsReceived", self.receivedCredentialCount)
+                self.infoMessage = localizedString("flow.credentialsReceived", self.receivedCredentialCount)
                 self.showInfo = true
                 self.receivedCredentialCount = 0
             } else if self.lastFlowType == "presentation" {
@@ -255,7 +255,7 @@ extension WalletViewModel {
                 // confirmation is the equivalent "something happened" signal
                 // for a flow whose whole point is watching this screen after
                 // a QR scan.
-                self.infoMessage = L10n.string("flow.presentationSent")
+                self.infoMessage = localizedString("flow.presentationSent")
                 self.showInfo = true
             }
 

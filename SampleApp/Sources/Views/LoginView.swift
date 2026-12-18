@@ -37,7 +37,7 @@ struct LoginView: View {
 
                 Spacer().frame(height: 8)
 
-                Text(L10n.string("login.title"))
+                Text(localizedString("login.title"))
                     .font(.title)
                     .fontWeight(.bold)
 
@@ -46,7 +46,7 @@ struct LoginView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "info.circle")
                             .font(.caption2)
-                        Text(showBackendInfo ? viewModel.backendUrl : L10n.string("app.tagline"))
+                        Text(showBackendInfo ? viewModel.backendUrl : localizedString("app.tagline"))
                             .font(.caption)
                     }
                     .foregroundColor(SirosTheme.onSurfaceVariant)
@@ -57,13 +57,13 @@ struct LoginView: View {
 
                 VStack(spacing: 12) {
                     if showBackendInfo {
-                        TextField(L10n.string("settings.backendUrl"), text: $viewModel.backendUrl)
+                        TextField(localizedString("settings.backendUrl"), text: $viewModel.backendUrl)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                             .disabled(viewModel.isLoading)
 
-                        TextField(L10n.string("settings.tenantId"), text: $viewModel.tenantId)
+                        TextField(localizedString("settings.tenantId"), text: $viewModel.tenantId)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
@@ -104,16 +104,16 @@ struct LoginView: View {
     private var loginContent: some View {
         if showRegister {
             // Mode C: Registration
-            Text(L10n.string("login.createAccount"))
+            Text(localizedString("login.createAccount"))
                 .font(.headline)
                 .fontWeight(.semibold)
 
-            TextField(L10n.string("login.displayNameLabel"), text: $registerName)
+            TextField(localizedString("login.displayNameLabel"), text: $registerName)
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .disabled(viewModel.isLoading)
 
-            Text(L10n.string("login.displayNameCount", registerName.utf8.count))
+            Text(localizedString("login.displayNameCount", registerName.utf8.count))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -126,7 +126,7 @@ struct LoginView: View {
                         ProgressView()
                             .tint(.white)
                     }
-                    Text(L10n.string("login.signUpButton"))
+                    Text(localizedString("login.signUpButton"))
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
@@ -136,14 +136,14 @@ struct LoginView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .disabled(viewModel.isLoading || registerName.isEmpty || registerName.utf8.count > 64)
 
-            Button(L10n.string("login.alreadyHaveAccount")) {
+            Button(localizedString("login.alreadyHaveAccount")) {
                 showRegister = false
             }
             .font(.subheadline)
 
         } else if !viewModel.cachedAccounts.isEmpty && !showOtherLogin {
             // Mode A: Cached accounts picker
-            Text(L10n.string("login.welcomeBack"))
+            Text(localizedString("login.welcomeBack"))
                 .font(.headline)
                 .fontWeight(.semibold)
 
@@ -178,7 +178,7 @@ struct LoginView: View {
                 }
             }
 
-            Button(L10n.string("login.useOtherAccount")) {
+            Button(localizedString("login.useOtherAccount")) {
                 showOtherLogin = true
             }
             .font(.subheadline)
@@ -191,7 +191,7 @@ struct LoginView: View {
                         ProgressView()
                             .tint(.white)
                     }
-                    Text(L10n.string("login.signInButton"))
+                    Text(localizedString("login.signInButton"))
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
@@ -201,13 +201,13 @@ struct LoginView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .disabled(viewModel.isLoading)
 
-            Button(L10n.string("login.newHere")) {
+            Button(localizedString("login.newHere")) {
                 showRegister = true
             }
             .font(.subheadline)
 
             if !viewModel.cachedAccounts.isEmpty {
-                Button(L10n.string("login.backToSavedAccounts")) {
+                Button(localizedString("login.backToSavedAccounts")) {
                     showOtherLogin = false
                 }
                 .font(.subheadline)
@@ -224,18 +224,18 @@ struct PreLoginSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(L10n.string("settings.connectionSection")) {
-                    TextField(L10n.string("settings.backendUrl"), text: $viewModel.backendUrl)
+                Section(localizedString("settings.connectionSection")) {
+                    TextField(localizedString("settings.backendUrl"), text: $viewModel.backendUrl)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    TextField(L10n.string("settings.tenantId"), text: $viewModel.tenantId)
+                    TextField(localizedString("settings.tenantId"), text: $viewModel.tenantId)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
 
-                Section(L10n.string("settings.transportProtocolSection")) {
-                    Toggle(L10n.string("settings.wmpProtocolToggle"), isOn: $viewModel.useWmpProtocol)
-                    Text(viewModel.useWmpProtocol ? L10n.string("settings.wmpProtocolOn") : L10n.string("settings.wmpProtocolOff"))
+                Section(localizedString("settings.transportProtocolSection")) {
+                    Toggle(localizedString("settings.wmpProtocolToggle"), isOn: $viewModel.useWmpProtocol)
+                    Text(viewModel.useWmpProtocol ? localizedString("settings.wmpProtocolOn") : localizedString("settings.wmpProtocolOff"))
                         .font(.caption)
                         .foregroundColor(.secondary)
 
@@ -319,26 +319,26 @@ struct PreLoginSettingsView: View {
                         .lineLimit(3...6)
                 }
 
-                Section(L10n.string("common.developer")) {
-                    Toggle(L10n.string("settings.credentialDetailsToggle"), isOn: $viewModel.showCredentialDetails)
-                    Text(L10n.string("settings.credentialDetailsDescription"))
+                Section(localizedString("common.developer")) {
+                    Toggle(localizedString("settings.credentialDetailsToggle"), isOn: $viewModel.showCredentialDetails)
+                    Text(localizedString("settings.credentialDetailsDescription"))
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Toggle(L10n.string("settings.diagnosticMessagesToggle"), isOn: $viewModel.showDiagnosticMessages)
-                    Text(L10n.string("settings.diagnosticMessagesDescription"))
+                    Toggle(localizedString("settings.diagnosticMessagesToggle"), isOn: $viewModel.showDiagnosticMessages)
+                    Text(localizedString("settings.diagnosticMessagesDescription"))
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Toggle(L10n.string("settings.photoIdOnboardingToggle"), isOn: $viewModel.showPhotoIdOnboarding)
-                    Text(L10n.string("settings.photoIdOnboardingDescription"))
+                    Toggle(localizedString("settings.photoIdOnboardingToggle"), isOn: $viewModel.showPhotoIdOnboarding)
+                    Text(localizedString("settings.photoIdOnboardingDescription"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
             }
-            .navigationTitle(L10n.string("settings.connectionSettingsTitle"))
+            .navigationTitle(localizedString("settings.connectionSettingsTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.string("common.done")) { dismiss() }
+                    Button(localizedString("common.done")) { dismiss() }
                 }
             }
         }

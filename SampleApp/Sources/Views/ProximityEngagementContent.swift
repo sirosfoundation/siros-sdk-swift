@@ -99,7 +99,7 @@ struct ProximityEngagementContent: View {
     @ViewBuilder
     private func engagementView(_ qrImage: UIImage) -> some View {
         ScrollView {
-            BrandPanel(caption: L10n.string("share.showQrCaption")) {
+            BrandPanel(caption: localizedString("share.showQrCaption")) {
                 Image(uiImage: qrImage)
                     .resizable()
                     .interpolation(.none)
@@ -107,7 +107,7 @@ struct ProximityEngagementContent: View {
                     .padding(20)
                     .frame(maxWidth: .infinity)
                     .background(RoundedRectangle(cornerRadius: 20).fill(Color.white))
-                    .accessibilityLabel(L10n.string("share.showQrDescription"))
+                    .accessibilityLabel(localizedString("share.showQrDescription"))
             }
             .padding(.horizontal, SirosTheme.screenMargin)
             .padding(.vertical, 24)
@@ -308,10 +308,10 @@ private struct ProximityTerminalView: View {
             Image(systemName: success ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .font(.system(size: 64))
                 .foregroundColor(success ? SirosTheme.brand : SirosTheme.error)
-            Text(success ? L10n.string("flow.presentationSent") : L10n.string("proximity.presentationFailed"))
+            Text(success ? localizedString("flow.presentationSent") : localizedString("proximity.presentationFailed"))
                 .font(.title3.weight(.medium))
                 .multilineTextAlignment(.center)
-            Button(L10n.string("flow.closeButton"), action: onClose)
+            Button(localizedString("flow.closeButton"), action: onClose)
                 .buttonStyle(.borderedProminent)
                 .tint(SirosTheme.brand)
         }
@@ -374,7 +374,7 @@ private struct ProximityConsentSheet: View {
 
                     ReaderTrustBadge(readerTrust: consent.request.readerTrust)
 
-                    Text(L10n.string("proximity.requestingClaims"))
+                    Text(localizedString("proximity.requestingClaims"))
                         .font(.subheadline)
                         .foregroundColor(SirosTheme.onSurfaceVariant)
                     ForEach(consent.request.requestedClaims, id: \.self) { claim in
@@ -384,7 +384,7 @@ private struct ProximityConsentSheet: View {
 
                     if consent.request.matchingFamilies.count > 1 {
                         Divider()
-                        Text(L10n.string("proximity.multipleMatches"))
+                        Text(localizedString("proximity.multipleMatches"))
                             .font(.subheadline.weight(.semibold))
                         // Tappable-row selection (checkmark indicates the
                         // current choice) rather than a native SwiftUI
@@ -403,7 +403,7 @@ private struct ProximityConsentSheet: View {
                                         Text(family.representative.metadata?.vct ?? family.representative.metadata?.doctype ?? consent.request.docType)
                                             .foregroundColor(eligible ? .primary : SirosTheme.onSurfaceVariant)
                                         if !eligible {
-                                            Text(L10n.string("proximity.noCopiesLeft"))
+                                            Text(localizedString("proximity.noCopiesLeft"))
                                                 .font(.caption2)
                                                 .foregroundColor(SirosTheme.error)
                                         }
@@ -418,14 +418,14 @@ private struct ProximityConsentSheet: View {
                 }
                 .padding()
             }
-            .navigationTitle(L10n.string("proximity.shareCredential"))
+            .navigationTitle(localizedString("proximity.shareCredential"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.string("proximity.declineButton")) { consent.decline() }
+                    Button(localizedString("proximity.declineButton")) { consent.decline() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.string("proximity.shareButton")) { consent.answer(.approved(selected)) }
+                    Button(localizedString("proximity.shareButton")) { consent.answer(.approved(selected)) }
                         .disabled(!selectedIsEligible)
                 }
             }

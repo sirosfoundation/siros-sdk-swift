@@ -13,24 +13,19 @@ final class FlowStepLabelTests: XCTestCase {
         "checking_entitlement", "preparing_issuance", "starting_flow",
     ]
 
-    /// Holds whether or not the unit-test bundle carries the string table: an
-    /// unmapped step yields the generic key (table absent) or its text (present).
-    func testEveryPreEngineStepHasItsOwnLabel() {
-        let unknown = L10n.string("flow.steps.unknown")
+    func testEveryPreEngineStepHasItsOwnLabel() throws {
+        let catalog = try StringCatalogTestSupport.catalog()
+        let unknown = try XCTUnwrap(StringCatalogTestSupport.value("flow.steps.unknown", language: "en", catalog: catalog))
         for step in clientSideSteps {
             XCTAssertNotEqual(flowStepLabel(step), unknown, "\(step) fell back to the generic label")
         }
     }
 
-    /// The table itself is read from the source tree (as `MessageBannerTests`
-    /// does), since the test bundle may not carry it.
-    func testInitializingIsInBothLanguageTables() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        for name in ["en", "sv"] {
-            let data = try Data(contentsOf: root.appendingPathComponent("Resources/i18n/\(name).json"))
-            let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-            let steps = try XCTUnwrap((json["flow"] as? [String: Any])?["steps"] as? [String: Any])
-            XCTAssertFalse((steps["initializing"] as? String ?? "").isEmpty, "\(name).json has no flow.steps.initializing")
+    func testInitializingIsInBothLanguageLocalizations() throws {
+        let catalog = try StringCatalogTestSupport.catalog()
+        for language in ["en", "sv"] {
+            let value = StringCatalogTestSupport.value("flow.steps.initializing", language: language, catalog: catalog)
+            XCTAssertFalse((value ?? "").isEmpty, "flow.steps.initializing has no \(language) localization")
         }
     }
 

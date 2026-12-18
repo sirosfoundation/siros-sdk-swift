@@ -18,16 +18,11 @@ targets:
     platform: iOS
     # XcodeGen has no target-level `resources` key: resources are sources,
     # placed in the Copy Bundle Resources phase by file type (Info.plist is
-    # never copied). i18n is a folder reference so L10n finds the files under
-    # i18n/ in the bundle.
+    # never copied). Localizable.xcstrings is compiled by Xcode's String
+    # Catalog compiler into the app's localized string tables.
     sources:
       - Sources
-      - path: Resources
-        excludes:
-          - i18n
-      - path: Resources/i18n
-        type: folder
-        buildPhase: resources
+      - Resources
     dependencies:
       - package: SirosSDK
         product: EngineAdapterSdk

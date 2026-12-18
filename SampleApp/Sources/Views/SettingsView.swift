@@ -116,8 +116,8 @@ private struct SettingsGeneralView: View {
         List {
             // Appearance folded into General (2026-11-16): follow the
             // device, or always light, or always dark.
-            Section(L10n.string("settings.appearanceSection")) {
-                Picker(L10n.string("settings.appearanceSection"), selection: $themeMode) {
+            Section(localizedString("settings.appearanceSection")) {
+                Picker(localizedString("settings.appearanceSection"), selection: $themeMode) {
                     ForEach(ThemeMode.allCases) { mode in
                         Text(mode.label).tag(mode.rawValue)
                     }
@@ -139,7 +139,7 @@ private struct SettingsGeneralView: View {
                 // negotiated per issuer from its advertised
                 // `cryptographic_binding_methods_supported`.
                 LabeledContent(
-                    L10n.string("settings.interopProfiles"),
+                    localizedString("settings.interopProfiles"),
                     value: "HAIP \u{00b7} DIIP \(viewModel.diipProfile.version.uppercased())"
                 )
             }
@@ -294,20 +294,20 @@ private struct SettingsCredentialsView: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } header: {
-                Text(L10n.string("settings.credentialConsumptionTitle"))
+                Text(localizedString("settings.credentialConsumptionTitle"))
             } footer: {
-                Text(L10n.string("settings.credentialConsumptionDescription"))
+                Text(localizedString("settings.credentialConsumptionDescription"))
             }
 
             // Devices (wallet instances) - the credential-access surface.
             Section {
                 Button(action: { viewModel.openDevices() }) {
-                    Label(L10n.string("devices.manageButton"), systemImage: "iphone")
+                    Label(localizedString("devices.manageButton"), systemImage: "iphone")
                 }
             } header: {
-                Text(L10n.string("devices.title"))
+                Text(localizedString("devices.title"))
             } footer: {
-                Text(L10n.string("devices.description"))
+                Text(localizedString("devices.description"))
             }
         }
         .navigationTitle("Credentials")
@@ -324,12 +324,12 @@ private struct SettingsProfilesView: View {
         List {
             // EC TS12 payment SCA: the runtime switch and the log.
             Section {
-                Toggle(L10n.string("settings.transactionDataToggle"), isOn: $viewModel.transactionDataEnabled)
+                Toggle(localizedString("settings.transactionDataToggle"), isOn: $viewModel.transactionDataEnabled)
                 Button(action: { viewModel.openTransactionLog() }) {
-                    Label(L10n.string("settings.transactionLogButton"), systemImage: "list.bullet.rectangle")
+                    Label(localizedString("settings.transactionLogButton"), systemImage: "list.bullet.rectangle")
                 }
             } footer: {
-                Text(L10n.string("settings.transactionDataDescription"))
+                Text(localizedString("settings.transactionDataDescription"))
             }
         }
         .navigationTitle("Profiles")
@@ -452,9 +452,9 @@ import SirosWallet
 extension CredentialConsumptionPolicy {
     var localizedLabel: String {
         switch self {
-        case .consumeAll: return L10n.string("settings.credentialConsumptionConsumeAll")
-        case .consumeNonZkp: return L10n.string("settings.credentialConsumptionConsumeNonZkp")
-        case .neverConsume: return L10n.string("settings.credentialConsumptionNeverConsume")
+        case .consumeAll: return localizedString("settings.credentialConsumptionConsumeAll")
+        case .consumeNonZkp: return localizedString("settings.credentialConsumptionConsumeNonZkp")
+        case .neverConsume: return localizedString("settings.credentialConsumptionNeverConsume")
         }
     }
 }

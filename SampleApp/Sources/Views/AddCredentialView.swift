@@ -19,25 +19,25 @@ struct AddCredentialView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ScreenTitle(text: L10n.string("credentials.addTitle"))
+                ScreenTitle(text: localizedString("credentials.addTitle"))
                 ActionCard(
-                    title: L10n.string("credentials.scanQrTitle"),
-                    subtitle: L10n.string("credentials.scanQrSubtitle"),
+                    title: localizedString("credentials.scanQrTitle"),
+                    subtitle: localizedString("credentials.scanQrSubtitle"),
                     systemImage: "qrcode",
                     identifier: "add-scan-qr"
                 ) {
                     viewModel.openActivate()
                 }
                 ActionCard(
-                    title: L10n.string("credentials.scanPhysicalIdTitle"),
-                    subtitle: L10n.string("credentials.scanPhysicalIdSubtitle"),
+                    title: localizedString("credentials.scanPhysicalIdTitle"),
+                    subtitle: localizedString("credentials.scanPhysicalIdSubtitle"),
                     systemImage: "camera",
                     identifier: "add-scan-photo-id"
                 ) {
                     viewModel.openIDVPreparation()
                 }
 
-                Text(L10n.string("credentials.addAvailable"))
+                Text(localizedString("credentials.addAvailable"))
                     .font(.body.weight(.semibold))
                     .foregroundColor(SirosTheme.ink)
                     .padding(.top, 14)
@@ -45,14 +45,14 @@ struct AddCredentialView: View {
                 if viewModel.isLoadingOffers {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text(L10n.string("credentials.addLoading"))
+                        Text(localizedString("credentials.addLoading"))
                             .font(.subheadline)
                             .foregroundColor(SirosTheme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
                 } else if viewModel.availableCredentials.isEmpty {
-                    Text(L10n.string("credentials.addEmpty"))
+                    Text(localizedString("credentials.addEmpty"))
                         .font(.body)
                         .foregroundColor(SirosTheme.secondaryText)
                         .frame(maxWidth: .infinity)
@@ -84,12 +84,12 @@ struct AddCredentialView: View {
             .padding(.vertical, 12)
         }
         .background(SirosTheme.screenBackground)
-        .alert(L10n.string("credentials.addConfirmTitle"), isPresented: showIssuanceConsent) {
-            Button(L10n.string("credentials.addConfirmAccept")) { viewModel.confirmIssuance() }
-            Button(L10n.string("common.cancel"), role: .cancel) { viewModel.cancelIssuance() }
+        .alert(localizedString("credentials.addConfirmTitle"), isPresented: showIssuanceConsent) {
+            Button(localizedString("credentials.addConfirmAccept")) { viewModel.confirmIssuance() }
+            Button(localizedString("common.cancel"), role: .cancel) { viewModel.cancelIssuance() }
         } message: {
             if let offer = viewModel.pendingIssuanceOffer {
-                Text(L10n.string("credentials.addConfirmMessage", offer.credentialName, offer.issuerName))
+                Text(localizedString("credentials.addConfirmMessage", offer.credentialName, offer.issuerName))
             }
         }
         .sheet(isPresented: showDetailOffer) {
@@ -197,10 +197,10 @@ struct CredentialOfferDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.string("credentials.rowActionClose")) { onClose() }
+                    Button(localizedString("credentials.rowActionClose")) { onClose() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.string("credentials.rowActionAdd")) { onAdd() }
+                    Button(localizedString("credentials.rowActionAdd")) { onAdd() }
                 }
             }
         }
