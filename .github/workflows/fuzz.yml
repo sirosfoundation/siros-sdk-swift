@@ -95,7 +95,7 @@ jobs:
           fi
 
       - name: Restore the fuzz corpus
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: FuzzTargets/Corpus/${{ matrix.target.name }}
           key: fuzz-corpus-${{ matrix.target.name }}-${{ github.run_id }}
@@ -168,7 +168,7 @@ jobs:
           fi
 
       - name: Restore the fuzz corpus
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: FuzzTargets/Corpus/${{ matrix.target.name }}
           key: fuzz-corpus-linux-${{ matrix.target.name }}-${{ github.run_id }}
