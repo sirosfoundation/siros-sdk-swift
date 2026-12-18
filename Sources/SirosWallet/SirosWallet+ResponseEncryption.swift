@@ -75,7 +75,11 @@ extension SirosWallet {
     func wmpPresentationResult(params: SignSubFlowParams, parts: [PresentationPart]) throws -> SignSubFlowResult {
         guard let encryption = params.responseEncryption else {
             if params.verifiedRequest?.responseMode == "direct_post.jwt" || params.responseMode == "direct_post.jwt" { throw PresentationResponseError() }
-            return SignSubFlowResult(vpToken: parts.map(\.token).joined(separator: "\n"))
+            // DCQL carries each token under its own query id. Joining a batch
+            // into one string loses that attribution and makes a valid batch
+            // unanswerable; the non-DCQL shape remains the bare joined token.
+            guard let vpToken = VpTokenValue.from(parts: parts).responseText else { throw PresentationResponseError() }
+            return SignSubFlowResult(vpToken: vpToken)
         }
         return SignSubFlowResult(responseJwe: try encryptedPresentationResponse(
             parts: parts, encryption: encryption, state: params.state, verifiedRequest: params.verifiedRequest

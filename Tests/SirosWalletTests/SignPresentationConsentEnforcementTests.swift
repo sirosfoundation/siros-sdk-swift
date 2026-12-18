@@ -234,6 +234,35 @@ final class SignPresentationConsentEnforcementTests: XCTestCase {
         XCTAssertTrue(keystore.signVpTokenCalls.isEmpty, "credential 7 must not be signed before credential 8's absence is discovered")
     }
 
+    /// #274: a multi-credential WMP presentation is a DCQL batch, with one
+    /// token per recorded selection under its own query id and its own claims.
+    func testWmpSignPresentationBuildsADcqlBatchRatherThanOneBareToken() async throws {
+        let keystore = RecordingKeystoreManager()
+        let w = await walletWithTwoCredentials(keystore: keystore)
+        let creds = await w.credentialStore.getAll()
+        let cred7 = try XCTUnwrap(creds.first(where: { $0.id == 7 }))
+        let cred8 = try XCTUnwrap(creds.first(where: { $0.id == 8 }))
+        w.recordConsent(
+            flowId: "batch-parent",
+            matchResults: [
+                CredentialMatcher.MatchResult(queryId: "q1", format: "dc+sd-jwt", candidates: [cred7], requestedClaims: [["given_name"]]),
+                CredentialMatcher.MatchResult(queryId: "q2", format: "dc+sd-jwt", candidates: [cred8], requestedClaims: [["family_name"]]),
+            ],
+            selectedIds: [7, 8]
+        )
+        w.lastTrustResults["batch-sign"] = TrustResult(trusted: true)
+
+        let answer = try await w.handleWmpSignRequest(flowId: "batch-sign", params: SignSubFlowParams(
+            action: "sign_presentation", nonce: "n", audience: "a", parentFlowId: "batch-parent"
+        ))
+
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try XCTUnwrap(answer.vpToken).utf8)) as? [String: [String]])
+        XCTAssertEqual(object, ["q1": ["vp-token"], "q2": ["vp-token"]])
+        XCTAssertEqual(keystore.signVpTokenCalls.count, 2)
+        XCTAssertEqual(keystore.signVpTokenCalls[0], ["[\"given_name\"]"])
+        XCTAssertEqual(keystore.signVpTokenCalls[1], ["[\"family_name\"]"])
+    }
+
     /// Review finding (second pass): `handleCredentialSelection`/`handleMatchRequest` capture `token`/`epoch`/
     /// `flowSeq` before their own first `await` (the consent UI, which can take arbitrarily long) and pass them
     /// back to `recordConsent`, which must then validate all three atomically, in the SAME locked section as the
