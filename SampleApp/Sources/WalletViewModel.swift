@@ -842,28 +842,48 @@ final class WalletViewModel: ObservableObject {
 
     func closeAddCredential() {
         showAddCredential = false
-        pendingIssuanceOffer = nil
+        cancelIssuance()
     }
 
     // MARK: - Issuance consent
 
     @Published var pendingIssuanceOffer: CredentialOffer?
+    @Published var pendingIssuanceConfigurationIds: Set<String> = []
+
+    var issuanceSelectionValid: Bool {
+        guard let offer = pendingIssuanceOffer else { return false }
+        return !pendingIssuanceConfigurationIds.isEmpty &&
+            pendingIssuanceConfigurationIds.isSubset(of: Set(offer.credentialConfigurationIds))
+    }
 
     func selectCredentialOffer(_ offer: CredentialOffer) {
         pendingIssuanceOffer = offer
+        pendingIssuanceConfigurationIds = Set(offer.credentialConfigurationIds)
+    }
+
+    func toggleIssuanceConfiguration(_ id: String) {
+        guard pendingIssuanceOffer?.credentialConfigurationIds.contains(id) == true else { return }
+        if pendingIssuanceConfigurationIds.contains(id) {
+            pendingIssuanceConfigurationIds.remove(id)
+        } else {
+            pendingIssuanceConfigurationIds.insert(id)
+        }
     }
 
     func confirmIssuance() {
-        guard let offer = pendingIssuanceOffer else { return }
+        guard let offer = pendingIssuanceOffer, issuanceSelectionValid else { return }
+        let selected = offer.credentialConfigurationIds.filter { pendingIssuanceConfigurationIds.contains($0) }
         pendingIssuanceOffer = nil
+        pendingIssuanceConfigurationIds = []
         showAddCredential = false
         Task {
-            try? await wallet?.startIssuanceByOffer(offer)
+            try? await wallet?.startIssuanceByOffer(offer, selectedConfigurationIds: selected)
         }
     }
 
     func cancelIssuance() {
         pendingIssuanceOffer = nil
+        pendingIssuanceConfigurationIds = []
     }
 
     // MARK: - Identity Verification (FaceTec IDV) - see WalletViewModel+PhotoIdOnboarding.swift

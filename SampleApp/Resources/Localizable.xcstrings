@@ -7360,6 +7360,22 @@
           }
         }
       }
+    },
+    "credentials.addConfirmMessageMultiple": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are about to request %1$d credentials from %2$@. Choose which ones to request."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du är på väg att begära %1$d intyg från %2$@. Välj vilka du vill begära."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

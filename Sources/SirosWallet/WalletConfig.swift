@@ -30,6 +30,15 @@ public enum WmpEngineMode: String, Sendable, CaseIterable {
     case local
 }
 
+/// How a WMP multi-configuration offer is accepted. The legacy WebSocket
+/// protocol keeps its own mid-flow pick-one ask and ignores this policy.
+public enum IssuanceSelectionPolicy: String, Sendable, CaseIterable {
+    /// Accept every configuration with one consent (the default).
+    case issueAll = "issue_all"
+    /// Let the user choose a non-empty subset before the flow starts.
+    case choose = "choose"
+}
+
 public struct WalletConfig: Sendable {
     /// The wallet backend URL (e.g. "https://wallet.sirosid.dev").
     public var backendUrl: String
@@ -142,6 +151,10 @@ public struct WalletConfig: Sendable {
     /// started afterwards. Even when `true`, TS12 handling is effective only
     /// once a consent handler is registered.
     public var transactionDataEnabled: Bool
+
+    /// Multi-credential issuance consent for local-engine/WMP flows. Stored
+    /// with a default so hosts opt into subset selection without an init change.
+    public var issuanceSelectionPolicy: IssuanceSelectionPolicy = .issueAll
 
     /// Every WSCD plugin the host app has a ready `KeystoreManager` instance
     /// for, keyed by plugin ID (`"softkey"` / `"r2ps"` / `"fido2"` today -

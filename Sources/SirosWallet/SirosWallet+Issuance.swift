@@ -99,7 +99,7 @@ extension SirosWallet {
         let credName = credDisplay?.name ?? configId
 
         return CredentialOffer(
-            credentialConfigurationId: configId,
+            credentialConfigurationIds: [configId],
             credentialIssuerIdentifier: issuerUrl,
             credentialName: credName,
             credentialDescription: credDisplay?.description,
@@ -245,10 +245,16 @@ extension SirosWallet {
     /// "could not determine". Making issuance depend on this round-trip
     /// succeeding would turn a backend outage into an outage for every issuer.
     func issuerEntitlementFor(issuerUrl: String, configurationId: String) async -> IssuerEntitlement? {
+        await issuerEntitlementFor(issuerUrl: issuerUrl, configurationIds: [configurationId])
+    }
+
+    /// One decision for the whole offered set. The backend sees every id, so a
+    /// plural offer cannot hide an unentitled configuration behind its first.
+    func issuerEntitlementFor(issuerUrl: String, configurationIds: [String]) async -> IssuerEntitlement? {
         do {
             return try await resolveIssuerMetadata(
                 issuerUrl: issuerUrl,
-                credentialTypes: [configurationId]
+                credentialTypes: configurationIds
             ).entitlement
         } catch {
             return nil
@@ -749,12 +755,47 @@ extension SirosWallet {
         return nil
     }
 
-    /// Start issuance with a credential offer object.
-    public func startIssuanceByOffer(_ offer: CredentialOffer) async throws {
+    /// Resolves the exact configuration set a WMP start may carry. Legacy
+    /// WebSocket issuance keeps its own pick-one ask and always gets the full offer.
+    static func offerForIssuance(
+        _ offer: CredentialOffer,
+        selectedConfigurationIds: [String]?,
+        policy: IssuanceSelectionPolicy,
+        wmp: Bool
+    ) throws -> CredentialOffer {
+        guard !offer.credentialConfigurationIds.isEmpty else {
+            throw SirosError.wallet(message: "A credential offer names no credential configurations")
+        }
+        guard wmp else { return offer }
+        switch policy {
+        case .issueAll:
+            return offer
+        case .choose:
+            // A singular offer needs no picker; legacy callers keep working.
+            // A plural one needs an explicit non-empty subset from its consent surface.
+            if selectedConfigurationIds == nil, offer.credentialConfigurationIds.count > 1 {
+                throw SirosError.wallet(message: "Choose at least one credential configuration before issuance")
+            }
+            guard let selected = offer.selecting(configurationIds: selectedConfigurationIds ?? offer.credentialConfigurationIds) else {
+                throw SirosError.wallet(message: "The selected credential configurations are empty or not in the offer")
+            }
+            return selected
+        }
+    }
+
+    /// Start issuance with a credential offer object. WMP `.choose` callers pass
+    /// the consented subset; `.issueAll` and legacy callers omit it.
+    public func startIssuanceByOffer(_ offer: CredentialOffer, selectedConfigurationIds: [String]? = nil) async throws {
         lock.lock(); let peer = wmpPeer; let engine = engineSession; lock.unlock()
         if peer == nil && engine == nil {
             throw SirosError.wallet(message: "Not connected")
         }
+        let offer = try Self.offerForIssuance(
+            offer,
+            selectedConfigurationIds: selectedConfigurationIds,
+            policy: config.issuanceSelectionPolicy,
+            wmp: peer != nil
+        )
         // Admission takes the in-flight guard, allocates the attempt's epoch
         // and publishes the pending state as one step (see
         // `admitIssuanceStart`), before any network work; a failure anywhere
@@ -770,7 +811,7 @@ extension SirosWallet {
                 issuerUrl: offer.credentialIssuerIdentifier,
                 entitlement: await issuerEntitlementFor(
                     issuerUrl: offer.credentialIssuerIdentifier,
-                    configurationId: offer.credentialConfigurationId
+                    configurationIds: offer.credentialConfigurationIds
                 )
             )
             // The issuer's REGISTERED client id (the WMP flow start's `client_id`
@@ -778,7 +819,7 @@ extension SirosWallet {
             // best-effort - nil keeps the unregistered-client convention.
             let registeredClientId: String? = (try? await resolveIssuerMetadata(
                 issuerUrl: offer.credentialIssuerIdentifier,
-                credentialTypes: [offer.credentialConfigurationId]
+                credentialTypes: offer.credentialConfigurationIds
             ))?.registeredClientId
             try advanceIssuanceStart(epoch, WalletState.FlowActive.stepPreparingIssuance)
             try await prepareOfferMetadata(offer, epoch: epoch)
@@ -915,7 +956,7 @@ extension SirosWallet {
     private static func credentialOfferJson(for offer: CredentialOffer) -> String {
         var credOffer: [String: AnyCodable] = [
             "credential_issuer": .string(offer.credentialIssuerIdentifier),
-            "credential_configuration_ids": .array([.string(offer.credentialConfigurationId)]),
+            "credential_configuration_ids": .array(offer.credentialConfigurationIds.map { .string($0) }),
         ]
         var grants: [String: AnyCodable] = [:]
         if let preAuth = offer.preAuthorizedCode {
@@ -953,11 +994,12 @@ extension SirosWallet {
         // Snapshotted under `lock` (review finding): `activeOffer` is mutated
         // under `lock` by `startIssuance`/renewal/reset, and this is read
         // from the async proof-generation path, which can race one of those.
-        lock.lock(); let configurationId = activeOffer?.credentialConfigurationId; lock.unlock()
-        return AuthorizationDetails.build(credentialConfigurationID: configurationId)
+        lock.lock(); let configurationIds = activeOffer?.credentialConfigurationIds ?? []; lock.unlock()
+        let details = configurationIds.flatMap { AuthorizationDetails.build(credentialConfigurationID: $0) ?? [] }
+        return details.isEmpty ? nil : details
     }
 
-    public func startIssuance(offerUri: String) async throws {
+    public func startIssuance(offerUri: String, selectedConfigurationIds: [String]? = nil) async throws {
         lock.lock(); let peer = wmpPeer; let engine = engineSession; lock.unlock()
         if peer == nil && engine == nil {
             throw SirosError.wallet(message: "Not connected")
@@ -966,8 +1008,16 @@ extension SirosWallet {
         do {
             if let engine { try await connectEngineForIssuance(engine, epoch: epoch) }
             try advanceIssuanceStart(epoch, WalletState.FlowActive.stepPreparingIssuance)
-            if let offer = await resolveOfferForDisplay(offerUri) {
-                try await prepareOfferMetadata(offer, epoch: epoch)
+            let resolvedOffer = try await resolveOfferForDisplay(offerUri).map {
+                try Self.offerForIssuance(
+                    $0,
+                    selectedConfigurationIds: selectedConfigurationIds,
+                    policy: config.issuanceSelectionPolicy,
+                    wmp: peer != nil
+                )
+            }
+            if let resolvedOffer {
+                try await prepareOfferMetadata(resolvedOffer, epoch: epoch)
             } else {
                 try advanceIssuanceStart(epoch, WalletState.FlowActive.stepStartingFlow)
             }
@@ -986,9 +1036,12 @@ extension SirosWallet {
                 } else if let peer {
                     // The by-value form: the offer OBJECT plus the wallet's
                     // members, exactly as startIssuanceByOffer's WMP branch.
-                    let offerObject = ((try? JSONSerialization.jsonObject(
+                    var offerObject = ((try? JSONSerialization.jsonObject(
                         with: Data(offer.utf8)
                     )) as? [String: Any]) ?? [:]
+                    if let resolvedOffer {
+                        offerObject["credential_configuration_ids"] = resolvedOffer.credentialConfigurationIds
+                    }
                     try dispatchIssuanceStart(epoch: epoch) {
                         wmpStartIssuance(
                             peer: peer,
@@ -1011,7 +1064,7 @@ extension SirosWallet {
                     try dispatchIssuanceStart(epoch: epoch) {
                         wmpStartIssuance(
                             peer: peer,
-                            offerObject: [:],
+                            offerObject: resolvedOffer.map { ["credential_configuration_ids": $0.credentialConfigurationIds] as [String: Any] } ?? [:],
                             credentialOfferUri: uri,
                             redirectUri: config.redirectUri.isEmpty ? nil : config.redirectUri,
                             authorizationDetails: details,
@@ -1059,7 +1112,25 @@ extension SirosWallet {
               let configId = header.credentialConfigurationIds.first else { return nil }
         do {
             let metadata = try await fetchIssuerMetadata(issuerUrl: header.credentialIssuer)
-            return Self.buildCredentialOffer(issuerUrl: header.credentialIssuer, configId: configId, metadata: metadata)
+            guard let base = Self.buildCredentialOffer(issuerUrl: header.credentialIssuer, configId: configId, metadata: metadata) else {
+                return nil
+            }
+            return CredentialOffer(
+                credentialConfigurationIds: header.credentialConfigurationIds,
+                credentialIssuerIdentifier: base.credentialIssuerIdentifier,
+                credentialName: base.credentialName,
+                credentialDescription: base.credentialDescription,
+                issuerName: base.issuerName,
+                backgroundColor: base.backgroundColor,
+                textColor: base.textColor,
+                logoUri: base.logoUri,
+                issuerLogoUri: base.issuerLogoUri,
+                preAuthorizedCode: base.preAuthorizedCode,
+                txCode: base.txCode,
+                vct: base.vct,
+                doctype: base.doctype,
+                cryptographicBindingMethodsSupported: base.cryptographicBindingMethodsSupported
+            )
         } catch {
             return nil
         }

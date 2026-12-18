@@ -64,6 +64,10 @@ public protocol WmpEngineAskHandler: AnyObject, Sendable {
     /// refuse (the engine-ports default: the flow fails closed rather than guessing).
     func requestCredentialSelection(flowId: String, available: [EngineAvailableCredential]) async throws -> String?
 
+    /// The plural WMP answer: every configuration the user accepted, or nil
+    /// to refuse. The default bridges a legacy pick-one implementation.
+    func requestCredentialSelections(flowId: String, available: [EngineAvailableCredential]) async throws -> [String]?
+
     /// Issue #59 (wallet-core): the `response_encryption_key` ask — generate the
     /// P-256 pair for one credential request's encryption offer and answer with
     /// the PUBLIC JWK only (the private half stays on the wallet; the issuer's
@@ -86,6 +90,11 @@ public protocol WmpEngineAskHandler: AnyObject, Sendable {
 }
 
 extension WmpEngineAskHandler {
+    public func requestCredentialSelections(flowId: String, available: [EngineAvailableCredential]) async throws -> [String]? {
+        guard let chosen = try await requestCredentialSelection(flowId: flowId, available: available) else { return nil }
+        return [chosen]
+    }
+
     /// The Kotlin twin declares #59's two asks with `= null` interface defaults;
     /// this extension carries the same "no answer" for wallets that keep their
     /// response-encryption keys engine-held — the engine falls back on the
@@ -276,20 +285,19 @@ public final class UniFfiEngineAskHost: EngineAdapterSdk.Host, @unchecked Sendab
     }
 
     public func requestCredentialSelection(params: EngineAdapterSdk.CredentialSelectionParams) async throws -> EngineAdapterSdk.CredentialSelectionResult {
-        let chosen = try await handler.requestCredentialSelection(
+        let chosen = try await handler.requestCredentialSelections(
             flowId: params.flowId,
             available: params.available.map {
                 EngineAvailableCredential(id: $0.id, display: $0.display, format: $0.format, vct: $0.vct)
             }
         )
-        guard let chosen else {
+        guard let chosen, !chosen.isEmpty, Set(chosen).count == chosen.count,
+              chosen.allSatisfy({ id in params.available.contains(where: { $0.id == id }) }) else {
             throw EngineAdapterSdk.SdkError.Cannot("credential selection is not supported by this wallet")
         }
-        // The one-element set: this handler's ask is single-credential (the
-        // user's pick); the multi-selection shape rides the same answer.
         return EngineAdapterSdk.CredentialSelectionResult(
-            credentialConfigurationId: chosen,
-            credentialConfigurationIds: [chosen]
+            credentialConfigurationId: chosen.first,
+            credentialConfigurationIds: chosen
         )
     }
 

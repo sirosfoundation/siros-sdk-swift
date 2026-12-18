@@ -61,6 +61,31 @@ final class WalletViewModelTests: XCTestCase {
         XCTAssertFalse(vm.showAddCredential)
     }
 
+    /// Multi-credential offer consent is explicit, subset-preserving and
+    /// fail-closed: deselecting everything cannot start issuance.
+    func testMultiCredentialIssuanceConsentRejectsAnEmptySubset() {
+        let vm = makeViewModel()
+        let offer = CredentialOffer(
+            credentialConfigurationIds: ["pid", "mdl"], credentialIssuerIdentifier: "https://issuer.example",
+            credentialName: "Identity documents", issuerName: "Issuer"
+        )
+        vm.selectCredentialOffer(offer)
+        XCTAssertEqual(vm.pendingIssuanceConfigurationIds, ["pid", "mdl"])
+        XCTAssertTrue(vm.issuanceSelectionValid)
+
+        vm.toggleIssuanceConfiguration("pid")
+        vm.toggleIssuanceConfiguration("mdl")
+
+        XCTAssertTrue(vm.pendingIssuanceConfigurationIds.isEmpty)
+        XCTAssertFalse(vm.issuanceSelectionValid)
+        vm.confirmIssuance()
+        XCTAssertNotNil(vm.pendingIssuanceOffer, "an empty subset cannot confirm the offer")
+
+        vm.cancelIssuance()
+        XCTAssertNil(vm.pendingIssuanceOffer)
+        XCTAssertTrue(vm.pendingIssuanceConfigurationIds.isEmpty)
+    }
+
     func testOpenCredentialDetailSetsSelection() {
         let vm = makeViewModel()
         let credential = StoredCredential(id: 1, format: "vc+sd-jwt", raw: "{}", batchId: 1, instanceId: 0)
