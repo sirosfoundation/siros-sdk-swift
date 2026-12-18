@@ -81,7 +81,7 @@ struct PresentationConsentView: View {
                             Button(action: { viewModel.declinePresentation() }) {
                                 HStack {
                                     Image(systemName: "xmark")
-                                    Text(L10n.string("presentation.declineButton"))
+                                    Text(localizedString("presentation.declineButton"))
                                 }
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 48)
@@ -90,7 +90,7 @@ struct PresentationConsentView: View {
                             .tint(.red)
                         } else {
                             Button(action: { currentStep -= 1 }) {
-                                Text(L10n.string("presentation.backButton"))
+                                Text(localizedString("presentation.backButton"))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 48)
                             }
@@ -99,7 +99,7 @@ struct PresentationConsentView: View {
 
                         if currentStep < totalSteps - 1 {
                             Button(action: { currentStep += 1 }) {
-                                Text(L10n.string("presentation.nextButton"))
+                                Text(localizedString("presentation.nextButton"))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 48)
                             }
@@ -121,7 +121,7 @@ struct PresentationConsentView: View {
                             }) {
                                 HStack {
                                     Image(systemName: "checkmark")
-                                    Text(L10n.string("presentation.shareButton"))
+                                    Text(localizedString("presentation.shareButton"))
                                 }
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 48)
@@ -135,7 +135,7 @@ struct PresentationConsentView: View {
                     .padding(.bottom)
                 }
                 .padding(.top, 16)
-                .navigationTitle(L10n.string("presentation.title"))
+                .navigationTitle(localizedString("presentation.title"))
                 .navigationBarTitleDisplayMode(.inline)
                 .onAppear { initializeSelections(request) }
             }
@@ -186,7 +186,7 @@ struct PresentationConsentView: View {
                             .font(.system(size: 28))
                             .foregroundColor(SirosTheme.brand)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.string("presentation.verifiedIdentity"))
+                            Text(localizedString("presentation.verifiedIdentity"))
                                 .font(.caption)
                                 .foregroundColor(SirosTheme.onSurfaceVariant)
                             Text(verifiedIdentity)
@@ -196,10 +196,10 @@ struct PresentationConsentView: View {
                 }
 
                 if let verifier = request.verifierName {
-                    Text(L10n.string("presentation.requestingCredentials", verifier))
+                    Text(localizedString("presentation.requestingCredentials", verifier))
                         .font(.body)
                 } else {
-                    Text(L10n.string("presentation.requestingCredentialsUnknown"))
+                    Text(localizedString("presentation.requestingCredentialsUnknown"))
                         .font(.body)
                 }
 
@@ -212,13 +212,13 @@ struct PresentationConsentView: View {
                     ForEach(displayCandidates, id: \.id) { cred in
                         VStack(alignment: .leading, spacing: 4) {
                             CredentialCardView(credential: cred, instances: instances(for: cred))
-                            Text(L10n.string("presentation.dataFieldsRequested", claimCount))
+                            Text(localizedString("presentation.dataFieldsRequested", claimCount))
                                 .font(.caption)
                                 .foregroundColor(SirosTheme.onSurfaceVariant)
                         }
                     }
                     if isExhausted {
-                        Text(L10n.string("presentation.noEligibleCopies"))
+                        Text(localizedString("presentation.noEligibleCopies"))
                             .font(.caption.bold())
                             .foregroundColor(SirosTheme.error)
                     }
@@ -243,7 +243,7 @@ struct PresentationConsentView: View {
 
                 Spacer().frame(height: 8)
 
-                Text(L10n.string("presentation.selectData"))
+                Text(localizedString("presentation.selectData"))
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
@@ -272,7 +272,7 @@ struct PresentationConsentView: View {
                                 .font(.body)
                                 .fontWeight(.medium)
                             if isRequired {
-                                Text(L10n.string("presentation.required"))
+                                Text(localizedString("presentation.required"))
                                     .font(.caption)
                                     .foregroundColor(SirosTheme.onSurfaceVariant)
                             } else if let desc = meta?.description {
@@ -306,7 +306,7 @@ struct PresentationConsentView: View {
                     .font(.system(size: 28))
                     .foregroundColor(SirosTheme.brand)
 
-                Text(L10n.string("presentation.readyToShare"))
+                Text(localizedString("presentation.readyToShare"))
                     .font(.title2.bold())
 
                 // Mirrors previewStep's verifiedIdentity: parsedScheme?.identifier
@@ -317,22 +317,22 @@ struct PresentationConsentView: View {
                 // finding). Falls back further to the unparsed raw
                 // identifier only if parsing somehow yields nothing.
                 if let verifier = request.verifierName {
-                    Text(L10n.string("presentation.sharingSummary", verifier))
+                    Text(localizedString("presentation.sharingSummary", verifier))
                         .font(.body)
                         .foregroundColor(SirosTheme.onSurfaceVariant)
                 } else if let verifiedIdentity = request.trustResult?.parsedScheme?.identifier ?? request.trustResult?.identifier {
-                    Text(L10n.string("presentation.sharingSummaryUnnamed"))
+                    Text(localizedString("presentation.sharingSummaryUnnamed"))
                         .font(.body)
                         .foregroundColor(SirosTheme.onSurfaceVariant)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.string("presentation.verifiedIdentity"))
+                        Text(localizedString("presentation.verifiedIdentity"))
                             .font(.caption)
                             .foregroundColor(SirosTheme.onSurfaceVariant)
                         Text(verifiedIdentity)
                             .font(.body.weight(.medium))
                     }
                 } else {
-                    Text(L10n.string("presentation.sharingSummary", L10n.string("presentation.unknownVerifier")))
+                    Text(localizedString("presentation.sharingSummary", localizedString("presentation.unknownVerifier")))
                         .font(.body)
                         .foregroundColor(SirosTheme.onSurfaceVariant)
                 }

@@ -104,7 +104,7 @@ extension WalletViewModel {
     /// introduces.
     static func idvErrorMessage(for error: IDVError) -> String {
         let key = idvErrorKey(for: error)
-        let text = L10n.string(key)
+        let text = localizedString(key)
         return text == key ? error.localizedDescription : text
     }
 

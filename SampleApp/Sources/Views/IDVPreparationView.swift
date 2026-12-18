@@ -14,24 +14,24 @@ struct IDVPreparationView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                ScreenTitle(text: L10n.string("idv.navTitle"), onBack: onDismiss)
+                ScreenTitle(text: localizedString("idv.navTitle"), onBack: onDismiss)
 
                 VStack(alignment: .leading, spacing: 20) {
-                    StepRow(number: 1, icon: "face.smiling", description: L10n.string("idv.stepFaceScanDescription"))
-                    StepRow(number: 2, icon: "viewfinder", description: L10n.string("idv.stepDocumentScanDescription"))
-                    StepRow(number: 3, icon: "wave.3.right", description: L10n.string("idv.stepNfcDescription"))
+                    StepRow(number: 1, icon: "face.smiling", description: localizedString("idv.stepFaceScanDescription"))
+                    StepRow(number: 2, icon: "viewfinder", description: localizedString("idv.stepDocumentScanDescription"))
+                    StepRow(number: 3, icon: "wave.3.right", description: localizedString("idv.stepNfcDescription"))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .walletCard()
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(L10n.string("idv.beforeYouStart"))
+                    Text(localizedString("idv.beforeYouStart"))
                         .font(.body.weight(.semibold))
                         .foregroundColor(SirosTheme.ink)
                     HStack(alignment: .top, spacing: 8) {
-                        Prerequisite(icon: "person.text.rectangle", label: L10n.string("idv.prereqDocument"))
-                        Prerequisite(icon: "sun.max", label: L10n.string("idv.prereqLighting"))
-                        Prerequisite(icon: "chart.bar", label: L10n.string("idv.prereqConnection"))
+                        Prerequisite(icon: "person.text.rectangle", label: localizedString("idv.prereqDocument"))
+                        Prerequisite(icon: "sun.max", label: localizedString("idv.prereqLighting"))
+                        Prerequisite(icon: "chart.bar", label: localizedString("idv.prereqConnection"))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -39,9 +39,9 @@ struct IDVPreparationView: View {
 
                 HStack(alignment: .center, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.string("idv.whyFaceScanTitle"))
+                        Text(localizedString("idv.whyFaceScanTitle"))
                             .font(.body.weight(.semibold))
-                        Text(L10n.string("idv.whyFaceScanDescription"))
+                        Text(localizedString("idv.whyFaceScanDescription"))
                             .font(.subheadline)
                     }
                     .foregroundColor(SirosTheme.ink)
@@ -57,7 +57,7 @@ struct IDVPreparationView: View {
                 .walletCard()
 
                 Toggle(isOn: $consentGiven) {
-                    Text(L10n.string("idv.consentText"))
+                    Text(localizedString("idv.consentText"))
                         .font(.callout)
                         .foregroundColor(SirosTheme.ink)
                 }
@@ -66,7 +66,7 @@ struct IDVPreparationView: View {
                 .accessibilityIdentifier("idv-consent")
 
                 Button(action: onStartScan) {
-                    Text(L10n.string("idv.startScanButton"))
+                    Text(localizedString("idv.startScanButton"))
                         .font(.body.weight(.semibold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -95,7 +95,7 @@ private struct StepRow: View {
         HStack(alignment: .top, spacing: 20) {
             SoftIconTile(systemImage: icon)
             VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.string("idv.stepNumber", number))
+                Text(localizedString("idv.stepNumber", number))
                     .font(.body.weight(.semibold))
                 Text(description)
                     .font(.body)

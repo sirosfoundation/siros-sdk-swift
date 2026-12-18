@@ -60,7 +60,8 @@ libFuzzer records the input and exits nonzero.
 ## CI
 
 `.github/workflows/fuzz.yml` builds these targets with a swift.org toolchain
-and runs them: a short smoke on `main`, the **extended per-release hunt on
-every `v*` tag**, and a nightly soak — corpus carried between runs via the
-cache action, findings uploaded as artifacts. The design and the full program
-plan: `docs/testing/TEST-STRATEGY.md`.
+on macOS and runs the platform-independent SirosCredentials/SirosTransport
+harnesses in a second native Linux lane: a short smoke on `main`, the
+**extended per-release hunt on every `v*` tag**, and a nightly soak — corpus
+carried between runs via the cache action, findings uploaded as artifacts. The
+design and the full program plan: `docs/testing/TEST-STRATEGY.md`.

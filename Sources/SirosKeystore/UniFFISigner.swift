@@ -220,11 +220,15 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
 
     public func sign(keyId: String, data: Data) async throws -> Data {
         try await onFFIQueue {
+            // The manager currently infers this too, but the binding requires
+            // an algorithm. Name the key's real one: an ES384 key must never
+            // cross the FFI boundary labelled ES256.
+            let algorithm = try Self.requiredKeyInfo(for: keyId, in: self.ffi.listKeys()).algorithm
             let result = try self.withPinRecovery { auth in
                 try self.ffi.sign(
                     kid: keyId,
                     data: data,
-                    algorithm: .es256, // algorithm is inferred from key by the manager
+                    algorithm: algorithm,
                     auth: auth,
                     progress: NoOpProgressCallback()
                 )
@@ -320,9 +324,12 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     }
 
     public func authenticationCapability(keyId: String) async throws -> SignerFactorCapability {
-        // The SCA sign has to ask the user for a secret; without a provider it can only fail.
-        guard authProvider != nil else { return .cannot("no authentication provider is configured to ask the user for a PIN") }
         return try await onFFIQueue {
+            let pluginId = try Self.requiredKeyInfo(for: keyId, in: self.ffi.listKeys()).pluginId
+            // Native user presence needs no PIN provider; every PIN plugin does.
+            if pluginId != "apple-se", self.authProvider == nil {
+                return .cannot("no authentication provider is configured to ask the user for a PIN")
+            }
             let c = try self.ffi.authenticationCapability(kid: keyId)
             return SignerFactorCapability(
                 canReachTwoCategories: c.canReachTwoCategories,
@@ -350,8 +357,43 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         payload: @escaping ([AuthenticationFactor]) throws -> Data
     ) async throws -> SignerScaOutcome {
         try await onFFIQueue {
-            let pluginId = try self.ffi.listKeys().first(where: { $0.kid == keyId })?.pluginId
+            let keyInfo = try Self.requiredKeyInfo(for: keyId, in: self.ffi.listKeys())
+            let pluginId = keyInfo.pluginId
+            let algorithm = keyInfo.algorithm
             let capability = try self.ffi.authenticationCapability(kid: keyId)
+            let sdkCapability = SignerFactorCapability(
+                canReachTwoCategories: capability.canReachTwoCategories,
+                requiresHostVerifiedFactor: capability.requiresHostVerifiedFactor,
+                reason: capability.reason
+            )
+            if pluginId == "apple-se" {
+                // Fresh user presence first establishes the actual factor set;
+                // its signature is discarded. The KB-JWT is built only after
+                // that, then signed with a second fresh ceremony (#199 gap 4).
+                func nativeSign(_ data: Data) throws -> ScaSignReport {
+                    let outcome = try self.ffi.signWithFactors(
+                        kid: keyId,
+                        data: data,
+                        algorithm: algorithm,
+                        options: FfiSignOptions(requireFreshUserAuthentication: true, hostVerifiedFactor: nil),
+                        auth: OneShotPinAuthCallback(pin: nil, retry: nil, fallback: nil),
+                        progress: NoOpProgressCallback()
+                    )
+                    return ScaSignReport(
+                        signature: outcome.signature.data,
+                        factors: outcome.factors.factors.compactMap { Self.sdkFactor($0) },
+                        satisfiesTwoCategories: outcome.factors.satisfiesTwoCategories
+                            && outcome.factors.factors.allSatisfy { Self.sdkFactor($0) != nil },
+                        shortfall: outcome.factors.shortfall
+                    )
+                }
+                return try ScaSignFlow.runNativePlatform(
+                    capability: sdkCapability,
+                    payload: payload,
+                    preflight: { try nativeSign(Data()) },
+                    sign: { data in try nativeSign(data) }
+                )
+            }
             let provider = self.authProvider
             return try ScaSignFlow.run(
                 pluginId: pluginId,
@@ -368,7 +410,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
                     // immediately so everything downstream of this point threads the wipeable type;
                     // the host's own `Data` is not reachable or wipeable by this SDK (see
                     // `SecureBytes`'s doc comment on residual exposure).
-                    do { return SecureBytes(try provider.requestPin(pluginId: pluginId ?? "")) }
+                    do { return SecureBytes(try provider.requestPin(pluginId: pluginId)) }
                     catch { throw FfiWscdError.AuthCancelled(msg: "the user cancelled the PIN prompt") }
                 },
                 payload: payload,
@@ -390,7 +432,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
                         try self.ffi.signWithFactors(
                             kid: keyId,
                             data: data,
-                            algorithm: .es256, // inferred from the key by the manager
+                            algorithm: algorithm,
                             options: FfiSignOptions(requireFreshUserAuthentication: true, hostVerifiedFactor: nil),
                             auth: auth,
                             progress: NoOpProgressCallback()
@@ -529,6 +571,15 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     private static let bls12381G1SchnorrName = "EcsdsaBls12381Bp1Sha256Sec1"
     private static let bls12381G1SchnorrNameUppercased = bls12381G1SchnorrName.uppercased()
 
+    /// Resolves the exact key whose algorithm must accompany an FFI sign.
+    /// A missing id is an error, never a reason to guess ES256.
+    static func requiredKeyInfo(for keyId: String, in keys: [FfiKeyInfo]) throws -> FfiKeyInfo {
+        guard let key = keys.first(where: { $0.kid == keyId }) else {
+            throw KeystoreError.keyNotFound("Key not found: \(keyId)")
+        }
+        return key
+    }
+
     fileprivate static func mapAlgorithm(_ s: String) throws -> FfiAlgorithm {
         switch s.uppercased() {
         case "ES256": return .es256
@@ -572,22 +623,13 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         }
     }
 
-    // TODO(siros-wscd-manager certification-level redesign, 2026-10-30): this
-    // still names "EUCC" as the certifying scheme for every structurally
-    // attested key, exactly the kind of certification-SCHEME claim
-    // wscd-manager's own `CertificationLevel` was just renamed away from
-    // (neither tier below has ever actually been evaluated under EUCC) -
-    // pre-existing behavior, preserved as-is (collapsed from the old 4-tier
-    // mapping to the new 3-tier one, same label strings) rather than
-    // redesigned here, since fixing `CertificationInfo`'s shape is a
-    // separate, out-of-scope decision. Flagged to the coordinator; do not
-    // copy this pattern elsewhere. Mirrors siros-sdk-kotlin's
-    // UniFFISigner.toSdkCertification() - see that file's identical TODO.
-    private static func certificationToSdk(_ cert: FfiCertificationLevel) -> CertificationInfo {
+    /// `FfiCertificationLevel` is structural attestation, not evidence of an
+    /// evaluation under a certification scheme. No scheme is therefore claimed
+    /// here; actual attestation artifacts remain available through
+    /// `attestationChain(keyId:)` independently of this security property.
+    static func certificationToSdk(_ cert: FfiCertificationLevel) -> CertificationInfo {
         switch cert {
-        case .unattested: return .none
-        case .attestedSharedEnvironment: return .certified(scheme: "EUCC", assuranceLevel: "baseline")
-        case .attestedDedicatedHardware: return .certified(scheme: "EUCC", assuranceLevel: "substantial")
+        case .unattested, .attestedSharedEnvironment, .attestedDedicatedHardware: return .none
         }
     }
 }

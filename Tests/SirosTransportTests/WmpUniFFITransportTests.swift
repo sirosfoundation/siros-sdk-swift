@@ -128,6 +128,20 @@ final class WmpUniFFITransportTests: XCTestCase {
         await transport.disconnect()
 
         XCTAssertEqual(transport.currentState, .disconnected)
+        // #277: disconnect releases the engine, so neither a late send nor a
+        // reconnect can keep using its sessions or in-flight flows.
+        do {
+            try await transport.send(Data(#"{"jsonrpc":"2.0","method":"wmp.session.close"}"#.utf8))
+            XCTFail("a disconnected local engine accepted a send")
+        } catch {
+            XCTAssertEqual(error as? TransportError, .notConnected)
+        }
+        do {
+            try await transport.connect()
+            XCTFail("a disconnected transport resurrected its old engine")
+        } catch {
+            XCTAssertEqual(error as? TransportError, .notConnected)
+        }
     }
 
     /// Waits for the first value of a stream, throwing on the bound.

@@ -60,6 +60,16 @@ public enum VpTokenValue: Sendable, Equatable {
             return entries.reduce(into: [String: [String]]()) { $0[$1.queryId, default: []] += $1.tokens }
         }
     }
+
+    /// The value for a transport whose `vp_token` is a JSON string: the bare
+    /// token outside DCQL, otherwise the DCQL query-id → tokens object.
+    /// Nil only if Foundation cannot serialize the (already typed) value.
+    public var responseText: String? {
+        if case .string(let token) = self { return token }
+        guard JSONSerialization.isValidJSONObject(jsonObject),
+              let data = try? JSONSerialization.data(withJSONObject: jsonObject, options: [.sortedKeys]) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
 }
 
 /// The response of an OpenID4VP `direct_post.jwt` presentation, built by the wallet so the engine only

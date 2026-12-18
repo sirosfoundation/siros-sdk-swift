@@ -101,7 +101,7 @@ public enum MdocCbor {
     /// Parse a stored mdoc credential's raw bytes and return its first
     /// document - see the file-level doc comment for the two shapes handled.
     public static func parseStoredCredential(_ bytes: [UInt8]) throws -> DocumentMdoc {
-        guard let root = try CBOR.decode(bytes) else {
+        guard let root = try SafeCbor.decode(bytes) else {
             throw MdocError.malformed("mdoc credential envelope: empty CBOR")
         }
         if case .array(let documents)? = root["documents"], let first = documents.first {
@@ -194,7 +194,7 @@ public enum MdocCbor {
         guard case .byteString(let outerBytes) = payload else {
             throw MdocError.malformed("issuerAuth payload is not a byte string")
         }
-        guard let decoded = try CBOR.decode(outerBytes) else {
+        guard let decoded = try SafeCbor.decode(outerBytes) else {
             throw MdocError.malformed("empty MSO payload")
         }
         switch decoded {
@@ -202,14 +202,14 @@ public enum MdocCbor {
             guard case .byteString(let msoBytes) = content else {
                 throw MdocError.malformed("issuerAuth payload tag-24 content is not a byte string")
             }
-            guard let mso = try CBOR.decode(msoBytes) else {
+            guard let mso = try SafeCbor.decode(msoBytes) else {
                 throw MdocError.malformed("empty MSO")
             }
             return mso
         case .map:
             return decoded
         case .byteString(let msoBytes):
-            guard let mso = try CBOR.decode(msoBytes) else {
+            guard let mso = try SafeCbor.decode(msoBytes) else {
                 throw MdocError.malformed("empty MSO")
             }
             return mso
@@ -234,7 +234,7 @@ public enum MdocCbor {
             throw MdocError.malformed("unexpected IssuerSignedItem encoding")
         }
 
-        guard let item = try CBOR.decode(innerBytes) else {
+        guard let item = try SafeCbor.decode(innerBytes) else {
             throw MdocError.malformed("empty IssuerSignedItem")
         }
         guard case .unsignedInt(let digestId)? = item["digestID"] else {

@@ -174,6 +174,11 @@ private final class EngineHttpDelegate: NSObject, URLSessionDataDelegate, @unche
             finish(.failure(EngineHttpError.invalidResponse))
             return
         }
+        if !(200..<300).contains(status), !body.isEmpty {
+            // The verifier/issuer's refusal reason is otherwise invisible to
+            // the engine's caller (the on-device GDC finding).
+            print("Local engine HTTP \(status): \(String(decoding: body, as: UTF8.self))")
+        }
         finish(.success(HttpResponse(status: UInt16(status), body: body)))
     }
 }

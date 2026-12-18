@@ -386,10 +386,16 @@ extension SirosWallet {
         }
 
         public func requestCredentialSelection(flowId: String, available: [EngineAvailableCredential]) async throws -> String? {
-            // The engine-ports default refusal: a flow that needs a multi-configuration
-            // selection fails closed rather than guessing. Wiring the wallet's selection
-            // UI is the named follow-up (a single-configuration offer never asks).
+            // Legacy pick-one remains unimplemented and therefore fails closed.
             nil
+        }
+
+        public func requestCredentialSelections(flowId: String, available: [EngineAvailableCredential]) async throws -> [String]? {
+            try requireLive()
+            // WMP's selection is made at offer acceptance. If an older engine
+            // still asks here, IssueAll is the only answer consistent with
+            // that consent: never silently pick just the first configuration.
+            return available.map(\.id)
         }
 
         public func onProgress(flowId: String, step: String, detail: String?) {

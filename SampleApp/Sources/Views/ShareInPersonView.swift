@@ -14,14 +14,14 @@ struct ShareInPersonView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                ScreenTitle(text: L10n.string("share.title"))
-                Text(L10n.string("share.intro"))
+                ScreenTitle(text: localizedString("share.title"))
+                Text(localizedString("share.intro"))
                     .font(.body.weight(.medium))
                     .foregroundColor(SirosTheme.ink)
                     .padding(.bottom, 4)
                 ActionCard(
-                    title: L10n.string("share.showQrTitle"),
-                    subtitle: L10n.string("share.showQrSubtitle"),
+                    title: localizedString("share.showQrTitle"),
+                    subtitle: localizedString("share.showQrSubtitle"),
                     systemImage: "qrcode",
                     tileLeading: true,
                     identifier: "share-show-qr"
@@ -29,8 +29,8 @@ struct ShareInPersonView: View {
                     viewModel.openActivate(mode: .proximity)
                 }
                 ActionCard(
-                    title: L10n.string("share.scanQrTitle"),
-                    subtitle: L10n.string("share.scanQrSubtitle"),
+                    title: localizedString("share.scanQrTitle"),
+                    subtitle: localizedString("share.scanQrSubtitle"),
                     systemImage: "camera",
                     tileLeading: true,
                     identifier: "share-scan-qr"

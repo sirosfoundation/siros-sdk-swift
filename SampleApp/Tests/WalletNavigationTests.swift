@@ -15,6 +15,29 @@ final class WalletNavigationTests: XCTestCase {
         XCTAssertNil(vm.currentMenuItem)
     }
 
+    /// #270: light status-bar content is requested only while Home's blue
+    /// header is really visible, never over a white/stacked screen.
+    func testHomeBrandHeaderVisibilityTracksTheActualScreen() {
+        let vm = WalletViewModel()
+        vm.walletState = .ready
+        vm.destination = .home
+        XCTAssertTrue(vm.homeBrandHeaderVisible)
+
+        vm.destination = .credentials
+        XCTAssertFalse(vm.homeBrandHeaderVisible)
+        vm.destination = .home
+        vm.showAddCredential = true
+        XCTAssertFalse(vm.homeBrandHeaderVisible)
+        vm.closeAddCredential()
+        XCTAssertTrue(vm.homeBrandHeaderVisible)
+
+        vm.showHistory = true
+        XCTAssertFalse(vm.homeBrandHeaderVisible)
+        vm.closeHistory()
+        vm.walletState = .disconnected
+        XCTAssertFalse(vm.homeBrandHeaderVisible)
+    }
+
     /// The three tabs `selectedTab` has always named keep their numbers.
     func testDestinationsAreSelectedTabsValues() {
         let vm = WalletViewModel()
@@ -107,9 +130,9 @@ final class WalletNavigationTests: XCTestCase {
         XCTAssertEqual(ThemeMode.dark.colorScheme, .dark)
     }
 
-    /// Every string the designed screens look up is in both language tables
-    /// (read from the source tree, as `FlowStepLabelTests` does).
-    func testTheDesignedScreensStringsAreInBothLanguageTables() throws {
+    /// Every string the designed screens look up has both localizations in
+    /// the String Catalog.
+    func testTheDesignedScreensStringsAreInBothLanguageLocalizations() throws {
         let keys = [
             "chrome.title", "chrome.myWallet", "chrome.walletOf", "nav.home", "nav.scanQr", "nav.menu", "nav.back",
             "home.welcomeBack", "home.welcomeBackName", "home.attentionOne", "home.attentionOther",
@@ -124,16 +147,11 @@ final class WalletNavigationTests: XCTestCase {
             "settings.appearanceSection", "settings.appearanceSystem", "settings.appearanceLight",
             "settings.appearanceDark",
         ]
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        for name in ["en", "sv"] {
-            let data = try Data(contentsOf: root.appendingPathComponent("Resources/i18n/\(name).json"))
-            let table = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let catalog = try StringCatalogTestSupport.catalog()
+        for language in ["en", "sv"] {
             for key in keys {
-                var current: Any? = table
-                for segment in key.split(separator: ".") {
-                    current = (current as? [String: Any])?[String(segment)]
-                }
-                XCTAssertNotNil(current as? String, "\(key) is missing from \(name).json")
+                let value = StringCatalogTestSupport.value(key, language: language, catalog: catalog)
+                XCTAssertNotNil(value, "\(key) is missing from the \(language) localization")
             }
         }
     }

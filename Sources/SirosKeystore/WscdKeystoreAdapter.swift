@@ -349,6 +349,18 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         try await credentialsKeystore.removeExtensionEntry(namespace: namespace, key: key)
     }
 
+    public func extensionStoreGeneration() async -> UUID {
+        await credentialsKeystore.extensionStoreGeneration()
+    }
+
+    public func setExtensionEntry(namespace: String, key: String, value: String, ifCurrent generation: UUID) async throws -> Bool {
+        try await credentialsKeystore.setExtensionEntry(namespace: namespace, key: key, value: value, ifCurrent: generation)
+    }
+
+    public func removeExtensionEntry(namespace: String, key: String, ifCurrent generation: UUID) async throws -> Bool {
+        try await credentialsKeystore.removeExtensionEntry(namespace: namespace, key: key, ifCurrent: generation)
+    }
+
     public func generateKey(algorithm: String) async throws -> String {
         try checkUnlocked()
         return try await keyGate.run {

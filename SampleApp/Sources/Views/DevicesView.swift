@@ -22,8 +22,8 @@ struct DevicesView: View {
                 Section {
                     if viewModel.walletInstances.isEmpty {
                         Text(viewModel.devicesLoading
-                            ? L10n.string("devices.loading")
-                            : L10n.string("devices.empty"))
+                            ? localizedString("devices.loading")
+                            : localizedString("devices.empty"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -32,9 +32,9 @@ struct DevicesView: View {
                         }
                     }
                 } header: {
-                    Text(L10n.string("devices.title"))
+                    Text(localizedString("devices.title"))
                 } footer: {
-                    Text(L10n.string("devices.description"))
+                    Text(localizedString("devices.description"))
                 }
 
                 if let error = viewModel.devicesError {
@@ -45,7 +45,7 @@ struct DevicesView: View {
 
                 Section {
                     Button(action: { showAddPasskeySheet = true }) {
-                        Text(L10n.string("devices.addPasskeyButton"))
+                        Text(localizedString("devices.addPasskeyButton"))
                     }
                     .disabled(viewModel.addingPasskey)
                     if let done = viewModel.addPasskeyDone {
@@ -55,23 +55,23 @@ struct DevicesView: View {
                         Text(error).font(.subheadline).foregroundStyle(.red)
                     }
                 } header: {
-                    Text(L10n.string("devices.addPasskeyTitle"))
+                    Text(localizedString("devices.addPasskeyTitle"))
                 } footer: {
-                    Text(L10n.string("devices.addPasskeyDescription"))
+                    Text(localizedString("devices.addPasskeyDescription"))
                 }
 
                 Section {
                     Button(role: .destructive, action: { showDeleteSheet = true }) {
-                        Text(L10n.string("devices.deleteButton"))
+                        Text(localizedString("devices.deleteButton"))
                     }
                     .disabled(viewModel.deletingAccount)
                 } header: {
-                    Text(L10n.string("devices.deleteTitle"))
+                    Text(localizedString("devices.deleteTitle"))
                 } footer: {
-                    Text(L10n.string("devices.deleteDescription"))
+                    Text(localizedString("devices.deleteDescription"))
                 }
             }
-            .navigationTitle(L10n.string("devices.title"))
+            .navigationTitle(localizedString("devices.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -109,20 +109,20 @@ private struct DeviceRow: View {
                 StatusPill(status: instance.status)
             }
             if instance.isThisDevice {
-                Text(L10n.string("devices.thisDevice"))
+                Text(localizedString("devices.thisDevice"))
                     .font(.caption)
                     .foregroundStyle(Color.accentColor)
             }
-            LabeledContent(L10n.string("devices.instanceId"), value: instance.id)
+            LabeledContent(localizedString("devices.instanceId"), value: instance.id)
                 .font(.caption)
             if !instance.wscdType.isEmpty {
-                LabeledContent(L10n.string("devices.wscdType"), value: instance.wscdType).font(.caption)
+                LabeledContent(localizedString("devices.wscdType"), value: instance.wscdType).font(.caption)
             }
             if let lastAttested = instance.lastAttestedAt, !lastAttested.isEmpty {
-                LabeledContent(L10n.string("devices.lastAttested"), value: lastAttested).font(.caption)
+                LabeledContent(localizedString("devices.lastAttested"), value: lastAttested).font(.caption)
             }
             if let reason = instance.statusReason, !reason.isEmpty {
-                LabeledContent(L10n.string("devices.statusReason"), value: reason).font(.caption)
+                LabeledContent(localizedString("devices.statusReason"), value: reason).font(.caption)
             }
         }
         .padding(.vertical, 4)
@@ -140,8 +140,8 @@ private struct AddPasskeySheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(L10n.string("devices.addPasskeyMessage")).font(.subheadline)
-                    TextField(L10n.string("devices.addPasskeyNickname"), text: $nickname)
+                    Text(localizedString("devices.addPasskeyMessage")).font(.subheadline)
+                    TextField(localizedString("devices.addPasskeyNickname"), text: $nickname)
                         .autocorrectionDisabled()
                 }
                 Section {
@@ -149,7 +149,7 @@ private struct AddPasskeySheet: View {
                         viewModel.addPasskey(nickname: nickname.trimmingCharacters(in: .whitespaces))
                         dismiss()
                     } label: {
-                        Text(L10n.string("devices.addPasskeyButton"))
+                        Text(localizedString("devices.addPasskeyButton"))
                     }
                     // `SirosWallet.addPasskey` rejects a blank name before
                     // making any request (1-256 characters) - the field is
@@ -164,11 +164,11 @@ private struct AddPasskeySheet: View {
                     )
                 }
             }
-            .navigationTitle(L10n.string("devices.addPasskeyTitle"))
+            .navigationTitle(localizedString("devices.addPasskeyTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.string("devices.cancel")) { dismiss() }
+                    Button(localizedString("devices.cancel")) { dismiss() }
                 }
             }
         }
@@ -188,7 +188,7 @@ private struct DeleteAccountSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(L10n.string("devices.deleteConfirmMessage", confirmWord))
+                    Text(localizedString("devices.deleteConfirmMessage", confirmWord))
                         .font(.subheadline)
                     TextField(confirmWord, text: $typed)
                         .autocorrectionDisabled()
@@ -203,18 +203,18 @@ private struct DeleteAccountSheet: View {
                     Button(role: .destructive) {
                         viewModel.deleteAccount(confirmation: typed)
                     } label: {
-                        Text(L10n.string("devices.deleteButton"))
+                        Text(localizedString("devices.deleteButton"))
                     }
                     // The SDK requires the exact word; the button says so
                     // before the passkey prompt rather than after.
                     .disabled(typed != confirmWord || viewModel.deletingAccount)
                 }
             }
-            .navigationTitle(L10n.string("devices.deleteConfirmTitle"))
+            .navigationTitle(localizedString("devices.deleteConfirmTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.string("devices.cancel")) { dismiss() }
+                    Button(localizedString("devices.cancel")) { dismiss() }
                 }
             }
         }
@@ -235,9 +235,9 @@ private struct StatusPill: View {
 
     private var label: String {
         switch status {
-        case .active: return L10n.string("devices.statusActive")
-        case .suspended: return L10n.string("devices.statusSuspended")
-        case .revoked: return L10n.string("devices.statusRevoked")
+        case .active: return localizedString("devices.statusActive")
+        case .suspended: return localizedString("devices.statusSuspended")
+        case .revoked: return localizedString("devices.statusRevoked")
         }
     }
 
@@ -289,13 +289,13 @@ struct WalletBlockedView: View {
             Image(systemName: suspended ? "pause.circle" : "xmark.octagon")
                 .font(.system(size: 48))
                 .foregroundStyle(suspended ? Color.orange : Color.red)
-            Text(L10n.string("walletBlocked.\(key)Title"))
+            Text(localizedString("walletBlocked.\(key)Title"))
                 .font(.title2)
                 .fontWeight(.semibold)
                 .multilineTextAlignment(.center)
             // The backend's own text when it sent one - it is written for the
             // user and may say more than the app can (who suspended it, why).
-            Text(message ?? L10n.string("walletBlocked.\(key)Message"))
+            Text(message ?? localizedString("walletBlocked.\(key)Message"))
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -312,7 +312,7 @@ struct WalletBlockedView: View {
                     viewModel.disconnect()
                 }
             } label: {
-                Text(L10n.string(suspended ? "walletBlocked.retry" : "walletBlocked.enrollAgain"))
+                Text(localizedString(suspended ? "walletBlocked.retry" : "walletBlocked.enrollAgain"))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

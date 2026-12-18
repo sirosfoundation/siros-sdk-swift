@@ -96,7 +96,7 @@ struct MessageBannerView: View {
                     .foregroundColor(SirosTheme.onPrimary.opacity(0.85))
                     .padding(6)
             }
-            .accessibilityLabel(L10n.string("common.dismiss"))
+            .accessibilityLabel(localizedString("common.dismiss"))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

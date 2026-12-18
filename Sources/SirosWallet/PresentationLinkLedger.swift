@@ -29,6 +29,7 @@ import Crypto
 final class PresentationLinkLedger: @unchecked Sendable {
     private let lock = NSLock()
     private var admittedAt: [String: Date] = [:]
+    private var attemptByLink: [String: UUID] = [:]
     private var order: [String] = []
     private let window: TimeInterval
     private let capacity: Int
@@ -51,20 +52,30 @@ final class PresentationLinkLedger: @unchecked Sendable {
     /// admission would make it look like the oldest entry and let it be evicted ahead of a genuinely older,
     /// still-expired one, letting an immediate duplicate of it start a second flow).
     func admit(_ link: String) -> Bool {
+        admitAttempt(link) != nil
+    }
+
+    /// Admits one uniquely-owned start attempt. Dispatch and cleanup must name
+    /// this identity, so a cancelled older attempt cannot release or complete
+    /// a newer attempt for the same link.
+    func admitAttempt(_ link: String) -> UUID? {
         lock.lock(); defer { lock.unlock() }
         let key = Self.digest(link)
         let at = now()
         if let last = admittedAt[key], at.timeIntervalSince(last) < window {
-            return false
+            return nil
         }
         order.removeAll { $0 == key }
         order.append(key)
         while order.count > capacity {
             let evicted = order.removeFirst()
             admittedAt.removeValue(forKey: evicted)
+            attemptByLink.removeValue(forKey: evicted)
         }
+        let attempt = UUID()
         admittedAt[key] = at
-        return true
+        attemptByLink[key] = attempt
+        return attempt
     }
 
     /// Forgets `link`: a retry of it is admitted again immediately. Used when starting it failed before anything
@@ -74,6 +85,17 @@ final class PresentationLinkLedger: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let key = Self.digest(link)
         admittedAt.removeValue(forKey: key)
+        attemptByLink.removeValue(forKey: key)
+        order.removeAll { $0 == key }
+    }
+
+    /// Releases only `attempt`, never the admission a retry installed after it.
+    func release(_ link: String, attempt: UUID) {
+        lock.lock(); defer { lock.unlock() }
+        let key = Self.digest(link)
+        guard attemptByLink[key] == attempt else { return }
+        admittedAt.removeValue(forKey: key)
+        attemptByLink.removeValue(forKey: key)
         order.removeAll { $0 == key }
     }
 
@@ -81,6 +103,7 @@ final class PresentationLinkLedger: @unchecked Sendable {
     func releaseAll() {
         lock.lock(); defer { lock.unlock() }
         admittedAt.removeAll()
+        attemptByLink.removeAll()
         order.removeAll()
     }
 

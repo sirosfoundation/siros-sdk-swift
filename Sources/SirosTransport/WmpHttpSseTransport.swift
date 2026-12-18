@@ -243,11 +243,8 @@ public final class WmpHttpSseTransport: TransportProtocol, @unchecked Sendable {
         request.httpBody = message
 
         let (_, response) = try await urlSession.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200..<300).contains(httpResponse.statusCode) else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw TransportError.sendFailed("HTTP POST failed: \(code)")
-        }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if let failure = TransportError.httpStatus(code) { throw failure }
     }
 
     public func incoming() -> AsyncStream<Data> { _incoming }

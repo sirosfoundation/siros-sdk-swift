@@ -19,6 +19,7 @@ public final class ExtensionTransactionLogStore: TransactionLogStore, @unchecked
     private let persisted: (@Sendable () async throws -> Void)?
     private let writesAllowed: (@Sendable () -> Bool)?
     private let memory: InMemoryTransactionLogStore
+    private var generation: UUID?
 
     /// - Parameter persisted: called after a successful write so the owner
     ///   can export and sync the container (the wallet's `persistAndSyncKeystore`).
@@ -34,31 +35,46 @@ public final class ExtensionTransactionLogStore: TransactionLogStore, @unchecked
         self.memory = InMemoryTransactionLogStore(capacity: self.capacity, refusedCapacity: self.refusedCapacity)
     }
 
+    /// The container this log belongs to. Conditional writes re-check this
+    /// identity in the keystore's own critical section, closing the gap between
+    /// `writesAllowed` and execution where a record could reach the next account.
+    private func extensionGeneration() async -> UUID {
+        if let generation { return generation }
+        let current = await store.extensionStoreGeneration()
+        generation = current
+        return current
+    }
+
     /// Records are kept in memory for the session regardless; a write that did
     /// not reach the container throws `TransactionLogError`.
     public func append(_ entries: [TransactionLogEntry]) async throws {
         try await memory.append(entries)
         let encoder = JSONEncoder()
         var failed = 0
+        let generation = await extensionGeneration()
         for entry in entries {
             guard writesAllowed?() ?? true, let data = try? encoder.encode(entry), let json = String(data: data, encoding: .utf8),
-                  (try? await store.setExtensionEntry(namespace: Self.namespace, key: entry.id, value: json)) != nil else {
+                  (try? await store.setExtensionEntry(
+                      namespace: Self.namespace, key: entry.id, value: json, ifCurrent: generation
+                  )) == true else {
                 failed += 1
                 continue
             }
-            // `writesAllowed` is checked before an asynchronous write that the keystore executes later,
-            // so an account change can land in between. Check again once it has run and take the record
-            // back out of a container that is no longer this store's (best effort: the removal is itself
-            // such a write; the record stays in this store's own session memory).
             if !(writesAllowed?() ?? true) {
-                _ = try? await store.removeExtensionEntry(namespace: Self.namespace, key: entry.id)
+                // The generation check above already prevents a write into the
+                // replacement account. This second check covers a change after
+                // a successful write into the old one; its removal is likewise
+                // conditional, so it cannot delete the replacement's entry.
+                _ = try? await store.removeExtensionEntry(
+                    namespace: Self.namespace, key: entry.id, ifCurrent: generation
+                )
                 failed += 1
             }
         }
         var pruneFailures = 0
         var persistFailure: Error?
         if failed < entries.count {
-            pruneFailures = await prune()
+            pruneFailures = await prune(generation: generation)
             // The container is exported only if the account is still the one this store belongs to.
             if writesAllowed?() ?? true {
                 do { try await persisted?() } catch { persistFailure = error }
@@ -94,14 +110,16 @@ public final class ExtensionTransactionLogStore: TransactionLogStore, @unchecked
     /// Removes the oldest records beyond each class's capacity. Only ever
     /// deletes entries it has read and decoded: a failed or partial read
     /// removes nothing.
-    private func prune() async -> Int {
+    private func prune(generation: UUID) async -> Int {
         let all = await persistedEntries()
         let keep = Set(InMemoryTransactionLogStore.bounded(all, capacity: capacity, refusedCapacity: refusedCapacity).map(\.id))
         var failures = 0
         for old in all where !keep.contains(old.id) {
             // Revalidated before every removal: never touch a container that is no longer ours.
             guard writesAllowed?() ?? true else { failures += 1; continue }
-            if (try? await store.removeExtensionEntry(namespace: Self.namespace, key: old.id)) == nil { failures += 1 }
+            if (try? await store.removeExtensionEntry(
+                namespace: Self.namespace, key: old.id, ifCurrent: generation
+            )) != true { failures += 1 }
         }
         return failures
     }

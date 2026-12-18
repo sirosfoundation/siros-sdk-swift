@@ -1,5 +1,6 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 import Foundation
+import SirosCredentials
 @preconcurrency import SwiftCBOR
 #if canImport(CryptoKit)
 import CryptoKit
@@ -163,8 +164,9 @@ public enum MdocCose {
         default: return false
         }
 
-        guard let protectedHeaders = try? CBOR.decode(protectedBytes),
-              let algCbor = protectedHeaders[.unsignedInt(headerAlgorithm)],
+        guard let protectedHeaders = try? SafeCbor.decode(protectedBytes),
+              case .map(let protectedMap) = protectedHeaders,
+              let algCbor = protectedMap[.unsignedInt(headerAlgorithm)],
               let coseAlg = int64Value(algCbor) else {
             return false
         }

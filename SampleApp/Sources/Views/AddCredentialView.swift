@@ -19,25 +19,25 @@ struct AddCredentialView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ScreenTitle(text: L10n.string("credentials.addTitle"))
+                ScreenTitle(text: localizedString("credentials.addTitle"))
                 ActionCard(
-                    title: L10n.string("credentials.scanQrTitle"),
-                    subtitle: L10n.string("credentials.scanQrSubtitle"),
+                    title: localizedString("credentials.scanQrTitle"),
+                    subtitle: localizedString("credentials.scanQrSubtitle"),
                     systemImage: "qrcode",
                     identifier: "add-scan-qr"
                 ) {
                     viewModel.openActivate()
                 }
                 ActionCard(
-                    title: L10n.string("credentials.scanPhysicalIdTitle"),
-                    subtitle: L10n.string("credentials.scanPhysicalIdSubtitle"),
+                    title: localizedString("credentials.scanPhysicalIdTitle"),
+                    subtitle: localizedString("credentials.scanPhysicalIdSubtitle"),
                     systemImage: "camera",
                     identifier: "add-scan-photo-id"
                 ) {
                     viewModel.openIDVPreparation()
                 }
 
-                Text(L10n.string("credentials.addAvailable"))
+                Text(localizedString("credentials.addAvailable"))
                     .font(.body.weight(.semibold))
                     .foregroundColor(SirosTheme.ink)
                     .padding(.top, 14)
@@ -45,14 +45,14 @@ struct AddCredentialView: View {
                 if viewModel.isLoadingOffers {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text(L10n.string("credentials.addLoading"))
+                        Text(localizedString("credentials.addLoading"))
                             .font(.subheadline)
                             .foregroundColor(SirosTheme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
                 } else if viewModel.availableCredentials.isEmpty {
-                    Text(L10n.string("credentials.addEmpty"))
+                    Text(localizedString("credentials.addEmpty"))
                         .font(.body)
                         .foregroundColor(SirosTheme.secondaryText)
                         .frame(maxWidth: .infinity)
@@ -84,13 +84,9 @@ struct AddCredentialView: View {
             .padding(.vertical, 12)
         }
         .background(SirosTheme.screenBackground)
-        .alert(L10n.string("credentials.addConfirmTitle"), isPresented: showIssuanceConsent) {
-            Button(L10n.string("credentials.addConfirmAccept")) { viewModel.confirmIssuance() }
-            Button(L10n.string("common.cancel"), role: .cancel) { viewModel.cancelIssuance() }
-        } message: {
-            if let offer = viewModel.pendingIssuanceOffer {
-                Text(L10n.string("credentials.addConfirmMessage", offer.credentialName, offer.issuerName))
-            }
+        .sheet(isPresented: showIssuanceConsent) {
+            IssuanceConsentSheet()
+                .environmentObject(viewModel)
         }
         .sheet(isPresented: showDetailOffer) {
             if let offer = detailOffer {
@@ -117,6 +113,59 @@ struct AddCredentialView: View {
         Binding(
             get: { viewModel.pendingIssuanceOffer != nil },
             set: { if !$0 { viewModel.cancelIssuance() } }
+        )
+    }
+}
+
+// MARK: - Issuance consent
+
+/// Offer-acceptance consent for one or many configurations. Every offered id
+/// starts selected; decline is always available and an empty subset cannot be
+/// submitted. The resulting set rides the WMP flow start.
+private struct IssuanceConsentSheet: View {
+    @EnvironmentObject var viewModel: WalletViewModel
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let offer = viewModel.pendingIssuanceOffer {
+                    Section {
+                        if offer.credentialConfigurationIds.count == 1 {
+                            Text(localizedString("credentials.addConfirmMessage", offer.credentialName, offer.issuerName))
+                        } else {
+                            Text(localizedString("credentials.addConfirmMessageMultiple", offer.credentialConfigurationIds.count, offer.issuerName))
+                            ForEach(offer.credentialConfigurationIds, id: \.self) { id in
+                                Toggle(isOn: binding(for: id)) {
+                                    Text(id)
+                                }
+                                .accessibilityIdentifier("issuance-configuration-\(id)")
+                            }
+                        }
+                    } header: {
+                        Text(localizedString("credentials.addConfirmTitle"))
+                    }
+                }
+            }
+            .navigationTitle(localizedString("credentials.addConfirmTitle"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(localizedString("common.cancel")) { viewModel.cancelIssuance() }
+                        .accessibilityIdentifier("issuance-consent-decline")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(localizedString("credentials.addConfirmAccept")) { viewModel.confirmIssuance() }
+                        .disabled(!viewModel.issuanceSelectionValid)
+                        .accessibilityIdentifier("issuance-consent-accept")
+                }
+            }
+        }
+    }
+
+    private func binding(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.pendingIssuanceConfigurationIds.contains(id) },
+            set: { _ in viewModel.toggleIssuanceConfiguration(id) }
         )
     }
 }
@@ -197,10 +246,10 @@ struct CredentialOfferDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.string("credentials.rowActionClose")) { onClose() }
+                    Button(localizedString("credentials.rowActionClose")) { onClose() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.string("credentials.rowActionAdd")) { onAdd() }
+                    Button(localizedString("credentials.rowActionAdd")) { onAdd() }
                 }
             }
         }

@@ -15,8 +15,8 @@ struct PresentationHistoryView: View {
 
     /// The records to show, newest first, under their day headings.
     private var groups: [(day: String, records: [PresentationRecord])] {
-        let today = L10n.string("history.today")
-        let yesterday = L10n.string("history.yesterday")
+        let today = localizedString("history.today")
+        let yesterday = localizedString("history.yesterday")
         let now = Date()
         let records = viewModel.presentationHistory
             .filter { record in filterCredentialId.map { record.credentialIds.contains($0) } ?? true }
@@ -37,11 +37,11 @@ struct PresentationHistoryView: View {
     var body: some View {
         let groups = self.groups
         VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.string("menu.history"))
+            Text(localizedString("menu.history"))
                 .font(.title2.weight(.medium))
                 .foregroundColor(SirosTheme.ink)
             HStack {
-                TextField(L10n.string("history.search"), text: $query)
+                TextField(localizedString("history.search"), text: $query)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 Image(systemName: "magnifyingglass")
@@ -53,7 +53,7 @@ struct PresentationHistoryView: View {
             .accessibilityIdentifier("history-search")
 
             if groups.isEmpty {
-                Text(L10n.string("history.empty"))
+                Text(localizedString("history.empty"))
                     .font(.body)
                     .foregroundColor(SirosTheme.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -98,7 +98,7 @@ struct PresentationRecordRow: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(record.verifierName ?? L10n.string("history.unknownVerifier"))
+                            Text(record.verifierName ?? localizedString("history.unknownVerifier"))
                                 .font(.body.weight(.semibold))
                                 .foregroundColor(SirosTheme.onSurface)
                                 .lineLimit(1)
@@ -109,7 +109,7 @@ struct PresentationRecordRow: View {
                                 Image(systemName: "lock.fill")
                                     .font(.caption2)
                                     .foregroundColor(SirosTheme.brand)
-                                    .accessibilityLabel(L10n.string("history.zkProof"))
+                                    .accessibilityLabel(localizedString("history.zkProof"))
                             }
                         }
 
@@ -141,7 +141,7 @@ struct PresentationRecordRow: View {
                     Divider()
 
                     if !record.credentialNames.isEmpty {
-                        Text(L10n.string("history.credentialsSharedLabel"))
+                        Text(localizedString("history.credentialsSharedLabel"))
                             .font(.caption2)
                             .foregroundColor(SirosTheme.onSurfaceVariant)
                         ForEach(record.credentialNames, id: \.self) { name in
@@ -151,7 +151,7 @@ struct PresentationRecordRow: View {
                     }
 
                     if !record.requestedClaims.flatMap({ $0 }).isEmpty {
-                        Text(L10n.string("history.dataDisclosedLabel"))
+                        Text(localizedString("history.dataDisclosedLabel"))
                             .font(.caption2)
                             .foregroundColor(SirosTheme.onSurfaceVariant)
                         ForEach(record.requestedClaims.flatMap({ $0 }), id: \.self) { claim in
@@ -160,10 +160,10 @@ struct PresentationRecordRow: View {
                         }
                     }
 
-                    Text(L10n.string("history.flowIdLabel", record.flowId))
+                    Text(localizedString("history.flowIdLabel", record.flowId))
                         .font(.caption2)
                         .foregroundColor(SirosTheme.border)
-                    Text(L10n.string("history.statusLabel", record.success ? L10n.string("history.statusSuccessful") : L10n.string("history.statusFailed")))
+                    Text(localizedString("history.statusLabel", record.success ? localizedString("history.statusSuccessful") : localizedString("history.statusFailed")))
                         .font(.caption2)
                         .foregroundColor(record.success ? SirosTheme.brand : SirosTheme.error)
                 }

@@ -61,6 +61,53 @@ final class WalletViewModelTests: XCTestCase {
         XCTAssertFalse(vm.showAddCredential)
     }
 
+    /// Multi-credential offer consent is explicit, subset-preserving and
+    /// fail-closed: deselecting everything cannot start issuance.
+    func testMultiCredentialIssuanceConsentRejectsAnEmptySubset() {
+        let vm = makeViewModel()
+        let offer = CredentialOffer(
+            credentialConfigurationIds: ["pid", "mdl"], credentialIssuerIdentifier: "https://issuer.example",
+            credentialName: "Identity documents", issuerName: "Issuer"
+        )
+        vm.selectCredentialOffer(offer)
+        XCTAssertEqual(vm.pendingIssuanceConfigurationIds, ["pid", "mdl"])
+        XCTAssertTrue(vm.issuanceSelectionValid)
+
+        vm.toggleIssuanceConfiguration("pid")
+        vm.toggleIssuanceConfiguration("mdl")
+
+        XCTAssertTrue(vm.pendingIssuanceConfigurationIds.isEmpty)
+        XCTAssertFalse(vm.issuanceSelectionValid)
+        vm.confirmIssuance()
+        XCTAssertNotNil(vm.pendingIssuanceOffer, "an empty subset cannot confirm the offer")
+
+        vm.cancelIssuance()
+        XCTAssertNil(vm.pendingIssuanceOffer)
+        XCTAssertTrue(vm.pendingIssuanceConfigurationIds.isEmpty)
+    }
+
+    /// #274: the sample overrides the listener's fail-closed default with a
+    /// real sheet and returns the user's decision to the waiting WMP ask.
+    func testWmpConsentAskUsesTheSheetAndReturnsConsent() async throws {
+        let vm = makeViewModel()
+        let offered = WmpConsentSelection(credentialId: 7, credentialName: "PID", claims: ["given_name"])
+        let ask = Task {
+            await vm.onConsentRequested(
+                flowId: "f", purpose: "Share", requestedClaims: ["given_name"],
+                verifierName: "Verifier", verifierId: "verifier.example", selections: [offered]
+            )
+        }
+        for _ in 0..<200 where vm.pendingConsentAsk == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        let pending = try XCTUnwrap(vm.pendingConsentAsk)
+        vm.answerConsentAsk(pending, agreed: true)
+
+        guard case .consented(let selections) = await ask.value else {
+            return XCTFail("the sheet's Share did not consent")
+        }
+        XCTAssertEqual(selections.map(\.credentialId), [7])
+        XCTAssertNil(vm.pendingConsentAsk)
+    }
+
     func testOpenCredentialDetailSetsSelection() {
         let vm = makeViewModel()
         let credential = StoredCredential(id: 1, format: "vc+sd-jwt", raw: "{}", batchId: 1, instanceId: 0)

@@ -186,7 +186,11 @@ public struct BackgroundImage: Codable, Sendable, Equatable {
 }
 
 public struct CredentialOffer: Sendable, Equatable {
-    public let credentialConfigurationId: String
+    /// Every configuration this offer issues, in the offer's own order.
+    public let credentialConfigurationIds: [String]
+    /// The first configuration, retained for display/metadata code written
+    /// before offers became plural. Flow starts use `credentialConfigurationIds`.
+    public var credentialConfigurationId: String { credentialConfigurationIds.first ?? "" }
     public let credentialIssuerIdentifier: String
     public let credentialName: String
     public let credentialDescription: String?
@@ -217,6 +221,7 @@ public struct CredentialOffer: Sendable, Equatable {
     /// ``HolderBinding/negotiate(_:)``. Empty when the Issuer said nothing.
     public let cryptographicBindingMethodsSupported: [String]
 
+    @available(*, deprecated, message: "Use init(credentialConfigurationIds:...) so multi-credential offers keep every configuration")
     public init(
         credentialConfigurationId: String,
         credentialIssuerIdentifier: String,
@@ -233,8 +238,44 @@ public struct CredentialOffer: Sendable, Equatable {
         doctype: String? = nil,
         cryptographicBindingMethodsSupported: [String] = []
     ) {
+        self.init(
+            credentialConfigurationIds: [credentialConfigurationId],
+            credentialIssuerIdentifier: credentialIssuerIdentifier,
+            credentialName: credentialName,
+            credentialDescription: credentialDescription,
+            issuerName: issuerName,
+            backgroundColor: backgroundColor,
+            textColor: textColor,
+            logoUri: logoUri,
+            issuerLogoUri: issuerLogoUri,
+            preAuthorizedCode: preAuthorizedCode,
+            txCode: txCode,
+            vct: vct,
+            doctype: doctype,
+            cryptographicBindingMethodsSupported: cryptographicBindingMethodsSupported
+        )
+    }
+
+    /// An offer of one or more configurations. `startIssuanceByOffer` refuses
+    /// an empty list rather than reporting success with nothing requested.
+    public init(
+        credentialConfigurationIds: [String],
+        credentialIssuerIdentifier: String,
+        credentialName: String,
+        credentialDescription: String? = nil,
+        issuerName: String,
+        backgroundColor: String? = nil,
+        textColor: String? = nil,
+        logoUri: String? = nil,
+        issuerLogoUri: String? = nil,
+        preAuthorizedCode: String? = nil,
+        txCode: String? = nil,
+        vct: String? = nil,
+        doctype: String? = nil,
+        cryptographicBindingMethodsSupported: [String] = []
+    ) {
         self.cryptographicBindingMethodsSupported = cryptographicBindingMethodsSupported
-        self.credentialConfigurationId = credentialConfigurationId
+        self.credentialConfigurationIds = credentialConfigurationIds
         self.credentialIssuerIdentifier = credentialIssuerIdentifier
         self.credentialName = credentialName
         self.credentialDescription = credentialDescription
@@ -249,6 +290,31 @@ public struct CredentialOffer: Sendable, Equatable {
         self.doctype = doctype
     }
 
+    /// A copy naming exactly `configurationIds`, preserving the offer's own
+    /// ordering. An empty or unknown subset cannot be constructed here.
+    public func selecting(configurationIds: [String]) -> CredentialOffer? {
+        var seen = Set<String>()
+        let selected = configurationIds.filter { seen.insert($0).inserted }
+        guard !selected.isEmpty, selected.allSatisfy(credentialConfigurationIds.contains) else { return nil }
+        let ordered = credentialConfigurationIds.filter { selected.contains($0) }
+        return CredentialOffer(
+            credentialConfigurationIds: ordered,
+            credentialIssuerIdentifier: credentialIssuerIdentifier,
+            credentialName: credentialName,
+            credentialDescription: credentialDescription,
+            issuerName: issuerName,
+            backgroundColor: backgroundColor,
+            textColor: textColor,
+            logoUri: logoUri,
+            issuerLogoUri: issuerLogoUri,
+            preAuthorizedCode: preAuthorizedCode,
+            txCode: txCode,
+            vct: vct,
+            doctype: doctype,
+            cryptographicBindingMethodsSupported: cryptographicBindingMethodsSupported
+        )
+    }
+
     /// Unique identity across issuers - unlike `credentialConfigurationId`
     /// alone (issuers commonly reuse configuration IDs like "identity" or
     /// "default"), pairing it with `credentialIssuerIdentifier` can't
@@ -260,7 +326,8 @@ public struct CredentialOffer: Sendable, Equatable {
     /// collide if either component itself contains `#` (e.g. issuer `"x#y"`
     /// + config `"z"` vs. issuer `"x"` + config `"y#z"`).
     public var offerIdentity: String {
-        "\(credentialIssuerIdentifier.count):\(credentialIssuerIdentifier)#\(credentialConfigurationId)"
+        let configurations = credentialConfigurationIds.joined(separator: ",")
+        return "\(credentialIssuerIdentifier.count):\(credentialIssuerIdentifier)#\(configurations.count):\(configurations)"
     }
 }
 

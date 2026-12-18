@@ -56,42 +56,42 @@ extension WalletViewModel {
                 result = try await wallet.addPasskey(nickname: nickname)
             } catch {
                 addingPasskey = false
-                addPasskeyError = L10n.string("devices.deleteRequestFailed", error.localizedDescription)
+                addPasskeyError = localizedString("devices.deleteRequestFailed", error.localizedDescription)
                 return
             }
             addingPasskey = false
             switch result {
             case .added:
-                addPasskeyDone = L10n.string("devices.addPasskeyDone", nickname)
+                addPasskeyDone = localizedString("devices.addPasskeyDone", nickname)
             case .authorizationRequired, .authorizationFailed:
-                addPasskeyError = L10n.string("devices.addPasskeyAuthorizationFailed")
+                addPasskeyError = localizedString("devices.addPasskeyAuthorizationFailed")
             case .privateDataConflict:
                 // Not an immediate-retry case: the text tells the user to reload through a fresh login first.
-                addPasskeyError = L10n.string("devices.addPasskeyConflict")
+                addPasskeyError = localizedString("devices.addPasskeyConflict")
             case .retryNeeded:
-                addPasskeyError = L10n.string("devices.addPasskeyExpired")
+                addPasskeyError = localizedString("devices.addPasskeyExpired")
             case .walletLocked:
-                addPasskeyError = L10n.string("devices.addPasskeyLocked")
+                addPasskeyError = localizedString("devices.addPasskeyLocked")
             case .insufficientScope:
-                addPasskeyError = L10n.string("devices.addPasskeyNotPermitted")
+                addPasskeyError = localizedString("devices.addPasskeyNotPermitted")
             case .sessionRevoked:
-                addPasskeyError = L10n.string("devices.deleteNotLoggedIn")
+                addPasskeyError = localizedString("devices.deleteNotLoggedIn")
             case .sessionChanged:
-                addPasskeyError = L10n.string("devices.addPasskeySessionChanged")
+                addPasskeyError = localizedString("devices.addPasskeySessionChanged")
             case .notSubmitted:
-                addPasskeyError = L10n.string("devices.addPasskeyNotSubmitted")
+                addPasskeyError = localizedString("devices.addPasskeyNotSubmitted")
             case .finishOutcomeUnknown:
-                addPasskeyError = L10n.string("devices.addPasskeyOutcomeUnknown")
+                addPasskeyError = localizedString("devices.addPasskeyOutcomeUnknown")
             case .localCommitFailed:
-                addPasskeyError = L10n.string("devices.addPasskeyLocalCommitFailed")
+                addPasskeyError = localizedString("devices.addPasskeyLocalCommitFailed")
             case let .authorizerUnavailable(message):
-                addPasskeyError = L10n.string("devices.addPasskeyAuthorizationAborted", message ?? "")
+                addPasskeyError = localizedString("devices.addPasskeyAuthorizationAborted", message ?? "")
             case let .passkeyCreationUnavailable(message):
-                addPasskeyError = L10n.string("devices.addPasskeyRegistrationAborted", message ?? "")
+                addPasskeyError = localizedString("devices.addPasskeyRegistrationAborted", message ?? "")
             case let .prfUnsupported(message):
-                addPasskeyError = L10n.string("devices.addPasskeyNoPrf", message ?? "")
+                addPasskeyError = localizedString("devices.addPasskeyNoPrf", message ?? "")
             case let .registrationRejected(message):
-                addPasskeyError = L10n.string("devices.addPasskeyRefused", message ?? "")
+                addPasskeyError = localizedString("devices.addPasskeyRefused", message ?? "")
             }
         }
     }
@@ -110,11 +110,11 @@ extension WalletViewModel {
             deletingAccount = false
             switch result {
             case let .deleted(wipe):
-                finishAccountDeletion(L10n.string("devices.deleteDone"), wipe: wipe)
+                finishAccountDeletion(localizedString("devices.deleteDone"), wipe: wipe)
             case let .cleanupPending(wipe):
-                finishAccountDeletion(L10n.string("devices.deleteCleanupPending"), wipe: wipe)
+                finishAccountDeletion(localizedString("devices.deleteCleanupPending"), wipe: wipe)
             case let .operatorRequired(wipe):
-                finishAccountDeletion(L10n.string("devices.deleteOperatorRequired"), wipe: wipe)
+                finishAccountDeletion(localizedString("devices.deleteOperatorRequired"), wipe: wipe)
             case let .retryNeeded(reason):
                 deleteAccountError = Self.message(for: reason)
             case let .failed(failure):
@@ -132,7 +132,7 @@ extension WalletViewModel {
             infoMessage = message
             showInfo = true
         } else {
-            errorMessage = message + " " + L10n.string(
+            errorMessage = message + " " + localizedString(
                 "devices.deleteLocalIncomplete", wipe.failures.map(\.component).joined(separator: ", ")
             )
             showError = true
@@ -141,21 +141,21 @@ extension WalletViewModel {
 
     private static func message(for reason: DeleteAccountRetryReason) -> String {
         switch reason {
-        case .incomplete: return L10n.string("devices.deleteIncomplete")
-        case .stepUpFailed, .stepUpRequired: return L10n.string("devices.deleteStepUpFailed")
-        case .stepUpExpired: return L10n.string("devices.deleteStepUpExpired")
+        case .incomplete: return localizedString("devices.deleteIncomplete")
+        case .stepUpFailed, .stepUpRequired: return localizedString("devices.deleteStepUpFailed")
+        case .stepUpExpired: return localizedString("devices.deleteStepUpExpired")
         }
     }
 
     private static func message(for failure: DeleteAccountFailure) -> String {
         switch failure {
-        case .confirmationRequired: return L10n.string("devices.deleteConfirmationRequired")
-        case .notLoggedIn, .sessionRejected: return L10n.string("devices.deleteNotLoggedIn")
-        case .noPasskey: return L10n.string("devices.deleteNoPasskey")
-        case .notPermitted: return L10n.string("devices.deleteNotPermitted")
-        case let .stepUpAborted(message): return L10n.string("devices.deleteStepUpAborted", message)
-        case .accountNotFound: return L10n.string("devices.deleteAccountNotFound")
-        case let .requestFailed(message): return L10n.string("devices.deleteRequestFailed", message)
+        case .confirmationRequired: return localizedString("devices.deleteConfirmationRequired")
+        case .notLoggedIn, .sessionRejected: return localizedString("devices.deleteNotLoggedIn")
+        case .noPasskey: return localizedString("devices.deleteNoPasskey")
+        case .notPermitted: return localizedString("devices.deleteNotPermitted")
+        case let .stepUpAborted(message): return localizedString("devices.deleteStepUpAborted", message)
+        case .accountNotFound: return localizedString("devices.deleteAccountNotFound")
+        case let .requestFailed(message): return localizedString("devices.deleteRequestFailed", message)
         }
     }
 

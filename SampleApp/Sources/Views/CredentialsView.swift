@@ -48,7 +48,7 @@ struct CredentialsView: View {
                         .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.string("credentials.addTitle"))
+                .accessibilityLabel(localizedString("credentials.addTitle"))
                 .accessibilityIdentifier("manage-add")
                 .padding(.trailing, SirosTheme.screenMargin)
                 .padding(.bottom, 16)
@@ -84,8 +84,8 @@ struct CredentialsView: View {
         VStack(alignment: .leading, spacing: 0) {
             let all = grouped
             VStack(alignment: .leading, spacing: 16) {
-                ScreenTitle(text: L10n.string("manage.title"))
-                TextField(L10n.string("manage.search"), text: $query)
+                ScreenTitle(text: localizedString("manage.title"))
+                TextField(localizedString("manage.search"), text: $query)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .padding(.horizontal, 14)
@@ -95,12 +95,12 @@ struct CredentialsView: View {
                     .accessibilityIdentifier("manage-search")
                 HStack(spacing: 8) {
                     filterPill(
-                        L10n.string("manage.filterAll", all.count),
+                        localizedString("manage.filterAll", all.count),
                         selected: !viewModel.needsAttentionOnly,
                         identifier: "manage-filter-all"
                     ) { viewModel.needsAttentionOnly = false }
                     filterPill(
-                        L10n.string("manage.filterAttention"),
+                        localizedString("manage.filterAttention"),
                         selected: viewModel.needsAttentionOnly,
                         identifier: "manage-filter-attention"
                     ) { viewModel.needsAttentionOnly = true }
@@ -115,8 +115,8 @@ struct CredentialsView: View {
                 Spacer()
             } else if entries.isEmpty {
                 Text(viewModel.needsAttentionOnly && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    ? L10n.string("manage.noneNeedAttention")
-                    : L10n.string("manage.noMatch"))
+                    ? localizedString("manage.noneNeedAttention")
+                    : localizedString("manage.noMatch"))
                     .font(.body)
                     .foregroundColor(SirosTheme.secondaryText)
                     .padding(.horizontal, SirosTheme.screenMargin)
@@ -149,20 +149,20 @@ struct CredentialsView: View {
             titleVisibility: .visible,
             presenting: actionMenuFor
         ) { credential in
-            Button(L10n.string("credentials.renew")) {
+            Button(localizedString("credentials.renew")) {
                 viewModel.renewCredential(credential)
                 actionMenuFor = nil
             }
-            Button(L10n.string("common.delete"), role: .destructive) {
+            Button(localizedString("common.delete"), role: .destructive) {
                 pendingDeleteFor = credential
                 actionMenuFor = nil
             }
-            Button(L10n.string("common.cancel"), role: .cancel) {
+            Button(localizedString("common.cancel"), role: .cancel) {
                 actionMenuFor = nil
             }
         }
         .confirmationDialog(
-            L10n.string("credentials.deleteConfirmTitle"),
+            localizedString("credentials.deleteConfirmTitle"),
             isPresented: Binding(
                 get: { pendingDeleteFor != nil },
                 set: { if !$0 { pendingDeleteFor = nil } }
@@ -170,15 +170,15 @@ struct CredentialsView: View {
             titleVisibility: .visible,
             presenting: pendingDeleteFor
         ) { credential in
-            Button(L10n.string("common.delete"), role: .destructive) {
+            Button(localizedString("common.delete"), role: .destructive) {
                 viewModel.deleteCredential(credential.id)
                 pendingDeleteFor = nil
             }
-            Button(L10n.string("common.cancel"), role: .cancel) {
+            Button(localizedString("common.cancel"), role: .cancel) {
                 pendingDeleteFor = nil
             }
         } message: { credential in
-            Text(L10n.string("credentials.deleteConfirmMessage", credential.metadata?.name ?? credential.format))
+            Text(localizedString("credentials.deleteConfirmMessage", credential.metadata?.name ?? credential.format))
         }
     }
 
@@ -188,10 +188,10 @@ struct CredentialsView: View {
             Image(systemName: "plus.circle.fill")
                 .font(.system(size: 48))
                 .foregroundColor(SirosTheme.brand)
-            Text(L10n.string("credentials.emptyTitle"))
+            Text(localizedString("credentials.emptyTitle"))
                 .font(.headline)
                 .fontWeight(.medium)
-            Text(L10n.string("credentials.emptySubtitle"))
+            Text(localizedString("credentials.emptySubtitle"))
                 .font(.subheadline)
                 .foregroundColor(SirosTheme.onSurfaceVariant)
                 .multilineTextAlignment(.center)

@@ -159,7 +159,7 @@ struct CredentialCardView: View {
                     Color.black.opacity(0.55)
                     if let onRenewClick {
                         Button(action: onRenewClick) {
-                            Text(L10n.string("credentials.renew"))
+                            Text(localizedString("credentials.renew"))
                                 .font(.body.bold())
                                 .foregroundColor(.white)
                         }

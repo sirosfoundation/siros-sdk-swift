@@ -30,6 +30,10 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
     private let registry = WmpRegistry()
     public var codec: WmpCodec { session.codec }
 
+    /// Session-level authentication cut-off, surfaced immediately when a
+    /// request's POST is refused rather than after each flow's timeout.
+    public var onAuthenticationRequired: (@Sendable () -> Void)?
+
     #if canImport(os)
     private let logger = Logger(subsystem: "org.siros.sdk", category: "WmpPeer")
     private func logWarning(_ msg: String) { logger.warning("\(msg)") }
@@ -298,12 +302,27 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
         // or not anyone calls `close()`. A hook, not a reader of `stateStream`: that stream belongs to the host.
         session.onTerminal = { [weak self] in self?.registry.shutdownProfiles() }
         session.onResumed = { [weak self] in self?.registry.resumeProfiles() }
+        session.onAuthenticationRequired = { [weak self] in self?.onAuthenticationRequired?() }
     }
 
     private func startDispatch() {
+        // Ordinary frames retain their start/action ordering. Terminal control
+        // frames travel on the session's independent channel, so a consent (or
+        // any other application handler) cannot hold back a cut-off for hours.
         Task { [weak self] in
             guard let self else { return }
             for await msg in self.session.notifications() {
+                if msg.method == WmpMethods.flowError || msg.method == WmpMethods.flowCancel { continue }
+                do {
+                    try await self.dispatch(msg)
+                } catch {
+                    self.logError("WmpPeer dispatch error for \(msg.method): \(error)")
+                }
+            }
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            for await msg in self.session.terminalNotifications() {
                 do {
                     try await self.dispatch(msg)
                 } catch {

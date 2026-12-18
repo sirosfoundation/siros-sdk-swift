@@ -123,15 +123,14 @@ public enum DeviceRequestParser {
     /// decoder paths could trap while constructing their native dictionary.
     private static func decode(_ bytes: [UInt8], emptyDescription: String) throws -> CBOR {
         do {
-            guard let value = try CBOR.decode(
-                bytes,
-                options: CBOROptions(rejectDuplicateMapKeys: true)
-            ) else {
+            guard let value = try SafeCbor.decode(bytes) else {
                 throw KeystoreError.cryptoError("empty \(emptyDescription)")
             }
             return value
-        } catch CBORError.duplicateMapKey {
+        } catch MdocError.malformed(let reason) where reason.contains("duplicate CBOR map key") {
             throw KeystoreError.invalidParameter("\(emptyDescription) contains duplicate CBOR map keys")
+        } catch {
+            throw KeystoreError.invalidParameter("\(emptyDescription) is malformed")
         }
     }
 }

@@ -204,6 +204,7 @@ extension SirosWallet {
             onError: { [weak self] flowId, code, message in
                 self?.resetIssuanceGuards()
                 self?.cancelTransactionTasks(flowId: flowId)
+                self?.clearPendingPresentation(flowId: flowId)
                 self?.eventListener?.onFlowError(flowId: flowId, errorMessage: "\(code ?? ""): \(message ?? "")", redirectUri: nil)
             },
             onShutdown: { [weak self] in
@@ -442,6 +443,15 @@ extension SirosWallet {
         }
     }
 
+    /// Whether a match payload contains a `zkp_req` credential query.
+    /// Internal for the fail-closed WMP match regression test.
+    static func containsZkpRequest(_ payload: AnyCodable?) -> Bool {
+        guard let queries = payload?.objectValue?["dcql_query"]?.objectValue?["credentials"]?.arrayValue else {
+            return false
+        }
+        return queries.contains { $0.objectValue?["format"]?.stringValue == "zkp_req" }
+    }
+
     // Not `private`: the test target drives it directly.
     func handleWmpSignRequest(flowId: String, params: SignSubFlowParams) async throws -> SignSubFlowResult {
         switch params.action {
@@ -480,7 +490,11 @@ extension SirosWallet {
             // refusal (the verifier must not be told the user declined
             // something they were never asked).
             lock.lock()
-            let recorded = consentRecordsByFlow[flowId]?.selections
+            // Match and sign are separate child flows of the same OID4VP
+            // parent. The consent record belongs to that parent, exactly as
+            // `parent_flow_id` names it, never to either child's own id.
+            let selectionFlowId = params.parentFlowId ?? flowId
+            let recorded = consentRecordsByFlow[selectionFlowId]?.selections
             lock.unlock()
             guard let selections = recorded else {
                 #if canImport(os)
@@ -571,6 +585,14 @@ extension SirosWallet {
     }
 
     func handleWmpMatchRequest(flowId: String, payload: AnyCodable?) async -> MatchResult {
+        // A zkp_req query needs a circuit plan and a circuit signer, not the
+        // plain DCQL-or-everything path. The pre-core circuit signer was
+        // retired; until wallet-core exposes its planning/signing route to
+        // this SDK, refuse at MATCH (the legacy REQUEST_NOT_ANSWERABLE
+        // behaviour) rather than letting consent proceed to a late sign error.
+        if Self.containsZkpRequest(payload) {
+            return MatchResult(matches: [], noMatchReason: NoMatchReason.requestNotAnswerable)
+        }
         // Before the credential read: a snapshot that resumes after an account wipe must not repopulate the cleared
         // match cache with deleted credentials, nor offer them.
         guard let token = currentTeardownToken() else {
@@ -625,14 +647,15 @@ extension SirosWallet {
         // empty/absent means the whole credential, recorded as nil, not an
         // empty set (mdoc's signer reads an empty, non-nil list as "disclose
         // nothing" - the opposite of nil's "disclose everything").
+        let selectionFlowId = payload?.objectValue?["parent_flow_id"]?.stringValue ?? flowId
         lock.lock()
         guard isCurrentLocked(token) else {
             lock.unlock()
             return MatchResult(matches: [], noMatchReason: NoMatchReason.requestNotAnswerable)
         }
-        pendingMatchResultsByFlow[flowId] = matchResults
+        pendingMatchResultsByFlow[selectionFlowId] = matchResults
         if !eligibleCreds.isEmpty {
-            consentRecordsByFlow[flowId] = ConsentRecord(selections: eligibleCreds.map { cred in
+            consentRecordsByFlow[selectionFlowId] = ConsentRecord(selections: eligibleCreds.map { cred in
                 let matchResult = matchResults.first(where: { result in result.candidates.contains(where: { $0.id == cred.id }) })
                 var seen = Set<String>()
                 let claims = Set((matchResult?.requestedClaimPaths ?? []).map(\.encoded).filter { seen.insert($0).inserted })
@@ -646,7 +669,7 @@ extension SirosWallet {
             // Nothing offered means nothing consented: a later
             // sign_presentation for this flow has no record to answer from
             // and fails, never a silently empty presentation.
-            consentRecordsByFlow.removeValue(forKey: flowId)
+            consentRecordsByFlow.removeValue(forKey: selectionFlowId)
         }
         lock.unlock()
 
@@ -1388,10 +1411,10 @@ extension SirosWallet {
         pendingMatchResultsByFlow.removeValue(forKey: fid)
         consentRecordsByFlow.removeValue(forKey: fid)
         legacyFlowSnapshots.removeValue(forKey: fid)
-        // Gives up this flow's claim on `pendingPresentationLink` without releasing the ledger entry - see
-        // `handleFlowComplete`'s matching comment. A no-op when this error is not a presentation's own.
-        pendingPresentationLink = nil
         lock.unlock()
+        // Gives up only this flow's claim, never a retry's, without releasing
+        // the ledger entry (see handleFlowComplete).
+        clearPendingPresentation(flowId: fid)
         let redirectUri = msg.error.details?["redirect_uri"]?.stringValue
         // This one error's details name the credential the user is missing, so
         // they reach the app structured rather than only inside `message`.

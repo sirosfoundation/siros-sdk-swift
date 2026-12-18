@@ -718,6 +718,30 @@ final class ExpiredCredentialMatchTests: XCTestCase {
         XCTAssertEqual(offered, ["2"], "the expired is absent from the DCQL arm too")
     }
 
+    /// #277: a zkp_req query must not fall through plain DCQL matching and
+    /// fail only at signing. With no circuit planning/signing route exposed
+    /// by wallet-core, WMP refuses it at match, before consent or a key ask.
+    func testWmpZkpRequestIsRefusedAtMatchBeforeConsent() async throws {
+        let e = env()
+        await e.store.save(StoredCredential(
+            id: 9, format: "mso_mdoc", raw: "raw-mdoc", kid: "k9", batchId: 9, instanceId: 0
+        ))
+        let payload = AnyCodable.object_([
+            "parent_flow_id": .string("zk-parent"),
+            "dcql_query": .object_([
+                "credentials": .array([.object_([
+                    "id": .string("zk-query"), "format": .string("zkp_req"),
+                ])]),
+            ]),
+        ])
+
+        let result = await e.wallet.handleWmpMatchRequest(flowId: "zk-match", payload: payload)
+
+        XCTAssertTrue(result.matches.isEmpty)
+        XCTAssertEqual(result.noMatchReason, NoMatchReason.requestNotAnswerable)
+        XCTAssertNil(e.wallet.consentRecordsByFlow["zk-parent"])
+    }
+
     // MARK: - The match answer IS the flow's recorded selection (#344)
 
     /// The WMP profile has no separate interactive selection step: whatever
@@ -730,6 +754,7 @@ final class ExpiredCredentialMatchTests: XCTestCase {
             id: 2, format: "dc+sd-jwt", raw: jwtRaw(exp: now() + 3600), kid: "k2", expiresAt: now() + 3600, batchId: 2, instanceId: 0
         ))
         let payload = AnyCodable.object_([
+            "parent_flow_id": .string("parent-flow"),
             "dcql_query": .object_([
                 "credentials": .array([.object_([
                     "id": .string("q1"),
@@ -739,10 +764,11 @@ final class ExpiredCredentialMatchTests: XCTestCase {
             ])
         ])
 
-        _ = await e.wallet.handleWmpMatchRequest(flowId: "flow-record", payload: payload)
+        _ = await e.wallet.handleWmpMatchRequest(flowId: "match-child", payload: payload)
 
-        let record = try XCTUnwrap(e.wallet.consentRecordsByFlow["flow-record"],
-                                    "the match answer is the flow's recorded selection")
+        XCTAssertNil(e.wallet.consentRecordsByFlow["match-child"], "the match child's own id owns no consent")
+        let record = try XCTUnwrap(e.wallet.consentRecordsByFlow["parent-flow"],
+                                    "the match answer is the parent flow's recorded selection")
         XCTAssertEqual(record.selections, [
             // The query id it answers and the wallet's own credential id —
             // neither travels in the match answer. The query names no
@@ -750,6 +776,14 @@ final class ExpiredCredentialMatchTests: XCTestCase {
             // was consented, no claim-level restriction.
             ConsentedSelection(queryId: "q1", credentialId: "2", claims: nil),
         ])
+
+        // The later sign child names the same parent. It must consume this
+        // record even though its own flow id is different (spec #102).
+        e.wallet.lastTrustResults["sign-child"] = TrustResult(trusted: true)
+        let answer = try await e.wallet.handleWmpSignRequest(flowId: "sign-child", params: SignSubFlowParams(
+            action: "sign_presentation", nonce: "n", audience: "a", parentFlowId: "parent-flow"
+        ))
+        XCTAssertNotNil(answer.vpToken)
     }
 
     /// A match that offers nothing records NO selection: a later

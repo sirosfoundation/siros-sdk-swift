@@ -215,10 +215,10 @@ struct FlowStartingView: View {
             ProgressView()
                 .scaleEffect(1.5)
                 .tint(SirosTheme.brand)
-            Text(L10n.string(messageKey))
+            Text(localizedString(messageKey))
                 .font(.body)
                 .foregroundColor(SirosTheme.onSurfaceVariant)
-            Button(L10n.string("flow.cancelButton")) {
+            Button(localizedString("flow.cancelButton")) {
                 viewModel.cancelFlowStarting()
             }
             .buttonStyle(.bordered)
@@ -261,11 +261,11 @@ struct FlowActiveView: View {
                 .font(.body)
                 .foregroundColor(SirosTheme.onSurfaceVariant)
             if viewModel.showDiagnosticMessages {
-                Text(L10n.string("flow.diagnosticLabel", status))
+                Text(localizedString("flow.diagnosticLabel", status))
                     .font(.caption)
                     .foregroundColor(SirosTheme.onSurfaceVariant.opacity(0.7))
             }
-            Button(L10n.string("flow.cancelButton")) {
+            Button(localizedString("flow.cancelButton")) {
                 viewModel.cancelCurrentFlow()
             }
             .buttonStyle(.bordered)
@@ -287,13 +287,13 @@ struct ErrorView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 48))
                 .foregroundColor(SirosTheme.error)
-            Text(L10n.string("error.title"))
+            Text(localizedString("error.title"))
                 .font(.title2.bold())
             Text(message)
                 .font(.body)
                 .foregroundColor(SirosTheme.onSurfaceVariant)
                 .multilineTextAlignment(.center)
-            Button(L10n.string("error.retryButton")) {
+            Button(localizedString("error.retryButton")) {
                 viewModel.disconnect()
             }
             .buttonStyle(.borderedProminent)

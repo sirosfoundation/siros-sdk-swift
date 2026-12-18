@@ -66,7 +66,9 @@ jobs:
           - { name: MdocNfcHandoverFuzzer, dict: mdoc-cbor.dict }
           - { name: MdocCborFuzzer, dict: mdoc-cbor.dict }
           - { name: StrictJsonFuzzer, dict: dcapi.dict }
+          - { name: CredentialResponseJweFuzzer, dict: jwe.dict }
           - { name: DeviceRequestParserFuzzer, dict: mdoc-cbor.dict }
+          - { name: MdocCoseFuzzer, dict: mdoc-cbor.dict }
           - { name: WmpCodecFuzzer, dict: wmp-json.dict }
           - { name: SseEventParserFuzzer, dict: wmp-json.dict }
           - { name: DCAPIRequestParserFuzzer, dict: dcapi.dict }
@@ -119,6 +121,77 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fuzz-findings-${{ matrix.target.name }}-${{ github.run_id }}
+          path: |
+            FuzzTargets/FailCases/${{ matrix.target.name }}/
+            FuzzTargets/Corpus/${{ matrix.target.name }}/
+          if-no-files-found: warn
+          retention-days: 90
+
+  fuzz-linux:
+    name: fuzz (Linux, ${{ matrix.target.name }})
+    runs-on: ubuntu-24.04
+    container: swift:6.2
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The platform-independent credentials and transport targets. The
+        # Apple-only verifier, keystore and wallet harnesses stay in the macOS
+        # lane above.
+        target:
+          - { name: MdocCborFuzzer, dict: mdoc-cbor.dict }
+          - { name: StrictJsonFuzzer, dict: dcapi.dict }
+          - { name: CredentialResponseJweFuzzer, dict: jwe.dict }
+          - { name: WmpCodecFuzzer, dict: wmp-json.dict }
+          - { name: SseEventParserFuzzer, dict: wmp-json.dict }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the seed script's tools
+        run: apt-get update && apt-get install -y --no-install-recommends curl python3 ca-certificates unzip
+
+      - name: Seed SwiftPM's binary-target cache with curl
+        run: ./scripts/seed-swiftpm-artifacts.sh
+
+      - name: Resolve the fuzz budget (seconds)
+        id: budget
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "seconds=${{ inputs.seconds }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "seconds=900" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "schedule" ]]; then
+            echo "seconds=900" >> "$GITHUB_OUTPUT"
+          else
+            echo "seconds=45" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore the fuzz corpus
+        uses: actions/cache@v4
+        with:
+          path: FuzzTargets/Corpus/${{ matrix.target.name }}
+          key: fuzz-corpus-linux-${{ matrix.target.name }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-linux-${{ matrix.target.name }}-
+
+      - name: Build the fuzz target
+        run: swift build --package-path FuzzTargets -c debug --product ${{ matrix.target.name }} --sanitize=fuzzer --sanitize=address
+
+      - name: Fuzz
+        working-directory: FuzzTargets
+        run: |
+          .build/debug/${{ matrix.target.name }} \
+            -max_total_time=${{ steps.budget.outputs.seconds }} \
+            -dict=Dictionaries/${{ matrix.target.dict }} \
+            -artifact_prefix=FailCases/${{ matrix.target.name }}/ \
+            "Corpus/${{ matrix.target.name }}"
+
+      - name: Upload findings
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-findings-linux-${{ matrix.target.name }}-${{ github.run_id }}
           path: |
             FuzzTargets/FailCases/${{ matrix.target.name }}/
             FuzzTargets/Corpus/${{ matrix.target.name }}/

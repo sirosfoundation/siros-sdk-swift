@@ -1,6 +1,7 @@
 // Copyright 2026 SIROS Foundation. BSD 2-Clause License.
 
 import SwiftUI
+import UIKit
 import SirosWallet
 
 @main
@@ -22,16 +23,22 @@ struct SirosSampleApp: App {
         #endif
     }
 
+    private var statusBarStyle: UIStatusBarStyle {
+        viewModel.homeBrandHeaderVisible && !verifierViewModel.isPresented ? .lightContent : .default
+    }
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(viewModel)
-                .environmentObject(verifierViewModel)
-                .onOpenURL { url in
-                    viewModel.handleDeepLink(url)
-                }
-                .tint(SirosTheme.brand)
-                .preferredColorScheme(ThemeMode.fromStored(themeMode).colorScheme)
+            StatusBarContainer(style: statusBarStyle) {
+                ContentView()
+            }
+            .environmentObject(viewModel)
+            .environmentObject(verifierViewModel)
+            .onOpenURL { url in
+                viewModel.handleDeepLink(url)
+            }
+            .tint(SirosTheme.brand)
+            .preferredColorScheme(ThemeMode.fromStored(themeMode).colorScheme)
         }
     }
 }
