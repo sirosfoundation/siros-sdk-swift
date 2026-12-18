@@ -28,6 +28,14 @@ final class UniFFIPinBridgeTests: XCTestCase {
         }
     }
 
+    /// Structural attestation is not an EUCC evaluation; no scheme may be
+    /// fabricated for any tier (#260).
+    func testStructuralAttestationDoesNotClaimACertificationScheme() {
+        for level in [FfiCertificationLevel.unattested, .attestedSharedEnvironment, .attestedDedicatedHardware] {
+            XCTAssertEqual(UniFFISigner.certificationToSdk(level), .none)
+        }
+    }
+
     /// The algorithm argument required by the FFI sign calls comes from the
     /// exact key, never an ES256 literal (#330).
     func testSigningAlgorithmIsReadFromTheExactKey() throws {
