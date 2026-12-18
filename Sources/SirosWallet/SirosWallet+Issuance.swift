@@ -1213,8 +1213,12 @@ extension SirosWallet {
     ///   on `pendingPresentationLink`.
     @discardableResult
     public func startPresentation(requestUri: String) async throws -> Bool {
-        guard presentationLinkLedger.admit(requestUri) else { return false }
-        lock.lock(); pendingPresentationLink = requestUri; lock.unlock()
+        guard let attempt = presentationLinkLedger.admitAttempt(requestUri) else { return false }
+        lock.lock()
+        pendingPresentationLink = requestUri
+        pendingPresentationAttemptId = attempt
+        pendingPresentationFlowId = nil
+        lock.unlock()
         do {
             lock.lock(); let peer = wmpPeer; let engine = engineSession; lock.unlock()
             if let peer {
@@ -1224,11 +1228,20 @@ extension SirosWallet {
                 // request_uri (found on-device, the Kotlin twin: the engine
                 // treats that member as a URL to fetch and tried to fetch
                 // its own openid4vp:// deep link — siros-sdk-kotlin#394).
+                try requirePresentationAttempt(attempt)
+                let flowId = wmpNewFlowId()
+                lock.lock()
+                if pendingPresentationAttemptId == attempt { pendingPresentationFlowId = flowId }
+                lock.unlock()
                 _ = try await peer.startFlow(
                     flowType: OID4FlowTypes.oid4vp,
-                    flowId: wmpNewFlowId(),
+                    flowId: flowId,
                     params: openid4vpStartParams(requestUri)
                 )
+                // Cancellation invalidates the admission while the connection
+                // await was suspended. A resumed older attempt must not report
+                // (or dispatch a duplicate of) the newer one's presentation.
+                try requirePresentationAttempt(attempt)
                 return true
             }
             guard let engine else {
@@ -1239,6 +1252,7 @@ extension SirosWallet {
             } else {
                 try await ensureEngineConnected(engine)
             }
+            try requirePresentationAttempt(attempt)
             // Snapshot at flow start: a flag flip applies to the next flow only.
             let declare = snapshotTransactionDataEnablement()
             let dispatched: Bool
@@ -1255,13 +1269,27 @@ extension SirosWallet {
                 // throw from `send` itself (it is nonthrowing), so it is handled the same way as the `catch` below.
                 throw SirosError.wallet(message: "Not connected")
             }
+            try requirePresentationAttempt(attempt)
             return true
         } catch {
-            presentationLinkLedger.release(requestUri)
+            presentationLinkLedger.release(requestUri, attempt: attempt)
             lock.lock()
-            if pendingPresentationLink == requestUri { pendingPresentationLink = nil }
+            if pendingPresentationAttemptId == attempt {
+                pendingPresentationLink = nil
+                pendingPresentationAttemptId = nil
+                pendingPresentationFlowId = nil
+            }
             lock.unlock()
             throw error
+        }
+    }
+
+    /// An attempt remains dispatchable only while it still owns the pending
+    /// presentation slot. Cancellation replaces this ownership atomically.
+    private func requirePresentationAttempt(_ attempt: UUID) throws {
+        lock.lock(); defer { lock.unlock() }
+        guard pendingPresentationAttemptId == attempt, pendingPresentationLink != nil else {
+            throw CancellationError()
         }
     }
 }

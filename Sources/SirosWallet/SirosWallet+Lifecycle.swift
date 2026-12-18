@@ -110,7 +110,10 @@ extension SirosWallet {
         // this pointer - see `handleFlowComplete`/`handleFlowError`), so an immediate retry of the SAME request is
         // not held against the window for the rest of the minute.
         let cancelledPresentationLink = pendingPresentationLink
+        let cancelledPresentationAttempt = pendingPresentationAttemptId
         pendingPresentationLink = nil
+        pendingPresentationAttemptId = nil
+        pendingPresentationFlowId = nil
         var reset: WalletState?
         var cancelFlowId: String?
         if case .flowActive(let userId, let displayName, let flowId, _, _, let creds) = _state {
@@ -131,7 +134,9 @@ extension SirosWallet {
         engine?.invalidateBufferedRequests()
         resetIssuanceGuardsLocked()
         lock.unlock()
-        if let cancelledPresentationLink { presentationLinkLedger.release(cancelledPresentationLink) }
+        if let cancelledPresentationLink, let cancelledPresentationAttempt {
+            presentationLinkLedger.release(cancelledPresentationLink, attempt: cancelledPresentationAttempt)
+        }
         if let cancelFlowId {
             try? engine?.cancelFlow(flowId: cancelFlowId)
             // The flow is over for this wallet: marked ended, so a request for it still buffered on the legacy

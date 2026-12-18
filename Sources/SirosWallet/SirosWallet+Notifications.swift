@@ -25,6 +25,17 @@ func randomUint32Id() -> Int64 {
 
 // OID4VCI §10 credential lifecycle notification handling for the wallet facade.
 extension SirosWallet {
+    /// Clears a pending presentation only for the flow that owns it. Stale
+    /// terminal events must run after `flowAlreadyEnded`'s rejection and can
+    /// never clear a retry's pending link/admission.
+    func clearPendingPresentation(flowId: String) {
+        lock.lock(); defer { lock.unlock() }
+        guard pendingPresentationFlowId == flowId else { return }
+        pendingPresentationLink = nil
+        pendingPresentationAttemptId = nil
+        pendingPresentationFlowId = nil
+    }
+
     /// Handle a `flow_complete` message: persist the issued credentials and,
     /// for each credential that carries a `notification_id`, ask the backend to
     /// forward a `credential_accepted` notification to the issuer.
@@ -35,11 +46,6 @@ extension SirosWallet {
     /// crash the app. The backend authenticates the notification using ephemeral
     /// issuance state and never stores credential data.
     func handleFlowComplete(msg: FlowCompleteMessage) async {
-        // Any flow reaching its own terminal event (this one, or `handleFlowError`) gives up its claim on
-        // `pendingPresentationLink` WITHOUT releasing the ledger entry: a presentation that genuinely completed is
-        // still deduped against an issuer's page re-firing the same link, for the rest of the window. Only an
-        // explicit `cancelCurrentFlow()` releases it. A no-op when this completion is not a presentation's own.
-        lock.lock(); pendingPresentationLink = nil; lock.unlock()
         // The admission ticket is taken ONCE, before any await, and passed to
         // every credential save: a wipe that lands while the first credential
         // awaits its metadata refuses the whole batch. While a wipe has closed
@@ -48,6 +54,10 @@ extension SirosWallet {
         // A flow that already failed or was cancelled is not revived by a late completion (its key is gone, so the plain
         // path below would otherwise accept it as a successful plain issuance).
         if flowAlreadyEnded(msg.flowId) { return }
+        // Only NOW may this flow's own terminal event give up the pending
+        // pointer. Doing it before the stale check used to let cancelled A
+        // clear presentation B's link and strand B's admission.
+        clearPendingPresentation(flowId: msg.flowId)
         // Whether this wallet offered a response-encryption key for the flow, read before the flow's state is dropped.
         lock.lock(); let offeredKey = offeredResponseKeyFlows.contains(msg.flowId); lock.unlock()
         if offeredKey, msg.credentialResponseEncrypted != true {

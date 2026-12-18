@@ -204,6 +204,7 @@ extension SirosWallet {
             onError: { [weak self] flowId, code, message in
                 self?.resetIssuanceGuards()
                 self?.cancelTransactionTasks(flowId: flowId)
+                self?.clearPendingPresentation(flowId: flowId)
                 self?.eventListener?.onFlowError(flowId: flowId, errorMessage: "\(code ?? ""): \(message ?? "")", redirectUri: nil)
             },
             onShutdown: { [weak self] in
@@ -1410,10 +1411,10 @@ extension SirosWallet {
         pendingMatchResultsByFlow.removeValue(forKey: fid)
         consentRecordsByFlow.removeValue(forKey: fid)
         legacyFlowSnapshots.removeValue(forKey: fid)
-        // Gives up this flow's claim on `pendingPresentationLink` without releasing the ledger entry - see
-        // `handleFlowComplete`'s matching comment. A no-op when this error is not a presentation's own.
-        pendingPresentationLink = nil
         lock.unlock()
+        // Gives up only this flow's claim, never a retry's, without releasing
+        // the ledger entry (see handleFlowComplete).
+        clearPendingPresentation(flowId: fid)
         let redirectUri = msg.error.details?["redirect_uri"]?.stringValue
         // This one error's details name the credential the user is missing, so
         // they reach the app structured rather than only inside `message`.

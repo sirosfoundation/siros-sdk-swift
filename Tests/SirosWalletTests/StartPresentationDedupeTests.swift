@@ -11,6 +11,16 @@ import SirosCredentials
 /// an issuer's own web page can re-fire the same OpenID4VP request after it was already answered). The connect and
 /// send steps are replaced by test hooks (same pattern as `resumeAuthorization`'s own hooks), so this needs no live
 /// engine connection.
+private actor PresentationStartGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private(set) var entered = false
+    func wait() async {
+        entered = true
+        await withCheckedContinuation { continuation = $0 }
+    }
+    func release() { continuation?.resume(); continuation = nil }
+}
+
 final class StartPresentationDedupeTests: XCTestCase {
     private struct NotImplemented: Error {}
 
@@ -181,5 +191,55 @@ final class StartPresentationDedupeTests: XCTestCase {
 
         XCTAssertTrue(retried, "the undelivered dispatch did not hold the link against a retry")
         XCTAssertEqual(sent, [link])
+    }
+
+    /// #255 attempt identity: A is cancelled while connecting, B succeeds,
+    /// then A resumes. A neither dispatches nor releases B's admission.
+    func testACancelledStartCannotDispatchOrCleanUpTheRetry() async throws {
+        let w = wallet()
+        let link = "openid4vp://?client_id=x"
+        let gate = PresentationStartGate()
+        w.startPresentationConnectHook = { _ in await gate.wait() }
+        var sent: [String] = []
+        w.startPresentationSendHook = { sent.append($0); return true }
+
+        let a = Task { try await w.startPresentation(requestUri: link) }
+        for _ in 0..<200 where await !gate.entered { try await Task.sleep(nanoseconds: 10_000_000) }
+        w.cancelCurrentFlow()
+
+        // Retry B connects and dispatches immediately while A is still suspended.
+        w.startPresentationConnectHook = { _ in }
+        let b = try await w.startPresentation(requestUri: link)
+        XCTAssertTrue(b)
+        XCTAssertEqual(sent, [link])
+        await gate.release()
+        do {
+            _ = try await a.value
+            XCTFail("the cancelled A must not report a dispatched presentation")
+        } catch is CancellationError {}
+
+        XCTAssertEqual(sent, [link], "A never reached the send hook")
+        XCTAssertEqual(w.pendingPresentationLink, link, "A did not clear B's pending presentation")
+        let third = try await w.startPresentation(requestUri: link)
+        XCTAssertFalse(third, "A's cleanup did not release B's ledger admission")
+        XCTAssertEqual(sent, [link])
+    }
+
+    /// #255 ownership: cancelled A's late completion is rejected before it can
+    /// clear B's pending link, attempt or flow association.
+    func testALateCompletionForCancelledFlowLeavesTheNextPresentationAlone() async throws {
+        let w = wallet()
+        w.pendingPresentationLink = "openid4vp://?client_id=next"
+        w.pendingPresentationAttemptId = UUID()
+        w.pendingPresentationFlowId = "B"
+        w.cancelTransactionTasks(flowId: "A")
+        let attempt = w.pendingPresentationAttemptId
+        let completion = try JSONDecoder().decode(FlowCompleteMessage.self, from: Data(#"{"type":"flow_complete","flow_id":"A"}"#.utf8))
+
+        await w.handleFlowComplete(msg: completion)
+
+        XCTAssertEqual(w.pendingPresentationLink, "openid4vp://?client_id=next")
+        XCTAssertEqual(w.pendingPresentationAttemptId, attempt)
+        XCTAssertEqual(w.pendingPresentationFlowId, "B")
     }
 }

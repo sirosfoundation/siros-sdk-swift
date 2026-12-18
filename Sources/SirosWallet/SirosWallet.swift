@@ -603,6 +603,11 @@ public final class SirosWallet: @unchecked Sendable {
     /// (`handleFlowComplete`/`handleFlowError`) merely clears this pointer and leaves the ledger entry to expire
     /// normally (an issuer's page re-firing the SAME link after a completed presentation is still deduped).
     var pendingPresentationLink: String?
+    /// Attempt identity and engine-flow ownership for `pendingPresentationLink`.
+    /// A cancelled start can clean up only its own admission; a terminal frame
+    /// can clear the pointer only for the flow that owns it.
+    var pendingPresentationAttemptId: UUID?
+    var pendingPresentationFlowId: String?
     /// Test seams for `startPresentation`: replace the connect step and the final `engine.startPresentation` send. Nil in production.
     var startPresentationConnectHook: ((WalletEngineSession) async throws -> Void)?
     /// Returns whether the request was actually dispatched (mirrors `WalletEngineSession.startPresentation`'s own

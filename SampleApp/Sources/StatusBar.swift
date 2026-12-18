@@ -5,7 +5,7 @@ import UIKit
 
 /// A hosting controller with an explicitly updateable status-bar style.
 /// SwiftUI has no per-view status-bar modifier outside a navigation bar.
-private final class StatusBarHostingController<Content: View>: UIHostingController<Content> {
+final class StatusBarHostingController<Content: View>: UIHostingController<Content> {
     var style: UIStatusBarStyle = .default {
         didSet { setNeedsStatusBarAppearanceUpdate() }
     }

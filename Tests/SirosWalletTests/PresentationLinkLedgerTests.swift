@@ -70,6 +70,21 @@ final class PresentationLinkLedgerTests: XCTestCase {
         XCTAssertTrue(ledger.admit("b"), "b was evicted (its stale position made it look newer than it was) - an immediate duplicate would otherwise have started a second flow")
     }
 
+    /// #255: cleanup for cancelled attempt A cannot release retry B's
+    /// admission for the same link.
+    func testReleasingAnOldAttemptDoesNotReleaseTheRetry() {
+        let ledger = PresentationLinkLedger()
+        let a = ledger.admitAttempt("openid4vp://?client_id=x")
+        XCTAssertNotNil(a)
+        ledger.release("openid4vp://?client_id=x")
+        let b = ledger.admitAttempt("openid4vp://?client_id=x")
+        XCTAssertNotNil(b)
+        ledger.release("openid4vp://?client_id=x", attempt: a!)
+        XCTAssertFalse(ledger.admit("openid4vp://?client_id=x"), "B still owns the live admission")
+        ledger.release("openid4vp://?client_id=x", attempt: b!)
+        XCTAssertTrue(ledger.admit("openid4vp://?client_id=x"), "only B's own cleanup releases it")
+    }
+
     func testReleaseAllForgetsEveryLink() {
         let ledger = PresentationLinkLedger()
         _ = ledger.admit("a")
