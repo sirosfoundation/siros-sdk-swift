@@ -10,7 +10,7 @@ import CryptoKit
 
 /// A configurable `Signer` test double, mirroring the Kotlin test suite's
 /// MockK-based `createMockSigner()`.
-private final class MockSigner: Signer, @unchecked Sendable {
+private final class MockSigner: SoftkeyContainerSigner, @unchecked Sendable {
     var generatedKeyIds: [String] = []
     var securityPropertiesResult: Result<SignerSecurityProperties, Error> = .success(
         SignerSecurityProperties(keyStorage: ["hardware"], userAuthentication: ["pin"])
@@ -24,6 +24,18 @@ private final class MockSigner: Signer, @unchecked Sendable {
 
     private var keyCounter = 0
     private let realKey = P256.Signing.PrivateKey()
+    var softkeyContainer = Data("opaque-softkey-container".utf8)
+    private(set) var softkeyExportCount = 0
+    private(set) var importedSoftkeyContainers: [Data] = []
+
+    func exportSoftkeyContainer() throws -> Data {
+        softkeyExportCount += 1
+        return softkeyContainer
+    }
+
+    func importSoftkeyContainer(_ container: Data) throws {
+        importedSoftkeyContainers.append(container)
+    }
 
     func generateKey(algorithm: String) async throws -> String {
         keyCounter += 1
@@ -161,6 +173,19 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         }
         let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
         XCTAssertEqual(entries["mainKey"], "AA")
+    }
+
+    func testSoftkeyContainerRoundTripsThroughPrfProtectedPersistence() async throws {
+        let signer = MockSigner()
+        let adapter = try await unlockedAdapter(signer)
+
+        let exported = try await adapter.exportEncryptedContainer()
+        XCTAssertEqual(signer.softkeyExportCount, 1)
+
+        let restoredSigner = MockSigner()
+        let restored = WscdKeystoreAdapter(signer: restoredSigner)
+        try await restored.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
+        XCTAssertEqual(restoredSigner.importedSoftkeyContainers, [signer.softkeyContainer])
     }
 
     // MARK: - generateKeyAttestation

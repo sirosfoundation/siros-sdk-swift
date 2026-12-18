@@ -394,8 +394,12 @@ public final class SirosWallet: @unchecked Sendable {
         guard let adapter = keystore as? WscdKeystoreAdapter else {
             throw KeystoreError.invalidParameter("WSCD state keys require a WscdKeystoreAdapter")
         }
+        let generation = currentAccountGeneration()
         let stateKey = try await adapter.getOrCreateWscdStateKey()
-        try await persistAndSyncKeystoreOrThrow()
+        try await persistAndSyncKeystoreOrThrow(generation: generation)
+        guard currentAccountGeneration() == generation else {
+            throw TransactionLogError("the account changed while the WSCD state key was being persisted")
+        }
         return stateKey
         #else
         throw KeystoreError.invalidParameter("WSCD state keys are unavailable on this platform")

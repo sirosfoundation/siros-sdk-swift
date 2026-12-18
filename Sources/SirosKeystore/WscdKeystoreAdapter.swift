@@ -24,40 +24,6 @@ public struct TransactionDataItem: Sendable {
     }
 }
 
-private actor WscdStateKeyStore {
-    private static let namespace = "org.siros.wscd"
-    private static let entry = "mainKey"
-    private let keystore: JweKeystore
-
-    init(keystore: JweKeystore) {
-        self.keystore = keystore
-    }
-
-    /// The account-owned key for v0.16 sealed plugin state. The actor makes
-    /// the read-generate-write sequence atomic, including across suspension.
-    func getOrCreate() async throws -> Data {
-        let entries = await keystore.extensionEntries(namespace: Self.namespace)
-        if let encoded = entries[Self.entry] {
-            var base64 = encoded
-                .replacingOccurrences(of: "-", with: "+")
-                .replacingOccurrences(of: "_", with: "/")
-            base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
-            guard let key = Data(base64Encoded: base64), key.count == 32 else {
-                throw KeystoreError.invalidParameter("Stored WSCD state key must be exactly 32 bytes of base64url")
-            }
-            return key
-        }
-
-        let key = Data((0..<32).map { _ in UInt8.random(in: UInt8.min...UInt8.max) })
-        let encoded = key.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        try await keystore.setExtensionEntry(namespace: Self.namespace, key: Self.entry, value: encoded)
-        return key
-    }
-}
-
 /// Adapts a `Signer` (e.g. backed by WSCD/UniFFI bindings) into the
 /// full `KeystoreManager` protocol expected by `SirosWallet`.
 ///
@@ -90,13 +56,10 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     /// round-trip through backend sync for a WSCD-backed wallet, rather than
     /// only existing in this process's memory.
     ///
-    /// Unlike Kotlin's `WscdKeystoreAdapter`, this adapter's `Signer`
-    /// protocol has no `exportPrivateKeypairs`/`importPrivateKeypairs`
-    /// precedent yet, so a "softkey" plugin's own private key material isn't
-    /// folded into `credentialsKeystore.keys` here - a known gap, not
-    /// introduced by this change.
+    /// Softkey private material is folded into this same PRF-protected
+    /// container as an opaque, base64url-encoded WSCD container. Hardware and
+    /// remote-HSM keys stay in their own plugins and are never exported.
     private let credentialsKeystore: JweKeystore
-    private let wscdStateKeyStore: WscdStateKeyStore
 
     /// Admits key creation only while no erase is under way; see `KeyOperationGate`.
     private let keyGate = KeyOperationGate()
@@ -139,7 +102,6 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     public init(signer: Signer, profile: InteropProfile = .default, assuranceScheme: Iso18045AssuranceScheme = .default) {
         let credentialsKeystore = JweKeystore()
         self.credentialsKeystore = credentialsKeystore
-        self.wscdStateKeyStore = WscdStateKeyStore(keystore: credentialsKeystore)
         self.signer = signer
         self.profile = profile
         self.assuranceScheme = assuranceScheme
@@ -149,7 +111,47 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     /// once in the PRF-protected, privatedata-synced extensions container.
     /// Malformed stored keys fail closed and are never replaced or logged.
     public func getOrCreateWscdStateKey() async throws -> Data {
-        try await wscdStateKeyStore.getOrCreate()
+        try credentialsKeystore.getOrCreateWscdStateKey()
+    }
+
+    private static let softkeyNamespace = "org.siros.wscd.softkey"
+    private static let softkeyEntry = "container"
+
+    /// Fold the current softkey container into the PRF-protected container
+    /// before every export. The conditional write refuses an account switch
+    /// between the synchronous WSCD export and container insertion.
+    private func persistSoftkeyContainer() async throws {
+        guard let softkey = signer as? SoftkeyContainerSigner else { return }
+        let generation = await credentialsKeystore.extensionStoreGeneration()
+        let container = try softkey.exportSoftkeyContainer()
+        let encoded = container.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        guard try await credentialsKeystore.setExtensionEntry(
+            namespace: Self.softkeyNamespace,
+            key: Self.softkeyEntry,
+            value: encoded,
+            ifCurrent: generation
+        ) else {
+            throw KeystoreError.invalidParameter("The account changed while softkey state was being exported")
+        }
+    }
+
+    /// Restore softkey private material only after the PRF container has been
+    /// unlocked successfully. Malformed or wrong-account state fails closed.
+    private func restoreSoftkeyContainer() async throws {
+        guard let softkey = signer as? SoftkeyContainerSigner else { return }
+        let entries = await credentialsKeystore.extensionEntries(namespace: Self.softkeyNamespace)
+        guard let encoded = entries[Self.softkeyEntry] else { return }
+        var base64 = encoded
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        guard let container = Data(base64Encoded: base64) else {
+            throw KeystoreError.invalidParameter("Stored softkey container is not valid base64url")
+        }
+        try softkey.importSoftkeyContainer(container)
     }
 
     // MARK: - WscdManager conformance
@@ -241,6 +243,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
             hkdfSalt: hkdfSalt,
             hkdfInfo: hkdfInfo
         )
+        try await restoreSoftkeyContainer()
     }
 
     /// See `KeystoreManager.unlock(prfOutput:encryptedContainer:hkdfSalt:hkdfInfo:prfSalt:)`.
@@ -261,6 +264,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
             hkdfInfo: hkdfInfo,
             prfSalt: prfSalt
         )
+        try await restoreSoftkeyContainer()
     }
 
     public func lock() {
@@ -937,7 +941,10 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         // credentials, presentation records, and S.wscdCredentials ARE
         // PRF-protected and backend-synced via credentialsKeystore (see its
         // doc comment), exactly like a plain JweKeystore-backed wallet.
-        try await credentialsKeystore.exportEncryptedContainer()
+        // Softkey material is folded in first, so every persisted/synced
+        // container carries the signing keys its credentials reference.
+        try await persistSoftkeyContainer()
+        return try await credentialsKeystore.exportEncryptedContainer()
     }
 
     public func listKeys() -> [KeyInfo] {

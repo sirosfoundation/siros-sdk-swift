@@ -810,6 +810,38 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
 
     // MARK: - ExtensionStore
 
+    /// Atomically read or create the account's WSCD v0.16 plugin-state key.
+    /// Keeping lookup, validation and insertion under this keystore's mutex is
+    /// essential: actors are reentrant at await, so separate extension reads
+    /// and writes could generate two keys or cross an account switch.
+    func getOrCreateWscdStateKey() throws -> Data {
+        mutex.lock()
+        defer { mutex.unlock() }
+        try requireUnlocked()
+        try requireRewritable()
+        let namespace = "org.siros.wscd"
+        let entry = "mainKey"
+        if let encoded = extensions[namespace]?[entry] {
+            var base64 = encoded
+                .replacingOccurrences(of: "-", with: "+")
+                .replacingOccurrences(of: "_", with: "/")
+            base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+            guard let key = Data(base64Encoded: base64), key.count == 32 else {
+                throw KeystoreError.invalidParameter("Stored WSCD state key must be exactly 32 bytes of base64url")
+            }
+            return key
+        }
+
+        let key = Data((0..<32).map { _ in UInt8.random(in: UInt8.min...UInt8.max) })
+        let encoded = key.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        extensions[namespace, default: [:]][entry] = encoded
+        pendingExtensionEvents.append(PendingExtensionEvent(namespace: namespace, key: entry, value: encoded))
+        return key
+    }
+
     /// One namespace's entries - privatedata-spec §6.1 `S.extensions`.
     ///
     /// Returns an empty dictionary for a namespace this container does not

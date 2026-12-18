@@ -570,9 +570,8 @@ extension SirosWallet {
 
     /// The throwing counterpart used when a caller must not receive a secret
     /// until the container protecting it has actually been persisted/synced.
-    func persistAndSyncKeystoreOrThrow() async throws {
+    func persistAndSyncKeystoreOrThrow(generation: Int) async throws {
         guard keystore.isUnlocked else { throw KeystoreError.locked }
-        let generation = currentAccountGeneration()
         try await keystoreContainerLock.withLock {
             try await exportAndSyncKeystore(generation: generation)
         }

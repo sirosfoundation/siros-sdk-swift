@@ -96,7 +96,8 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
         let stateKey = Data((0..<32).map { UInt8($0) })
         let sealedState = try signer.exportAppleSecureEnclaveState(stateKey: stateKey)
         try signer.registerAppleSecureEnclavePluginWithState(backend: backend, state: sealedState, stateKey: stateKey)
-        XCTAssertEqual(try await signer.sign(keyId: kid, data: Data("restored".utf8)).prefix(8), Data("restored".utf8))
+        let restoredSignature = try await signer.sign(keyId: kid, data: Data("restored".utf8))
+        XCTAssertEqual(restoredSignature.prefix(8), Data("restored".utf8))
 
         // A key that never existed must fail, not silently succeed.
         do {

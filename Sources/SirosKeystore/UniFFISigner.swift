@@ -1070,7 +1070,7 @@ final class SecureEnclaveCallbackBridge: FfiSecureEnclaveCallback, @unchecked Se
 
 // MARK: - WSCD manager conformance
 
-extension UniFFISigner: WscdManager {}
+extension UniFFISigner: WscdManager, SoftkeyContainerSigner {}
 
 // MARK: - Lifecycle conformance
 
