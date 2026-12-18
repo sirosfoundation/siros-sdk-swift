@@ -4,11 +4,11 @@ import SwiftUI
 import UIKit
 
 /// SIROS brand theme colors — adaptive for light and dark mode.
-/// Light mode values match wallet-frontend branding/default/theme.json.
-/// Dark mode values are derived from the same palette with inverted surfaces.
+/// The mobile landing/navigation design supplies the brand and wallet-screen
+/// colors. Adaptive surfaces retain the existing light/dark behavior.
 enum SirosTheme {
-    // Brand palette (same in both modes)
-    static let brand = Color(red: 0.106, green: 0.271, blue: 0.529)           // #1B4587
+    // Brand palette (the new mobile design's #1B4A8F and its supporting tones)
+    static let brand = Color(red: 0.106, green: 0.290, blue: 0.561)           // #1B4A8F
     static let brandLight = Color(red: 0.239, green: 0.400, blue: 0.655)      // #3D66A7
     static let brandLighter = Color(red: 0.490, green: 0.573, blue: 0.706)    // #7D92B4
     static let brandDark = Color(red: 0.243, green: 0.376, blue: 0.596)       // #3E6098
@@ -59,17 +59,19 @@ enum SirosTheme {
     /// Highlight of the current row in the menu (#E0E1E4).
     static let menuHighlight = adaptive(light: 0xE0E1E4, dark: 0x2A3244)
     /// Brand-coloured text and icons on a page background.
-    static let brandOnPage = adaptive(light: 0x1B4587, dark: 0x7D92B4)
-    /// The attention amber of Home's banner (#F9A917).
-    static let attention = Color(red: 0.976, green: 0.663, blue: 0.090)
-    /// The Scan QR button at the centre of the bottom bar: black with a white
-    /// mark, inverted in the dark theme.
-    static let scanButton = adaptive(light: 0x000000, dark: 0xEEF0F3)
-    static let onScanButton = adaptive(light: 0xFFFFFF, dark: 0x0C0E11)
+    static let brandOnPage = adaptive(light: 0x1B4A8F, dark: 0x9DB8EC)
+    /// Amber icon, banner and text from the new mobile design.
+    static let attention = Color(red: 0.961, green: 0.757, blue: 0.298) // #F5C14C
+    static let attentionSurface = Color(red: 1, green: 0.831, blue: 0.475) // #FFD479
+    static let attentionInk = Color(red: 0.090, green: 0.125, blue: 0.200) // #172033
+    static let credentialPlaceholder = Color(red: 0.863, green: 0.937, blue: 0.937) // #DCEFEF
+    /// The Scan QR button at the centre of the white bottom bar.
+    static let scanButton = Color(red: 0.106, green: 0.290, blue: 0.561) // #1B4A8F
+    static let onScanButton = Color.white
 
     /// Horizontal page margin and corner radius shared by the designed screens.
     static let screenMargin: CGFloat = 24
-    static let cardCorner: CGFloat = 8
+    static let cardCorner: CGFloat = 16
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in

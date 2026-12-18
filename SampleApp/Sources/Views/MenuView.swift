@@ -2,63 +2,77 @@
 
 import SwiftUI
 
-/// The wallet's menu: every destination in one list, Logout set apart below
-/// a rule, and the attribution line at the foot. The row of the screen the
-/// menu was opened from is highlighted.
-///
-/// "Verify a credential" opens the sample app's mdoc reader. It is this
-/// app's own addition to the designed list, which describes the holder side
-/// only.
+/// The new mobile navigation design on the brand-blue page. The designed
+/// destinations are supplemented by the sample's existing groups and verifier
+/// entries so no functionality is lost. FAQ opens SIROS's resources page.
 struct MenuView: View {
     @EnvironmentObject var viewModel: WalletViewModel
     @EnvironmentObject var verifierViewModel: VerifierViewModel
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                row(.manageCredentials, "wallet.pass", localizedString("home.manageCredentials"))
-                row(.shareInPerson, "person.2", localizedString("home.shareInPerson"))
-                row(.history, "clock.arrow.circlepath", localizedString("menu.history"))
-                row(.wmpEndpoints, "person.3", localizedString("menu.groups"))
-                row(.addCredentials, "plus.circle", localizedString("credentials.addTitle"))
-                row(.settings, "gearshape", localizedString("nav.settings"))
-                row(.about, "info.circle", localizedString("menu.about"))
-                row(.verify, "checkmark.shield", localizedString("menu.verify"))
-                rule.padding(.vertical, 20)
-                row(.logout, "rectangle.portrait.and.arrow.right", localizedString("menu.logout"))
-                rule.padding(.top, 40)
-                Text(localizedString("menu.poweredBy"))
-                    .font(.body.weight(.medium))
-                    .foregroundColor(SirosTheme.ink)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 20)
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: { viewModel.go(.home) }) {
+                Image(systemName: "arrow.left")
+                    .font(.title3)
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .padding(.horizontal, SirosTheme.screenMargin)
-            .padding(.top, 20)
+            .buttonStyle(.plain)
+            .accessibilityLabel(localizedString("nav.back"))
+            .accessibilityIdentifier("menu-back")
+            .padding(.top, 8)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    row(.manageCredentials, "wallet.pass", localizedString("home.manageCredentials"))
+                    row(.shareInPerson, "person.2", localizedString("home.shareInPerson"))
+                    row(.history, "clock.arrow.circlepath", localizedString("menu.history"))
+                    row(.addCredentials, "plus.circle", localizedString("credentials.addTitle"))
+                    row(.wmpEndpoints, "person.3", localizedString("menu.groups"))
+                    row(.settings, "gearshape", localizedString("nav.settings"))
+                    row(.about, "info.circle", localizedString("menu.about"))
+                    row(.faq, "questionmark.circle", localizedString("menu.faq"))
+                    row(.verify, "checkmark.shield", localizedString("menu.verify"))
+                    rule.padding(.top, 16).padding(.bottom, 8)
+                    row(.logout, "rectangle.portrait.and.arrow.right", localizedString("menu.logout"))
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            }
+
+            rule
+            Text(localizedString("menu.poweredBy"))
+                .font(.body.weight(.medium))
+                .foregroundColor(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 20)
         }
-        .background(SirosTheme.screenBackground)
+        .padding(.horizontal, SirosTheme.screenMargin)
+        .background(SirosTheme.brand)
     }
 
     private var rule: some View {
-        Rectangle().fill(SirosTheme.hairline).frame(height: 1)
+        Rectangle().fill(Color.white.opacity(0.35)).frame(height: 1)
     }
 
     private func row(_ item: MenuItem, _ systemImage: String, _ label: String) -> some View {
-        Button(action: { select(item) }) {
+        let selected = viewModel.menuOrigin == item
+        return Button(action: { select(item) }) {
             HStack(spacing: 10) {
                 Image(systemName: systemImage)
                     .font(.system(size: 20))
                     .frame(width: 24)
-                Text(label)
-                    .font(.body.weight(.medium))
+                Text(label).font(.body.weight(.medium))
                 Spacer()
             }
-            .foregroundColor(SirosTheme.ink)
+            .foregroundColor(selected ? SirosTheme.brandOnPage : .white)
             .padding(.horizontal, 12)
             .padding(.vertical, 14)
             .background(
                 RoundedRectangle(cornerRadius: SirosTheme.cardCorner)
-                    .fill(viewModel.menuOrigin == item ? SirosTheme.menuHighlight : Color.clear)
+                    .fill(selected ? Color.white : Color.clear)
             )
             .contentShape(Rectangle())
         }
@@ -69,6 +83,16 @@ struct MenuView: View {
 
     private func select(_ item: MenuItem) {
         switch item {
+        case .manageCredentials, .shareInPerson, .history, .wmpEndpoints, .addCredentials, .settings, .about:
+            selectDestination(item)
+        case .verify: verifierViewModel.open()
+        case .logout: viewModel.disconnect()
+        case .faq: openFaq()
+        }
+    }
+
+    private func selectDestination(_ item: MenuItem) {
+        switch item {
         case .manageCredentials: viewModel.openManageCredentials(needsAttentionOnly: false)
         case .shareInPerson: viewModel.go(.share)
         case .history: viewModel.openHistory()
@@ -76,8 +100,11 @@ struct MenuView: View {
         case .addCredentials: viewModel.openAddCredential()
         case .settings: viewModel.go(.settings)
         case .about: viewModel.go(.about)
-        case .verify: verifierViewModel.open()
-        case .logout: viewModel.disconnect()
+        default: break
         }
+    }
+
+    private func openFaq() {
+        if let url = URL(string: "https://siros.org/resources") { openURL(url) }
     }
 }

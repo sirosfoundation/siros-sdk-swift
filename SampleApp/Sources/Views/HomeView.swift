@@ -3,18 +3,9 @@
 import SwiftUI
 import SirosCredentials
 
-/// The wallet's landing screen: a brand-blue hero greeting the user, a banner
-/// when credentials need attention, and the two things a wallet is for -
-/// manage what you hold, and share it with someone in front of you. Scanning
-/// a QR code is the centre button of the bottom bar on every screen, so it
-/// has no tile here.
-///
-/// The banner counts the credentials that cannot currently be used (see
-/// `CredentialWithInstances.needsAttention`) and opens Manage credentials on
-/// that filter. A dismissible card leads to Add Credentials. A second card
-/// offers the Photo ID scan directly when `viewModel.showPhotoIdOnboarding`
-/// is on (a sample-app setting - see `WalletViewModel+PhotoIdOnboarding.swift`)
-/// and the wallet doesn't already hold that credential.
+/// The new mobile landing design: a brand-blue page with a white "Hello",
+/// an amber attention banner, two white action cards and the dismissible Add
+/// Credentials row. All existing issuance and presentation callbacks remain.
 struct HomeView: View {
     @EnvironmentObject var viewModel: WalletViewModel
 
@@ -27,62 +18,49 @@ struct HomeView: View {
         .count
     }
 
-    private var greeting: String {
-        if let name = viewModel.displayName, !name.isEmpty {
-            return localizedString("home.welcomeBackName", name)
-        }
-        return localizedString("home.welcomeBack")
-    }
-
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                hero
+            VStack(alignment: .leading, spacing: 28) {
+                Text(localizedString("home.welcomeBack"))
+                    .font(.title.bold())
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if attentionCount > 0 { attentionBanner }
                 tiles
                 prompts
             }
+            .padding(.horizontal, SirosTheme.screenMargin)
+            .padding(.top, 28)
+            .padding(.bottom, 32)
         }
-        .background(SirosTheme.screenBackground)
-    }
-
-    private var hero: some View {
-        let count = attentionCount
-        return VStack(alignment: .leading, spacing: 28) {
-            Text(greeting)
-                .font(.title.weight(.medium))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if count > 0 {
-                Button(action: { viewModel.openManageCredentials(needsAttentionOnly: true) }) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.system(size: 30))
-                            .foregroundColor(SirosTheme.attention)
-                        Text(count == 1 ? localizedString("home.attentionOne") : localizedString("home.attentionOther", count))
-                            .font(.body.weight(.semibold))
-                            .foregroundColor(SirosTheme.brandOnPage)
-                            .multilineTextAlignment(.leading)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right")
-                            .font(.title3)
-                            .foregroundColor(SirosTheme.brandOnPage)
-                    }
-                    .walletCard(padding: 14)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("home-attention")
-            }
-        }
-        .padding(.horizontal, SirosTheme.screenMargin)
-        .padding(.vertical, 28)
         .background(SirosTheme.brand)
     }
 
-    /// The hero ends halfway down the two tiles, which straddle its edge.
+    private var attentionBanner: some View {
+        Button(action: { viewModel.openManageCredentials(needsAttentionOnly: true) }) {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 28))
+                    .foregroundColor(SirosTheme.attentionInk)
+                Text(attentionCount == 1 ? localizedString("home.attentionOne") : localizedString("home.attentionOther", attentionCount))
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(SirosTheme.attentionInk)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.title3)
+                    .foregroundColor(SirosTheme.attentionInk)
+            }
+            .walletCard(fill: SirosTheme.attentionSurface, padding: 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home-attention")
+    }
+
     private var tiles: some View {
-        HStack(spacing: 32) {
-            // "nav-tab-credentials" is the hook the credential-stack UI tests
-            // use to reach the credential list from Home.
+        HStack(spacing: 16) {
+            // "nav-tab-credentials" is the credential-stack UI tests' hook.
             tile("wallet.pass", localizedString("home.manageCredentials"), "nav-tab-credentials") {
                 viewModel.openManageCredentials(needsAttentionOnly: false)
             }
@@ -90,13 +68,6 @@ struct HomeView: View {
                 viewModel.go(.share)
             }
         }
-        .padding(.horizontal, SirosTheme.screenMargin)
-        .background(
-            VStack(spacing: 0) {
-                SirosTheme.brand
-                Color.clear
-            }
-        )
     }
 
     private func tile(_ systemImage: String, _ label: String, _ identifier: String, action: @escaping () -> Void) -> some View {
@@ -107,11 +78,11 @@ struct HomeView: View {
                     .foregroundColor(SirosTheme.brandOnPage)
                 Text(label)
                     .font(.body.weight(.medium))
-                    .foregroundColor(SirosTheme.ink)
+                    .foregroundColor(SirosTheme.attentionInk)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity, minHeight: 148)
-            .walletCard()
+            .frame(maxWidth: .infinity, minHeight: 140)
+            .walletCard(fill: .white)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
@@ -130,23 +101,41 @@ struct HomeView: View {
                 )
             }
             if !viewModel.addCredentialsPromptDismissed {
-                HomePromptCard(
-                    systemImage: "plus.circle",
-                    title: localizedString("credentials.addTitle"),
-                    text: localizedString("home.addCredentialsText"),
-                    actionLabel: localizedString("home.promptGetStarted"),
-                    action: { viewModel.openAddCredential() },
-                    onDismiss: { viewModel.addCredentialsPromptDismissed = true }
-                )
+                HStack(spacing: 12) {
+                    Button(action: { viewModel.openAddCredential() }) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "plus.circle")
+                                .font(.system(size: 28))
+                                .foregroundColor(SirosTheme.brandOnPage)
+                            Text(localizedString("home.promptGetStarted"))
+                                .font(.body.weight(.medium))
+                                .foregroundColor(SirosTheme.attentionInk)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Button(action: { viewModel.addCredentialsPromptDismissed = true }) {
+                        Image(systemName: "xmark")
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(SirosTheme.attentionInk)
+                            .frame(width: 32, height: 40)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(localizedString("common.dismiss"))
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: SirosTheme.cardCorner).fill(Color.white))
+                .overlay(RoundedRectangle(cornerRadius: SirosTheme.cardCorner).stroke(SirosTheme.hairline, lineWidth: 1))
             }
         }
-        .padding(.horizontal, SirosTheme.screenMargin)
-        .padding(.vertical, 32)
     }
 }
 
-/// A prompt card: grey icon tile, a title, a sentence and an underlined
-/// action; `onDismiss` adds the close cross.
+/// Photo ID keeps its richer onboarding prompt alongside the landing actions.
 private struct HomePromptCard: View {
     let systemImage: String
     let title: String
@@ -160,21 +149,16 @@ private struct HomePromptCard: View {
             Button(action: action) {
                 HStack(alignment: .center, spacing: 16) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 4).fill(SirosTheme.promptTile)
+                        RoundedRectangle(cornerRadius: 8).fill(SirosTheme.promptTile)
                         Image(systemName: systemImage)
                             .font(.system(size: 30))
                             .foregroundColor(SirosTheme.brandOnPage)
                     }
                     .frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.body.weight(.semibold))
-                        Text(text)
-                            .font(.subheadline)
-                            .multilineTextAlignment(.leading)
-                        Text(actionLabel)
-                            .font(.subheadline.weight(.medium))
-                            .underline()
+                        Text(title).font(.body.weight(.semibold))
+                        Text(text).font(.subheadline).multilineTextAlignment(.leading)
+                        Text(actionLabel).font(.subheadline.weight(.medium)).underline()
                     }
                     .foregroundColor(SirosTheme.ink)
                     Spacer(minLength: 0)
@@ -192,6 +176,6 @@ private struct HomePromptCard: View {
                 .accessibilityLabel(localizedString("common.dismiss"))
             }
         }
-        .walletCard(padding: 12)
+        .walletCard(fill: .white, padding: 12)
     }
 }

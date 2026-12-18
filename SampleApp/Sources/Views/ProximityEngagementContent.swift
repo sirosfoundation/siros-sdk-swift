@@ -112,6 +112,7 @@ struct ProximityEngagementContent: View {
             .padding(.horizontal, SirosTheme.screenMargin)
             .padding(.vertical, 24)
         }
+        .background(SirosTheme.brand)
     }
 
     private func errorView(_ message: String) -> some View {
