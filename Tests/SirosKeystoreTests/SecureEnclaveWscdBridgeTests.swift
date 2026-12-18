@@ -11,6 +11,7 @@ import XCTest
 #if os(iOS)
 import siros_wscd_managerFFI
 import LocalAuthentication
+import CryptoKit
 
 final class SecureEnclaveWscdBridgeTests: XCTestCase {
 
@@ -24,11 +25,20 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
         func generateKey(keyTag: String) throws -> (x: Data, y: Data) {
             if let failWith { throw failWith }
             lock.lock(); defer { lock.unlock() }
-            // Deterministic but distinct fake coordinates - this test never
-            // verifies a signature cryptographically, only that the right
-            // bytes made it end to end through Rust and back.
-            let pair = (x: Data(repeating: UInt8(keys.count), count: 32), y: Data(repeating: UInt8(keys.count + 1), count: 32))
+            // v0.16 restore validates the public point. Use a real P-256
+            // public key rather than synthetic coordinates that Rust rejects.
+            let raw = P256.Signing.PrivateKey().publicKey.rawRepresentation
+            let pair = (x: raw.prefix(32), y: raw.suffix(32))
             keys[keyTag] = pair
+            return pair
+        }
+
+        func publicKey(keyTag: String) throws -> (x: Data, y: Data) {
+            if let failWith { throw failWith }
+            lock.lock(); defer { lock.unlock() }
+            guard let pair = keys[keyTag] else {
+                throw SecureEnclaveKeystoreError.keyNotFound(keyTag)
+            }
             return pair
         }
 
@@ -42,6 +52,9 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
             // to prove the right bytes reached the callback.
             var out = Data(count: 64)
             out.replaceSubrange(0..<min(data.count, 64), with: data.prefix(64))
+            // v0.16 validates the signature shape: r and s must be nonzero.
+            out[31] = 1
+            out[63] = 1
             return out
         }
 
@@ -66,7 +79,7 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
     }
 
     private func signer(_ backend: SecureEnclaveKeystoreBackend) throws -> UniFFISigner {
-        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "apple-se", softkeyKeysFile: ""))
+        let signer = try UniFFISigner(config: FfiWscdConfig(defaultPlugin: "apple-se", softkeyKeysFile: "", allowPlaintextSoftkeyFile: false))
         try signer.registerAppleSecureEnclavePlugin(backend: backend)
         return signer
     }
@@ -81,6 +94,14 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
         let signature = try await signer.sign(keyId: kid, data: Data("hello".utf8))
         XCTAssertEqual(signature.prefix(5), Data("hello".utf8))
         XCTAssertEqual(backend.keyCount, 1, "sanity: exactly the one generated key should be live in the backend")
+
+        // v0.16 sealed state: export and restore with the same caller-owned
+        // key, then prove the reconstructed public-key callback keeps signing.
+        let stateKey = Data((0..<32).map { UInt8($0) })
+        let sealedState = try signer.exportAppleSecureEnclaveState(stateKey: stateKey)
+        try signer.registerAppleSecureEnclavePluginWithState(backend: backend, state: sealedState, stateKey: stateKey)
+        let restoredSignature = try await signer.sign(keyId: kid, data: Data("restored".utf8))
+        XCTAssertEqual(restoredSignature.prefix(8), Data("restored".utf8))
 
         // A key that never existed must fail, not silently succeed.
         do {

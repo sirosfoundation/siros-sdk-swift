@@ -10,6 +10,14 @@ extension JweKeystore {
         return unlockToken
     }
 
+    /// The account-stable WSCD v0.16 plugin-state key. Deriving it from the
+    /// permanent container key avoids cross-device initialization races: no
+    /// random value needs to be synchronized before either device can seal or
+    /// restore state, and account switches naturally select another key.
+    func wscdStateKey() throws -> Data {
+        try deriveSecret(info: Data("org.siros.wscd/plugin-state/v1".utf8), outputByteCount: 32)
+    }
+
     public func setExtensionEntry(namespace: String, key: String, value: String, ifCurrent generation: UUID) async throws -> Bool {
         mutex.lock()
         defer { mutex.unlock() }

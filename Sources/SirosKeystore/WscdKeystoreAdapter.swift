@@ -56,12 +56,11 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     /// round-trip through backend sync for a WSCD-backed wallet, rather than
     /// only existing in this process's memory.
     ///
-    /// Unlike Kotlin's `WscdKeystoreAdapter`, this adapter's `Signer`
-    /// protocol has no `exportPrivateKeypairs`/`importPrivateKeypairs`
-    /// precedent yet, so a "softkey" plugin's own private key material isn't
-    /// folded into `credentialsKeystore.keys` here - a known gap, not
-    /// introduced by this change.
-    private let credentialsKeystore = JweKeystore()
+    /// Hardware and remote-HSM keys stay in their own plugins and are never
+    /// exported. Softkey durability is deliberately host-owned; this adapter
+    /// does not synchronize a whole-plugin private-key snapshot through LWW
+    /// privatedata entries, which cannot merge per-kid changes safely.
+    private let credentialsKeystore: JweKeystore
 
     /// Admits key creation only while no erase is under way; see `KeyOperationGate`.
     private let keyGate = KeyOperationGate()
@@ -102,9 +101,18 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     private let assuranceScheme: Iso18045AssuranceScheme
 
     public init(signer: Signer, profile: InteropProfile = .default, assuranceScheme: Iso18045AssuranceScheme = .default) {
+        let credentialsKeystore = JweKeystore()
+        self.credentialsKeystore = credentialsKeystore
         self.signer = signer
         self.profile = profile
         self.assuranceScheme = assuranceScheme
+    }
+
+    /// Return the account-stable 32-byte WSCD state key, derived from the
+    /// unlocked PRF container's permanent mainKey with domain separation.
+    public func getOrCreateWscdStateKey() async throws -> Data {
+        try checkUnlocked()
+        return try credentialsKeystore.wscdStateKey()
     }
 
     // MARK: - WscdManager conformance
@@ -150,12 +158,12 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         try requireWscdManager().registerFido2Plugin(transport: transport)
     }
 
-    public func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data) throws {
-        try requireWscdManager().registerFido2PluginWithState(transport: transport, state: state)
+    public func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data, stateKey: Data) throws {
+        try requireWscdManager().registerFido2PluginWithState(transport: transport, state: state, stateKey: stateKey)
     }
 
-    public func exportFido2State() throws -> Data {
-        try requireWscdManager().exportFido2State()
+    public func exportFido2State(stateKey: Data) throws -> Data {
+        try requireWscdManager().exportFido2State(stateKey: stateKey)
     }
 
     public func registerR2psPlugin(config: R2psConfig, transport: R2psTransportProvider) throws {
@@ -166,12 +174,12 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         try requireWscdManager().registerAppleSecureEnclavePlugin(backend: backend)
     }
 
-    public func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data) throws {
-        try requireWscdManager().registerAppleSecureEnclavePluginWithState(backend: backend, state: state)
+    public func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data, stateKey: Data) throws {
+        try requireWscdManager().registerAppleSecureEnclavePluginWithState(backend: backend, state: state, stateKey: stateKey)
     }
 
-    public func exportAppleSecureEnclaveState() throws -> Data {
-        try requireWscdManager().exportAppleSecureEnclaveState()
+    public func exportAppleSecureEnclaveState(stateKey: Data) throws -> Data {
+        try requireWscdManager().exportAppleSecureEnclaveState(stateKey: stateKey)
     }
 
     // MARK: - KeystoreManager conformance

@@ -4,10 +4,8 @@
 // swiftlint:disable all
 import Foundation
 
-// The vendored file is iOS-scoped (the same wrap the pre-0.14.2 vendored
-// file carried): the FFI module exists on iOS only - this package's CI
-// builds/tests SirosKeystore on bare macOS and Linux too, where the
-// xcframework target is absent and the FFI types must not be compiled.
+// The vendored file is iOS-scoped: the FFI module exists on iOS only, while
+// this package also builds SirosKeystore on bare macOS and Linux.
 #if os(iOS)
 
 // Depending on the consumer's build setup, the low-level FFI code
@@ -644,21 +642,21 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
      * Export the Android Keystore plugin's key state for the host app to
      * persist and later restore via [`register_android_keystore_plugin_with_state`].
      */
-    func exportAndroidKeystoreState() throws  -> Data
+    func exportAndroidKeystoreState(stateKey: Data) throws  -> Data
     
     /**
      * Export the Apple Secure Enclave plugin's key state (Keychain tags +
      * public keys) for the host app to persist and later restore via
      * [`register_apple_secure_enclave_plugin_with_state`].
      */
-    func exportAppleSecureEnclaveState() throws  -> Data
+    func exportAppleSecureEnclaveState(stateKey: Data) throws  -> Data
     
     /**
      * Export the FIDO2 plugin's key state (credential handles + public
      * keys) for the host app to persist and later restore via
      * [`register_fido2_plugin_with_state`].
      */
-    func exportFido2State() throws  -> Data
+    func exportFido2State(stateKey: Data) throws  -> Data
     
     /**
      * Export a key's public key as a JSON-encoded JWK string.
@@ -790,16 +788,16 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
      * key made by this plugin becomes unreachable (mirrors
      * [`register_fido2_plugin_with_state`]'s doc comment exactly).
      */
-    func registerAndroidKeystorePluginWithState(callback: FfiAndroidKeystoreCallback, state: Data) throws 
+    func registerAndroidKeystorePluginWithState(callback: FfiAndroidKeystoreCallback, state: Data, stateKey: Data) throws 
     
     /**
      * Register the Apple Secure Enclave (`apple-se`) plugin.
      *
      * The caller supplies a [`FfiSecureEnclaveCallback`] implementation
      * backed by CryptoKit's `SecureEnclave.P256.Signing.PrivateKey` + a
-     * Keychain tag. **Staged release:** keys this plugin generates carry
-     * no per-key attestation chain - see
-     * [`crate::callbacks::SecureEnclaveCallback`]'s doc comment.
+     * Keychain tag. Keys carry no per-key attestation chain; a provisioned
+     * App Attest key can instead supply assertion evidence through
+     * [`FfiSecureEnclaveCallback::assert_key`] (#140).
      */
     func registerAppleSecureEnclavePlugin(callback: FfiSecureEnclaveCallback) throws 
     
@@ -813,7 +811,7 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
      * metadata, but the manager has no record of the Keychain tag needed
      * to sign with it again).
      */
-    func registerAppleSecureEnclavePluginWithState(callback: FfiSecureEnclaveCallback, state: Data) throws 
+    func registerAppleSecureEnclavePluginWithState(callback: FfiSecureEnclaveCallback, state: Data, stateKey: Data) throws 
     
     /**
      * Register the FIDO2 previewSign (rawSign) plugin for hardware
@@ -833,7 +831,7 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
      * still exists in credential/session metadata, but the manager has no
      * record of the credential handle needed to sign with it again).
      */
-    func registerFido2PluginWithState(transport: FfiCtap2Transport, state: Data) throws 
+    func registerFido2PluginWithState(transport: FfiCtap2Transport, state: Data, stateKey: Data) throws 
     
     /**
      * Register lifecycle bindings for a context.
@@ -937,9 +935,9 @@ open class FfiWscdManager: FfiWscdManagerProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_siros_wscd_manager_fn_clone_ffiwscdmanager(self.handle, $0) }
     }
-public convenience init(config: FfiWscdConfig) {
+public convenience init(config: FfiWscdConfig)throws  {
     let handle =
-        try! rustCall() {
+        try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
     uniffi_siros_wscd_manager_fn_constructor_ffiwscdmanager_new(
         FfiConverterTypeFfiWscdConfig_lower(config),uniffiCallStatus
@@ -1056,11 +1054,12 @@ open func destroyLifecycle(request: FfiDestroyLifecycleRequest, auth: FfiAuthCal
      * Export the Android Keystore plugin's key state for the host app to
      * persist and later restore via [`register_android_keystore_plugin_with_state`].
      */
-open func exportAndroidKeystoreState()throws  -> Data  {
+open func exportAndroidKeystoreState(stateKey: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
     uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_export_android_keystore_state(
-            self.uniffiCloneHandle(),uniffiCallStatus
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(stateKey),uniffiCallStatus
     )
 })
 }
@@ -1070,11 +1069,12 @@ open func exportAndroidKeystoreState()throws  -> Data  {
      * public keys) for the host app to persist and later restore via
      * [`register_apple_secure_enclave_plugin_with_state`].
      */
-open func exportAppleSecureEnclaveState()throws  -> Data  {
+open func exportAppleSecureEnclaveState(stateKey: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
     uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_export_apple_secure_enclave_state(
-            self.uniffiCloneHandle(),uniffiCallStatus
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(stateKey),uniffiCallStatus
     )
 })
 }
@@ -1084,11 +1084,12 @@ open func exportAppleSecureEnclaveState()throws  -> Data  {
      * keys) for the host app to persist and later restore via
      * [`register_fido2_plugin_with_state`].
      */
-open func exportFido2State()throws  -> Data  {
+open func exportFido2State(stateKey: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
     uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_export_fido2_state(
-            self.uniffiCloneHandle(),uniffiCallStatus
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(stateKey),uniffiCallStatus
     )
 })
 }
@@ -1321,12 +1322,13 @@ open func registerAndroidKeystorePlugin(callback: FfiAndroidKeystoreCallback)thr
      * key made by this plugin becomes unreachable (mirrors
      * [`register_fido2_plugin_with_state`]'s doc comment exactly).
      */
-open func registerAndroidKeystorePluginWithState(callback: FfiAndroidKeystoreCallback, state: Data)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
+open func registerAndroidKeystorePluginWithState(callback: FfiAndroidKeystoreCallback, state: Data, stateKey: Data)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
     uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_register_android_keystore_plugin_with_state(
             self.uniffiCloneHandle(),
         FfiConverterCallbackInterfaceFfiAndroidKeystoreCallback_lower(callback),
-        FfiConverterData.lower(state),uniffiCallStatus
+        FfiConverterData.lower(state),
+        FfiConverterData.lower(stateKey),uniffiCallStatus
     )
 }
 }
@@ -1336,9 +1338,9 @@ open func registerAndroidKeystorePluginWithState(callback: FfiAndroidKeystoreCal
      *
      * The caller supplies a [`FfiSecureEnclaveCallback`] implementation
      * backed by CryptoKit's `SecureEnclave.P256.Signing.PrivateKey` + a
-     * Keychain tag. **Staged release:** keys this plugin generates carry
-     * no per-key attestation chain - see
-     * [`crate::callbacks::SecureEnclaveCallback`]'s doc comment.
+     * Keychain tag. Keys carry no per-key attestation chain; a provisioned
+     * App Attest key can instead supply assertion evidence through
+     * [`FfiSecureEnclaveCallback::assert_key`] (#140).
      */
 open func registerAppleSecureEnclavePlugin(callback: FfiSecureEnclaveCallback)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
@@ -1359,12 +1361,13 @@ open func registerAppleSecureEnclavePlugin(callback: FfiSecureEnclaveCallback)th
      * metadata, but the manager has no record of the Keychain tag needed
      * to sign with it again).
      */
-open func registerAppleSecureEnclavePluginWithState(callback: FfiSecureEnclaveCallback, state: Data)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
+open func registerAppleSecureEnclavePluginWithState(callback: FfiSecureEnclaveCallback, state: Data, stateKey: Data)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
     uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_register_apple_secure_enclave_plugin_with_state(
             self.uniffiCloneHandle(),
         FfiConverterCallbackInterfaceFfiSecureEnclaveCallback_lower(callback),
-        FfiConverterData.lower(state),uniffiCallStatus
+        FfiConverterData.lower(state),
+        FfiConverterData.lower(stateKey),uniffiCallStatus
     )
 }
 }
@@ -1394,12 +1397,13 @@ open func registerFido2Plugin(transport: FfiCtap2Transport)throws   {try rustCal
      * still exists in credential/session metadata, but the manager has no
      * record of the credential handle needed to sign with it again).
      */
-open func registerFido2PluginWithState(transport: FfiCtap2Transport, state: Data)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
+open func registerFido2PluginWithState(transport: FfiCtap2Transport, state: Data, stateKey: Data)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
     uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_register_fido2_plugin_with_state(
             self.uniffiCloneHandle(),
         FfiConverterCallbackInterfaceFfiCtap2Transport_lower(transport),
-        FfiConverterData.lower(state),uniffiCallStatus
+        FfiConverterData.lower(state),
+        FfiConverterData.lower(stateKey),uniffiCallStatus
     )
 }
 }
@@ -1694,6 +1698,72 @@ public func FfiConverterTypeFfiActivationOutcome_lift(_ buf: RustBuffer) throws 
 #endif
 public func FfiConverterTypeFfiActivationOutcome_lower(_ value: FfiActivationOutcome) -> RustBuffer {
     return FfiConverterTypeFfiActivationOutcome.lower(value)
+}
+
+
+public struct FfiAppAttestAssertion: Equatable, Hashable {
+    /**
+     * Identifier of the App Attest key recorded during WIA attestation.
+     */
+    public var keyId: Data
+    /**
+     * Raw `DCAppAttestService.generateAssertion` output.
+     */
+    public var assertion: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Identifier of the App Attest key recorded during WIA attestation.
+         */keyId: Data, 
+        /**
+         * Raw `DCAppAttestService.generateAssertion` output.
+         */assertion: Data) {
+        self.keyId = keyId
+        self.assertion = assertion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiAppAttestAssertion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiAppAttestAssertion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAppAttestAssertion {
+        return
+            try FfiAppAttestAssertion(
+                keyId: FfiConverterData.read(from: &buf), 
+                assertion: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiAppAttestAssertion, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.keyId, into: &buf)
+        FfiConverterData.write(value.assertion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAppAttestAssertion_lift(_ buf: RustBuffer) throws -> FfiAppAttestAssertion {
+    return try FfiConverterTypeFfiAppAttestAssertion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAppAttestAssertion_lower(_ value: FfiAppAttestAssertion) -> RustBuffer {
+    return FfiConverterTypeFfiAppAttestAssertion.lower(value)
 }
 
 
@@ -3038,6 +3108,13 @@ public struct FfiWscdConfig: Equatable, Hashable {
      * (hosts that own durability themselves through export/import).
      */
     public var softkeyKeysFile: String
+    /**
+     * Explicit development/test opt-in for the legacy plaintext file above.
+     * Also requires the non-default `dev-plaintext-softkey-file` build feature.
+     * Production persistence is `export_softkey_container` followed by the
+     * caller's privatedata-spec/JWE wrapping with PRF-derived keys.
+     */
+    public var allowPlaintextSoftkeyFile: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3048,9 +3125,16 @@ public struct FfiWscdConfig: Equatable, Hashable {
          * BEFORE generate_key returns (the security invariant,
          * 2026-11-15). Empty/unset: the historic volatile softkey
          * (hosts that own durability themselves through export/import).
-         */softkeyKeysFile: String) {
+         */softkeyKeysFile: String, 
+        /**
+         * Explicit development/test opt-in for the legacy plaintext file above.
+         * Also requires the non-default `dev-plaintext-softkey-file` build feature.
+         * Production persistence is `export_softkey_container` followed by the
+         * caller's privatedata-spec/JWE wrapping with PRF-derived keys.
+         */allowPlaintextSoftkeyFile: Bool) {
         self.defaultPlugin = defaultPlugin
         self.softkeyKeysFile = softkeyKeysFile
+        self.allowPlaintextSoftkeyFile = allowPlaintextSoftkeyFile
     }
 
     
@@ -3070,13 +3154,15 @@ public struct FfiConverterTypeFfiWscdConfig: FfiConverterRustBuffer {
         return
             try FfiWscdConfig(
                 defaultPlugin: FfiConverterString.read(from: &buf), 
-                softkeyKeysFile: FfiConverterString.read(from: &buf)
+                softkeyKeysFile: FfiConverterString.read(from: &buf), 
+                allowPlaintextSoftkeyFile: FfiConverterBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: FfiWscdConfig, into buf: inout [UInt8]) {
         FfiConverterString.write(value.defaultPlugin, into: &buf)
         FfiConverterString.write(value.softkeyKeysFile, into: &buf)
+        FfiConverterBool.write(value.allowPlaintextSoftkeyFile, into: &buf)
     }
 }
 
@@ -5770,9 +5856,18 @@ public protocol FfiSecureEnclaveCallback: AnyObject, Sendable {
     
     func generateKey(keyTag: String) throws  -> FfiSecureEnclavePublicKey
     
+    func publicKey(keyTag: String) throws  -> FfiSecureEnclavePublicKey
+    
     func sign(keyTag: String, data: Data) throws  -> Data
     
     func deleteKey(keyTag: String) throws 
+    
+    /**
+     * Generate an App Attest assertion over `client_data_hash` with the
+     * installation's existing `DCAppAttestService` key. Return `Unsupported`
+     * when no such key is provisioned or App Attest is unavailable.
+     */
+    func assertKey(keyTag: String, clientDataHash: Data) throws  -> FfiAppAttestAssertion
     
 }
 
@@ -5811,6 +5906,31 @@ fileprivate struct UniffiCallbackInterfaceFfiSecureEnclaveCallback {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return try uniffiObj.generateKey(
+                     keyTag: try FfiConverterString.lift(keyTag)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeFfiSecureEnclavePublicKey_lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeFfiWscdError_lower
+            )
+        },
+        publicKey: { (
+            uniffiHandle: UInt64,
+            keyTag: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> FfiSecureEnclavePublicKey in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceFfiSecureEnclaveCallback.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.publicKey(
                      keyTag: try FfiConverterString.lift(keyTag)
                 )
             }
@@ -5869,6 +5989,33 @@ fileprivate struct UniffiCallbackInterfaceFfiSecureEnclaveCallback {
 
             
             let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeFfiWscdError_lower
+            )
+        },
+        assertKey: { (
+            uniffiHandle: UInt64,
+            keyTag: RustBuffer,
+            clientDataHash: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> FfiAppAttestAssertion in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceFfiSecureEnclaveCallback.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.assertKey(
+                     keyTag: try FfiConverterString.lift(keyTag),
+                     clientDataHash: try FfiConverterData.lift(clientDataHash)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeFfiAppAttestAssertion_lower($0) }
             uniffiTraitInterfaceCallWithError(
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
@@ -6334,13 +6481,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_destroy_lifecycle() != 3691) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_export_android_keystore_state() != 11408) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_export_android_keystore_state() != 19729) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_export_apple_secure_enclave_state() != 39965) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_export_apple_secure_enclave_state() != 10771) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_export_fido2_state() != 64045) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_export_fido2_state() != 3522) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_export_public_key() != 16251) {
@@ -6376,19 +6523,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_android_keystore_plugin() != 51641) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_android_keystore_plugin_with_state() != 2276) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_android_keystore_plugin_with_state() != 16128) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_apple_secure_enclave_plugin() != 13381) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_apple_secure_enclave_plugin() != 40302) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_apple_secure_enclave_plugin_with_state() != 27780) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_apple_secure_enclave_plugin_with_state() != 54452) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_fido2_plugin() != 39324) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_fido2_plugin_with_state() != 36526) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_fido2_plugin_with_state() != 33750) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_lifecycle() != 32083) {
@@ -6415,7 +6562,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_supported_key_forms() != 25702) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_constructor_ffiwscdmanager_new() != 9101) {
+    if (uniffi_siros_wscd_manager_checksum_constructor_ffiwscdmanager_new() != 60490) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_generate() != 1229) {
@@ -6463,10 +6610,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_generate_key() != 16748) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_sign() != 53200) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_public_key() != 22675) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_delete_key() != 7889) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_sign() != 27058) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_delete_key() != 43485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_assert_key() != 8054) {
         return InitializationResult.apiChecksumMismatch
     }
 

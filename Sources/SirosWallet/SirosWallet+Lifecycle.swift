@@ -568,6 +568,21 @@ extension SirosWallet {
         sessionStore.privateDataEtag = client.privateDataEtag
     }
 
+    /// The caller-owned 32-byte key for WSCD v0.16 sealed plugin state,
+    /// derived with domain separation from the account's permanent PRF-wrapped
+    /// mainKey. Every device sharing the account derives the same key without
+    /// a cross-device initialization race or any persistence step.
+    public func wscdStateKey() async throws -> Data {
+        #if canImport(CryptoKit)
+        guard let adapter = keystore as? WscdKeystoreAdapter else {
+            throw KeystoreError.invalidParameter("WSCD state keys require a WscdKeystoreAdapter")
+        }
+        return try await adapter.getOrCreateWscdStateKey()
+        #else
+        throw KeystoreError.invalidParameter("WSCD state keys are unavailable on this platform")
+        #endif
+    }
+
     func persistAndSyncKeystore() async {
         guard keystore.isUnlocked else { return }
         do {

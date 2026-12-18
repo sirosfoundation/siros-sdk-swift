@@ -45,6 +45,23 @@ final class WscdEnrolmentGateTests: XCTestCase {
         return adapter
     }
 
+    func testWscdStateKeyIsPersistedAndReused() async throws {
+        let adapter = try await unlocked(RecordingSigner())
+        let wallet = SirosWallet(
+            config: WalletConfig(backendUrl: "https://example.invalid"),
+            authProvider: NoAuthProvider(),
+            keystore: adapter
+        )!
+
+        let generated = try await wallet.wscdStateKey()
+        let reused = try await wallet.wscdStateKey()
+
+        XCTAssertEqual(generated.count, 32)
+        XCTAssertEqual(generated, reused)
+        let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
+        XCTAssertNil(entries["mainKey"], "the account key is derived, not randomly synchronized")
+    }
+
     func testEnrolmentOfAFreshKeyReachesThePluginWhileIssuanceBeforeEnrolmentIsRefused() async throws {
         let fidoSigner = RecordingSigner()
         let fido = try await unlocked(fidoSigner)

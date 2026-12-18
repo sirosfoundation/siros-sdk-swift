@@ -185,6 +185,21 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
         return _mainKey != nil
     }
 
+    /// Derive a purpose-bound secret without exporting the container mainKey.
+    func deriveSecret(info: Data, outputByteCount: Int) throws -> Data {
+        mutex.lock()
+        defer { mutex.unlock() }
+        try requireUnlocked()
+        guard let mainKey = _mainKey else { throw KeystoreError.locked }
+        let derived = HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: mainKey,
+            salt: Data(),
+            info: info,
+            outputByteCount: outputByteCount
+        )
+        return derived.withUnsafeBytes { Data($0) }
+    }
+
     // MARK: - Unlock / Lock
     // (the four-parameter overload is in JweKeystore+DefaultPrfSaltUnlock.swift)
 

@@ -10,7 +10,7 @@ import CryptoKit
 
 /// A configurable `Signer` test double, mirroring the Kotlin test suite's
 /// MockK-based `createMockSigner()`.
-private final class MockSigner: Signer, @unchecked Sendable {
+private final class MockSigner: Signer, WscdManager, @unchecked Sendable {
     var generatedKeyIds: [String] = []
     var securityPropertiesResult: Result<SignerSecurityProperties, Error> = .success(
         SignerSecurityProperties(keyStorage: ["hardware"], userAuthentication: ["pin"])
@@ -24,7 +24,6 @@ private final class MockSigner: Signer, @unchecked Sendable {
 
     private var keyCounter = 0
     private let realKey = P256.Signing.PrivateKey()
-
     func generateKey(algorithm: String) async throws -> String {
         keyCounter += 1
         let keyId = "test-key-\(keyCounter)"
@@ -62,6 +61,36 @@ private final class MockSigner: Signer, @unchecked Sendable {
         case .success(let props): return props
         case .failure(let error): throw error
         }
+    }
+
+    var exportedStateKey: Data?
+    func registerFido2Plugin(transport: Ctap2TransportProvider) throws {}
+    func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data, stateKey: Data) throws {}
+    func exportFido2State(stateKey: Data) throws -> Data {
+        exportedStateKey = stateKey
+        return Data("fido2-state".utf8)
+    }
+    func registerR2psPlugin(config: R2psConfig, transport: R2psTransportProvider) throws {}
+    func registerAppleSecureEnclavePlugin(backend: SecureEnclaveKeystoreBackend) throws {}
+    func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data, stateKey: Data) throws {}
+    func exportAppleSecureEnclaveState(stateKey: Data) throws -> Data {
+        exportedStateKey = stateKey
+        return Data("apple-se-state".utf8)
+    }
+    func lifecycleStatus(pluginId: String, contextId: String) async throws -> LifecycleStatus {
+        throw KeystoreError.invalidParameter("not implemented")
+    }
+    func registerLifecycle(request: RegisterLifecycleRequest) async throws -> RegistrationOutcome {
+        throw KeystoreError.invalidParameter("not implemented")
+    }
+    func activateLifecycle(request: ActivateLifecycleRequest) async throws -> ActivationOutcome {
+        throw KeystoreError.invalidParameter("not implemented")
+    }
+    func rotateLifecycle(request: RotateLifecycleRequest) async throws -> RotationOutcome {
+        throw KeystoreError.invalidParameter("not implemented")
+    }
+    func destroyLifecycle(request: DestroyLifecycleRequest) async throws -> DestructionOutcome {
+        throw KeystoreError.invalidParameter("not implemented")
     }
 }
 
@@ -115,6 +144,56 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         try await reloaded.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
         let after = await reloaded.exportWscdCredentialsState()
         XCTAssertEqual(after["fido2"], fido2State)
+    }
+
+    func testWscdStateExportsForwardTheCallerOwnedKey() async throws {
+        let signer = MockSigner()
+        let adapter = WscdKeystoreAdapter(signer: signer)
+        let key = Data((0..<32).map { UInt8($0) })
+
+        XCTAssertEqual(try adapter.exportFido2State(stateKey: key), Data("fido2-state".utf8))
+        XCTAssertEqual(signer.exportedStateKey, key)
+        XCTAssertEqual(try adapter.exportAppleSecureEnclaveState(stateKey: key), Data("apple-se-state".utf8))
+        XCTAssertEqual(signer.exportedStateKey, key)
+    }
+
+    func testWscdStateKeyIsDerivedAndStableAcrossContainerRestore() async throws {
+        let adapter = try await unlockedAdapter()
+
+        let generated = try await adapter.getOrCreateWscdStateKey()
+        let reused = try await adapter.getOrCreateWscdStateKey()
+
+        XCTAssertEqual(generated.count, 32)
+        XCTAssertEqual(generated, reused)
+        let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
+        XCTAssertNil(entries["mainKey"], "the key is derived, never synchronized as a random value")
+
+        let exported = try await adapter.exportEncryptedContainer()
+        let restored = WscdKeystoreAdapter(signer: MockSigner())
+        try await restored.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
+        let restoredKey = try await restored.getOrCreateWscdStateKey()
+        XCTAssertEqual(restoredKey, generated)
+    }
+
+    func testConcurrentWscdStateKeyRequestsShareOneDerivedKey() async throws {
+        let adapter = try await unlockedAdapter()
+        async let first = adapter.getOrCreateWscdStateKey()
+        async let second = adapter.getOrCreateWscdStateKey()
+        async let third = adapter.getOrCreateWscdStateKey()
+        let keys = try await [first, second, third]
+
+        XCTAssertEqual(keys[0], keys[1])
+        XCTAssertEqual(keys[0], keys[2])
+    }
+
+    func testWscdStateKeyRequiresAnUnlockedContainer() async {
+        let adapter = WscdKeystoreAdapter(signer: MockSigner())
+        do {
+            _ = try await adapter.getOrCreateWscdStateKey()
+            XCTFail("A locked container has no account key to derive from")
+        } catch {
+            // Expected: fail closed while locked.
+        }
     }
 
     // MARK: - generateKeyAttestation

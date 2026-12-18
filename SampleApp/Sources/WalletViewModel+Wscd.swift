@@ -73,17 +73,16 @@ extension WalletViewModel {
                 // not something newly introduced here).
                 if pluginId == "fido2" {
                     do {
-                        let stateData = try manager.exportFido2State()
-                        // Stored as a UTF-8 string, not base64 - matches the
-                        // Kotlin SDK's convention (exportFido2State's Data is
-                        // already the plugin's JSON state encoded as UTF-8;
-                        // registerFido2PluginWithState expects the same
-                        // encoding back).
-                        if let stateString = String(data: stateData, encoding: .utf8) {
-                            await wallet?.saveWscdCredentials(pluginId: "fido2", state: stateString)
-                        } else {
-                            print("FIDO2 plugin state was not valid UTF-8 - not saving")
-                        }
+                        guard let wallet else { throw KeystoreError.locked }
+                        let stateKey = try await wallet.wscdStateKey()
+                        let stateData = try manager.exportFido2State(stateKey: stateKey)
+                        // Sealed state is binary. Store it base64url-encoded,
+                        // matching Kotlin; never treat ciphertext as UTF-8.
+                        let stateString = stateData.base64EncodedString()
+                            .replacingOccurrences(of: "+", with: "-")
+                            .replacingOccurrences(of: "/", with: "_")
+                            .replacingOccurrences(of: "=", with: "")
+                        await wallet.saveWscdCredentials(pluginId: "fido2", state: stateString)
                     } catch {
                         print("Failed to export/save FIDO2 plugin state: \(error)")
                     }
@@ -160,15 +159,14 @@ extension WalletViewModel {
     /// `WscdSelectionPolicy`'s multi-plugin selection feature.
     func buildWscdSigner(forPlugin pluginId: String) -> UniFFISigner? {
         do {
-            // The softkey plugin's OWN durable backing (the security
-            // invariant, 2026-11-15): every generated key is durable BEFORE
-            // generate_key returns - the plugin writes its container through
-            // to this file inside the mutating critical section, so an app
-            // restart can never orphan a stored credential's bound key.
-            // Empty would be the volatile historic behaviour.
+            // This is the development sample app, so use v0.16's explicit
+            // development-only durable softkey backing. A whole-plugin private
+            // snapshot is NOT synced through privatedata: per-kid changes from
+            // two devices cannot merge safely under last-write-wins.
             let wscdConfig = FfiWscdConfig(
                 defaultPlugin: pluginId,
-                softkeyKeysFile: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("wscd_softkey_keys.json").path
+                softkeyKeysFile: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("wscd_softkey_keys.json").path,
+                allowPlaintextSoftkeyFile: true
             )
             let signer = try UniFFISigner(config: wscdConfig, authProvider: wscdAuthProvider)
 
