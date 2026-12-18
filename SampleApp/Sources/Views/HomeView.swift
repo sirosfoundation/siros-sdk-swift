@@ -75,7 +75,7 @@ struct HomeView: View {
             VStack(spacing: 16) {
                 Image(systemName: systemImage)
                     .font(.system(size: 52))
-                    .foregroundColor(SirosTheme.brandOnPage)
+                    .foregroundColor(SirosTheme.brand)
                 Text(label)
                     .font(.body.weight(.medium))
                     .foregroundColor(SirosTheme.attentionInk)
@@ -106,7 +106,7 @@ struct HomeView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "plus.circle")
                                 .font(.system(size: 28))
-                                .foregroundColor(SirosTheme.brandOnPage)
+                                .foregroundColor(SirosTheme.brand)
                             Text(localizedString("home.promptGetStarted"))
                                 .font(.body.weight(.medium))
                                 .foregroundColor(SirosTheme.attentionInk)
@@ -152,7 +152,7 @@ private struct HomePromptCard: View {
                         RoundedRectangle(cornerRadius: 8).fill(SirosTheme.promptTile)
                         Image(systemName: systemImage)
                             .font(.system(size: 30))
-                            .foregroundColor(SirosTheme.brandOnPage)
+                            .foregroundColor(SirosTheme.brand)
                     }
                     .frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 2) {

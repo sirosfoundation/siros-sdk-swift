@@ -152,7 +152,7 @@ struct WalletBottomBar: View {
         _ action: @escaping () -> Void,
         @ViewBuilder icon: (Color) -> Icon
     ) -> some View {
-        let tint = SirosTheme.brandOnPage
+        let tint = SirosTheme.brand
         return Button(action: action) {
             VStack(spacing: 4) {
                 icon(tint)
@@ -183,7 +183,7 @@ struct BackBar: View {
                     Text(localizedString("nav.back"))
                         .font(.body.weight(.semibold))
                 }
-                .foregroundColor(SirosTheme.brandOnPage)
+                .foregroundColor(SirosTheme.brand)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(
                     RoundedRectangle(cornerRadius: SirosTheme.cardCorner).fill(Color.white)
@@ -313,7 +313,7 @@ struct ActionCard: View {
                 if tileLeading {
                     Image(systemName: "chevron.right")
                         .font(.title3)
-                        .foregroundColor(SirosTheme.brandOnPage)
+                        .foregroundColor(SirosTheme.brand)
                 } else {
                     BrandIconTile(systemImage: systemImage)
                 }

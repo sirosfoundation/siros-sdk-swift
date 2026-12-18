@@ -90,7 +90,7 @@ struct CredentialDetailView: View {
                 .fill(SirosTheme.credentialPlaceholder)
             Image(systemName: "person.text.rectangle")
                 .font(.system(size: 76))
-                .foregroundColor(SirosTheme.brandOnPage.opacity(0.35))
+                .foregroundColor(SirosTheme.brand.opacity(0.35))
                 .accessibilityLabel(credential.metadata?.name ?? credential.format)
         }
         .frame(maxWidth: .infinity)
@@ -119,7 +119,7 @@ struct CredentialDetailView: View {
                     Text(localizedString("credentials.renew"))
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(SirosTheme.brandOnPage)
+                .foregroundColor(SirosTheme.brand)
             }
             .buttonStyle(.plain)
         }

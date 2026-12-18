@@ -67,7 +67,7 @@ struct MenuView: View {
                 Text(label).font(.body.weight(.medium))
                 Spacer()
             }
-            .foregroundColor(selected ? SirosTheme.brandOnPage : .white)
+            .foregroundColor(selected ? SirosTheme.brand : .white)
             .padding(.horizontal, 12)
             .padding(.vertical, 14)
             .background(
