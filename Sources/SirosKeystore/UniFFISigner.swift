@@ -88,7 +88,6 @@ public extension WscdAuthProvider {
 public final class UniFFISigner: Signer, @unchecked Sendable {
 
     let ffi: FfiWscdManager
-    private let emptySoftkeyContainer: Data
     private weak var authProvider: WscdAuthProvider?
     /// Serial queue for ordered access to FFI bindings.
     private let ffiQueue = DispatchQueue(label: "org.siros.UniFFISigner.ffi")
@@ -106,7 +105,6 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         self.ffi = ffi
         self.authProvider = authProvider
         try ffi.registerSoftkeyPlugin()
-        self.emptySoftkeyContainer = try ffi.exportSoftkeyContainer()
     }
 
     /// Register the R2PS remote HSM plugin.
@@ -499,11 +497,6 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         try ffi.importSoftkeyContainer(container: container)
     }
 
-    /// Clear account-scoped softkey material without enabling plaintext file
-    /// backing, used before restoring another account or after a failed import.
-    public func resetSoftkeyContainer() throws {
-        try ffi.importSoftkeyContainer(container: emptySoftkeyContainer)
-    }
 
     // MARK: - Private helpers
 
@@ -1079,7 +1072,7 @@ final class SecureEnclaveCallbackBridge: FfiSecureEnclaveCallback, @unchecked Se
 
 // MARK: - WSCD manager conformance
 
-extension UniFFISigner: WscdManager, SoftkeyContainerSigner {}
+extension UniFFISigner: WscdManager {}
 
 // MARK: - Lifecycle conformance
 

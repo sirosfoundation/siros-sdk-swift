@@ -24,9 +24,6 @@ extension JweKeystore {
         guard unlockToken == generation else { return false }
         try requireUnlocked()
         try requireRewritable()
-        // Re-exporting an unchanged snapshot must not grow the container's
-        // event history or its backend-sync cost on every routine persist.
-        if extensions[namespace]?[key] == value { return true }
         extensions[namespace, default: [:]][key] = value
         pendingExtensionEvents.append(PendingExtensionEvent(namespace: namespace, key: key, value: value))
         return true

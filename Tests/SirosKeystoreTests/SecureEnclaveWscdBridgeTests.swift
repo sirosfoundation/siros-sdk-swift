@@ -52,6 +52,9 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
             // to prove the right bytes reached the callback.
             var out = Data(count: 64)
             out.replaceSubrange(0..<min(data.count, 64), with: data.prefix(64))
+            // v0.16 validates the signature shape: r and s must be nonzero.
+            out[31] = 1
+            out[63] = 1
             return out
         }
 

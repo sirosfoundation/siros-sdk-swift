@@ -10,7 +10,7 @@ import CryptoKit
 
 /// A configurable `Signer` test double, mirroring the Kotlin test suite's
 /// MockK-based `createMockSigner()`.
-private final class MockSigner: SoftkeyContainerSigner, @unchecked Sendable {
+private final class MockSigner: Signer, @unchecked Sendable {
     var generatedKeyIds: [String] = []
     var securityPropertiesResult: Result<SignerSecurityProperties, Error> = .success(
         SignerSecurityProperties(keyStorage: ["hardware"], userAuthentication: ["pin"])
@@ -24,27 +24,6 @@ private final class MockSigner: SoftkeyContainerSigner, @unchecked Sendable {
 
     private var keyCounter = 0
     private let realKey = P256.Signing.PrivateKey()
-    var softkeyContainer = Data("opaque-softkey-container".utf8)
-    var softkeyImportError: Error?
-    private(set) var softkeyExportCount = 0
-    private(set) var importedSoftkeyContainers: [Data] = []
-
-    func exportSoftkeyContainer() throws -> Data {
-        softkeyExportCount += 1
-        return softkeyContainer
-    }
-
-    func importSoftkeyContainer(_ container: Data) throws {
-        if let softkeyImportError { throw softkeyImportError }
-        importedSoftkeyContainers.append(container)
-        softkeyContainer = container
-    }
-
-    func resetSoftkeyContainer() throws {
-        softkeyContainer = Data()
-        importedSoftkeyContainers.append(Data())
-    }
-
     func generateKey(algorithm: String) async throws -> String {
         keyCounter += 1
         let keyId = "test-key-\(keyCounter)"
@@ -174,63 +153,6 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         } catch {
             // Expected: fail closed while locked.
         }
-    }
-
-    func testSoftkeyContainerRoundTripsThroughPrfProtectedPersistence() async throws {
-        let signer = MockSigner()
-        let adapter = try await unlockedAdapter(signer)
-
-        let exported = try await adapter.exportEncryptedContainer()
-        XCTAssertEqual(signer.softkeyExportCount, 1)
-
-        let restoredSigner = MockSigner()
-        let restored = WscdKeystoreAdapter(signer: restoredSigner)
-        try await restored.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
-        XCTAssertEqual(restoredSigner.importedSoftkeyContainers, [signer.softkeyContainer])
-    }
-
-    func testUnlockWithoutSoftkeySnapshotResetsPreviousAccountKeys() async throws {
-        let emptyStore = JweKeystore()
-        try await emptyStore.unlock(prfOutput: Data(), encryptedContainer: Data(), hkdfSalt: Data(), hkdfInfo: Data())
-        let emptyContainer = try await emptyStore.exportEncryptedContainer()
-        let signer = MockSigner()
-        let adapter = WscdKeystoreAdapter(signer: signer)
-
-        try await adapter.unlock(prfOutput: Data(), encryptedContainer: emptyContainer, hkdfSalt: Data(), hkdfInfo: Data())
-
-        XCTAssertEqual(signer.softkeyContainer, Data(), "an account with no snapshot must not inherit another account's keys")
-        XCTAssertEqual(signer.importedSoftkeyContainers, [Data()])
-    }
-
-    func testFailedSoftkeyRestoreLocksContainerAndResetsSigner() async throws {
-        let adapter = try await unlockedAdapter()
-        let exported = try await adapter.exportEncryptedContainer()
-        let restoredSigner = MockSigner()
-        restoredSigner.softkeyImportError = KeystoreError.invalidParameter("import refused")
-        let restored = WscdKeystoreAdapter(signer: restoredSigner)
-
-        do {
-            try await restored.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
-            XCTFail("the injected softkey import failure must propagate")
-        } catch {
-            // Expected.
-        }
-        XCTAssertFalse(restored.isUnlocked)
-        XCTAssertEqual(restoredSigner.softkeyContainer, Data())
-        do {
-            _ = try await restored.exportEncryptedContainer()
-            XCTFail("a failed restore must not permit a later export")
-        } catch {
-            // Expected: the adapter stays locked after the failed restore.
-        }
-    }
-
-    func testRepeatedExportsDoNotAppendUnchangedSoftkeyEvents() async throws {
-        let adapter = try await unlockedAdapter()
-        let first = try await adapter.exportEncryptedContainer()
-        let second = try await adapter.exportEncryptedContainer()
-
-        XCTAssertLessThanOrEqual(second.count, first.count, "unchanged softkey state must not grow the container on every export")
     }
 
     // MARK: - generateKeyAttestation

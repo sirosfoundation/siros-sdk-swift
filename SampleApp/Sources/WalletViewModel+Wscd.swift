@@ -159,13 +159,14 @@ extension WalletViewModel {
     /// `WscdSelectionPolicy`'s multi-plugin selection feature.
     func buildWscdSigner(forPlugin pluginId: String) -> UniFFISigner? {
         do {
-            // Softkey material uses WscdKeystoreAdapter's PRF-protected,
-            // synced privatedata container. v0.16's plaintext development
-            // file remains explicitly disabled in the production sample.
+            // This is the development sample app, so use v0.16's explicit
+            // development-only durable softkey backing. A whole-plugin private
+            // snapshot is NOT synced through privatedata: per-kid changes from
+            // two devices cannot merge safely under last-write-wins.
             let wscdConfig = FfiWscdConfig(
                 defaultPlugin: pluginId,
-                softkeyKeysFile: "",
-                allowPlaintextSoftkeyFile: false
+                softkeyKeysFile: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("wscd_softkey_keys.json").path,
+                allowPlaintextSoftkeyFile: true
             )
             let signer = try UniFFISigner(config: wscdConfig, authProvider: wscdAuthProvider)
 

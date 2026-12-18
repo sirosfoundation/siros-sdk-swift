@@ -571,32 +571,16 @@ extension SirosWallet {
     /// The caller-owned 32-byte key for WSCD v0.16 sealed plugin state,
     /// derived with domain separation from the account's permanent PRF-wrapped
     /// mainKey. Every device sharing the account derives the same key without
-    /// a cross-device initialization race. Account generation is revalidated
-    /// through the accompanying container persistence/sync.
+    /// a cross-device initialization race or any persistence step.
     public func wscdStateKey() async throws -> Data {
         #if canImport(CryptoKit)
         guard let adapter = keystore as? WscdKeystoreAdapter else {
             throw KeystoreError.invalidParameter("WSCD state keys require a WscdKeystoreAdapter")
         }
-        let generation = currentAccountGeneration()
-        let stateKey = try await adapter.getOrCreateWscdStateKey()
-        try await persistAndSyncKeystoreOrThrow(generation: generation)
-        guard currentAccountGeneration() == generation else {
-            throw TransactionLogError("the account changed while the WSCD state key was being persisted")
-        }
-        return stateKey
+        return try await adapter.getOrCreateWscdStateKey()
         #else
         throw KeystoreError.invalidParameter("WSCD state keys are unavailable on this platform")
         #endif
-    }
-
-    /// The throwing counterpart used when a caller must not receive a secret
-    /// until the container protecting it has actually been persisted/synced.
-    func persistAndSyncKeystoreOrThrow(generation: Int) async throws {
-        guard keystore.isUnlocked else { throw KeystoreError.locked }
-        try await keystoreContainerLock.withLock {
-            try await exportAndSyncKeystore(generation: generation)
-        }
     }
 
     func persistAndSyncKeystore() async {

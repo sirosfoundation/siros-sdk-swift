@@ -2,16 +2,6 @@
 
 import Foundation
 
-/// A signer whose softkey plugin can export its opaque key container for
-/// PRF-protected persistence by `WscdKeystoreAdapter`.
-public protocol SoftkeyContainerSigner: Signer {
-    func exportSoftkeyContainer() throws -> Data
-    func importSoftkeyContainer(_ container: Data) throws
-    /// Restore the empty, newly-initialized plugin state during an account
-    /// switch or a failed snapshot restore.
-    func resetSoftkeyContainer() throws
-}
-
 /// Hardware-key-specific WSCD operations not part of the generic
 /// ``Signer``/``KeystoreManager`` surface: additional-plugin registration
 /// (FIDO2 rawSign, R2PS remote HSM) and hardware-key lifecycle
