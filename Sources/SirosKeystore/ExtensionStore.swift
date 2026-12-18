@@ -54,4 +54,31 @@ public protocol ExtensionStore: AnyObject, Sendable {
     /// - Throws: `KeystoreError.locked` if the store is locked - a deletion
     ///   that appears to succeed would leave the entry in the container.
     func removeExtensionEntry(namespace: String, key: String) async throws
+
+    /// Identity of the currently unlocked container, changed on every unlock.
+    func extensionStoreGeneration() async -> UUID
+
+    /// Atomically write only if `generation` still owns the container. `false`
+    /// means the account changed before the write; nothing was written.
+    func setExtensionEntry(namespace: String, key: String, value: String, ifCurrent generation: UUID) async throws -> Bool
+
+    /// Atomically remove only if `generation` still owns the container. `false`
+    /// means the account changed; no entry in the replacement was touched.
+    func removeExtensionEntry(namespace: String, key: String, ifCurrent generation: UUID) async throws -> Bool
+}
+
+public extension ExtensionStore {
+    /// Compatibility defaults for third-party stores. The SDK's container
+    /// stores override these with one lock-protected compare-and-write.
+    func extensionStoreGeneration() async -> UUID { UUID() }
+
+    func setExtensionEntry(namespace: String, key: String, value: String, ifCurrent generation: UUID) async throws -> Bool {
+        try await setExtensionEntry(namespace: namespace, key: key, value: value)
+        return true
+    }
+
+    func removeExtensionEntry(namespace: String, key: String, ifCurrent generation: UUID) async throws -> Bool {
+        try await removeExtensionEntry(namespace: namespace, key: key)
+        return true
+    }
 }

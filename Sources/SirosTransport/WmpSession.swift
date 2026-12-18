@@ -69,6 +69,10 @@ public final class WmpSession: @unchecked Sendable {
     // Notifications
     private let notificationContinuation: AsyncStream<JsonRpcRequest>.Continuation
     private let _notifications: AsyncStream<JsonRpcRequest>
+    /// Terminal control frames have their own channel so a peer can dispatch
+    /// them independently of a long-running action on the main channel.
+    private let terminalContinuation: AsyncStream<JsonRpcRequest>.Continuation
+    private let _terminalNotifications: AsyncStream<JsonRpcRequest>
 
     // Send serialization — actor ensures no concurrent sends without holding locks across await
     private let sendSerializer = SendSerializer()
@@ -79,6 +83,12 @@ public final class WmpSession: @unchecked Sendable {
     /// Notifications from the server (flow.progress, flow.complete, etc.).
     public func notifications() -> AsyncStream<JsonRpcRequest> {
         _notifications
+    }
+
+    /// `wmp.flow.error` and `wmp.flow.cancel`, also mirrored on
+    /// ``notifications()`` for compatibility with existing observers.
+    public func terminalNotifications() -> AsyncStream<JsonRpcRequest> {
+        _terminalNotifications
     }
 
     public init(
@@ -97,6 +107,10 @@ public final class WmpSession: @unchecked Sendable {
         var notifCont: AsyncStream<JsonRpcRequest>.Continuation!
         self._notifications = AsyncStream { notifCont = $0 }
         self.notificationContinuation = notifCont
+
+        var terminalCont: AsyncStream<JsonRpcRequest>.Continuation!
+        self._terminalNotifications = AsyncStream { terminalCont = $0 }
+        self.terminalContinuation = terminalCont
     }
 
     /// The engine's answers that mean the wallet's session is GONE
@@ -405,11 +419,17 @@ public final class WmpSession: @unchecked Sendable {
                 lastReceivedId = id
             }
             notificationContinuation.yield(notification)
+            if notification.method == WmpMethods.flowError || notification.method == WmpMethods.flowCancel {
+                terminalContinuation.yield(notification)
+            }
         case .request(let request):
             if let id = request.id {
                 lastReceivedId = id
             }
             notificationContinuation.yield(request)
+            if request.method == WmpMethods.flowError || request.method == WmpMethods.flowCancel {
+                terminalContinuation.yield(request)
+            }
         }
     }
 

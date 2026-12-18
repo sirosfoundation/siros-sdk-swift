@@ -145,6 +145,40 @@ final class ExtensionStoreTests: XCTestCase {
         XCTAssertEqual(["cred-1": "second"], entries)
     }
 
+    /// #190 item 2: conditional extension writes compare ownership and write
+    /// under one lock. An old account can neither append to nor delete from
+    /// the replacement container, even for the same entry key.
+    func testConditionalWritesCannotCrossAnUnlockGeneration() async throws {
+        let first = try await freshKeystore()
+        let oldGeneration = await first.extensionStoreGeneration()
+        let second = try await freshKeystore()
+        try await second.setExtensionEntry(namespace: "org.siros.transaction_log", key: "same-id", value: "new-account")
+
+        let keystore = try await reopen(try await first.exportEncryptedContainer())
+        try await keystore.unlock(
+            prfOutput: fakePrfOutput, encryptedContainer: try await second.exportEncryptedContainer(),
+            hkdfSalt: hkdfSalt, hkdfInfo: hkdfInfo
+        )
+
+        let wrote = try await keystore.setExtensionEntry(
+            namespace: "org.siros.transaction_log", key: "same-id", value: "old-account", ifCurrent: oldGeneration
+        )
+        let removed = try await keystore.removeExtensionEntry(
+            namespace: "org.siros.transaction_log", key: "same-id", ifCurrent: oldGeneration
+        )
+        XCTAssertFalse(wrote)
+        XCTAssertFalse(removed)
+        let entries = await keystore.extensionEntries(namespace: "org.siros.transaction_log")
+        XCTAssertEqual(entries, ["same-id": "new-account"])
+
+        let current = await keystore.extensionStoreGeneration()
+        XCTAssertNotEqual(current, oldGeneration)
+        let wroteCurrent = try await keystore.setExtensionEntry(
+            namespace: "org.siros.transaction_log", key: "other-id", value: "allowed", ifCurrent: current
+        )
+        XCTAssertTrue(wroteCurrent)
+    }
+
     // MARK: - BbsHolderStateVault through a real container
 
     func testHolderStateRoundTripsThroughTheContainer() async throws {

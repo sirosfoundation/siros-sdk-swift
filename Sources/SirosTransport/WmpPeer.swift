@@ -306,9 +306,23 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
     }
 
     private func startDispatch() {
+        // Ordinary frames retain their start/action ordering. Terminal control
+        // frames travel on the session's independent channel, so a consent (or
+        // any other application handler) cannot hold back a cut-off for hours.
         Task { [weak self] in
             guard let self else { return }
             for await msg in self.session.notifications() {
+                if msg.method == WmpMethods.flowError || msg.method == WmpMethods.flowCancel { continue }
+                do {
+                    try await self.dispatch(msg)
+                } catch {
+                    self.logError("WmpPeer dispatch error for \(msg.method): \(error)")
+                }
+            }
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            for await msg in self.session.terminalNotifications() {
                 do {
                     try await self.dispatch(msg)
                 } catch {
