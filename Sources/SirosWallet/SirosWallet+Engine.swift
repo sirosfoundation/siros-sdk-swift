@@ -480,7 +480,11 @@ extension SirosWallet {
             // refusal (the verifier must not be told the user declined
             // something they were never asked).
             lock.lock()
-            let recorded = consentRecordsByFlow[flowId]?.selections
+            // Match and sign are separate child flows of the same OID4VP
+            // parent. The consent record belongs to that parent, exactly as
+            // `parent_flow_id` names it, never to either child's own id.
+            let selectionFlowId = params.parentFlowId ?? flowId
+            let recorded = consentRecordsByFlow[selectionFlowId]?.selections
             lock.unlock()
             guard let selections = recorded else {
                 #if canImport(os)
@@ -625,14 +629,15 @@ extension SirosWallet {
         // empty/absent means the whole credential, recorded as nil, not an
         // empty set (mdoc's signer reads an empty, non-nil list as "disclose
         // nothing" - the opposite of nil's "disclose everything").
+        let selectionFlowId = payload?.objectValue?["parent_flow_id"]?.stringValue ?? flowId
         lock.lock()
         guard isCurrentLocked(token) else {
             lock.unlock()
             return MatchResult(matches: [], noMatchReason: NoMatchReason.requestNotAnswerable)
         }
-        pendingMatchResultsByFlow[flowId] = matchResults
+        pendingMatchResultsByFlow[selectionFlowId] = matchResults
         if !eligibleCreds.isEmpty {
-            consentRecordsByFlow[flowId] = ConsentRecord(selections: eligibleCreds.map { cred in
+            consentRecordsByFlow[selectionFlowId] = ConsentRecord(selections: eligibleCreds.map { cred in
                 let matchResult = matchResults.first(where: { result in result.candidates.contains(where: { $0.id == cred.id }) })
                 var seen = Set<String>()
                 let claims = Set((matchResult?.requestedClaimPaths ?? []).map(\.encoded).filter { seen.insert($0).inserted })
@@ -646,7 +651,7 @@ extension SirosWallet {
             // Nothing offered means nothing consented: a later
             // sign_presentation for this flow has no record to answer from
             // and fails, never a silently empty presentation.
-            consentRecordsByFlow.removeValue(forKey: flowId)
+            consentRecordsByFlow.removeValue(forKey: selectionFlowId)
         }
         lock.unlock()
 
