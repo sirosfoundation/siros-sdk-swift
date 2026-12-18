@@ -23,6 +23,7 @@ enum MenuItem: String, CaseIterable {
     case addCredentials
     case settings
     case about
+    case faq
     case verify
     case logout
 }
@@ -39,18 +40,20 @@ extension WalletViewModel {
         set { selectedTab = newValue.rawValue }
     }
 
-    /// True only while ContentView is showing MainTabView's Home branch,
-    /// whose brand-blue header extends behind the status bar. Every stacked
-    /// screen returns false so light text is not forced over a white surface.
+    /// True while a designed brand-blue header extends behind the status bar:
+    /// Home, Menu and the full-attention Scan/Show QR screen. White stacked
+    /// screens keep the default status-bar appearance.
     var homeBrandHeaderVisible: Bool {
         guard case .ready = walletState else { return false }
-        return destination == .home &&
+        if showActivate {
+            return flowStarting == nil && pendingPresentation == nil && selectedCredential == nil
+        }
+        return (destination == .home || destination == .menu) &&
             flowStarting == nil &&
             pendingPresentation == nil &&
             selectedCredential == nil &&
             !showHistory &&
             !showTransactionLog &&
-            !showActivate &&
             !showIDVPreparation &&
             !showAddCredential &&
             !showWscaDeveloper &&

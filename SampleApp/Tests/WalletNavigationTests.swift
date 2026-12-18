@@ -23,9 +23,14 @@ final class WalletNavigationTests: XCTestCase {
         vm.destination = .home
         XCTAssertTrue(vm.homeBrandHeaderVisible)
 
+        vm.destination = .menu
+        XCTAssertTrue(vm.homeBrandHeaderVisible)
         vm.destination = .credentials
         XCTAssertFalse(vm.homeBrandHeaderVisible)
         vm.destination = .home
+        vm.openActivate()
+        XCTAssertTrue(vm.homeBrandHeaderVisible)
+        vm.closeActivate()
         vm.showAddCredential = true
         XCTAssertFalse(vm.homeBrandHeaderVisible)
         vm.closeAddCredential()
@@ -134,10 +139,11 @@ final class WalletNavigationTests: XCTestCase {
     /// the String Catalog.
     func testTheDesignedScreensStringsAreInBothLanguageLocalizations() throws {
         let keys = [
-            "chrome.title", "chrome.myWallet", "chrome.walletOf", "nav.home", "nav.scanQr", "nav.menu", "nav.back",
+            "chrome.title", "chrome.myWallet", "chrome.walletOf", "nav.home", "nav.scanQr", "nav.menu", "nav.more", "nav.back",
             "home.welcomeBack", "home.welcomeBackName", "home.attentionOne", "home.attentionOther",
             "home.manageCredentials", "home.shareInPerson", "home.promptBegin", "home.promptGetStarted",
-            "home.addCredentialsText", "menu.history", "menu.about", "menu.verify", "menu.logout", "menu.poweredBy",
+            "home.addCredentialsText", "menu.history", "menu.about", "menu.faq", "menu.verify", "menu.logout", "menu.poweredBy",
+            "credentials.expiredTitle", "credentials.renewExpired", "common.copy",
             "share.title", "share.intro", "share.showQrTitle", "share.showQrSubtitle", "share.scanQrTitle",
             "share.scanQrSubtitle", "share.showQrCaption", "share.showQrDescription",
             "manage.title", "manage.search", "manage.filterAll", "manage.filterAttention",

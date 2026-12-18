@@ -902,13 +902,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claims"
+            "value": "Attributes"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anspråk"
+            "value": "Attribut"
           }
         }
       }
@@ -3030,13 +3030,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Get started"
+            "value": "Get started adding credentials"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kom igång"
+            "value": "Kom igång med att lägga till credentials"
           }
         }
       }
@@ -3062,13 +3062,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welcome back."
+            "value": "Hello"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Välkommen tillbaka."
+            "value": "Hej"
           }
         }
       }
@@ -7373,6 +7373,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du är på väg att begära %1$d intyg från %2$@. Välj vilka du vill begära."
+          }
+        }
+      }
+    },
+    "menu.faq": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FAQ"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FAQ"
+          }
+        }
+      }
+    },
+    "nav.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mer"
+          }
+        }
+      }
+    },
+    "credentials.expiredTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credential is expired"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credential har gått ut"
+          }
+        }
+      }
+    },
+    "credentials.renewExpired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please renew this credential"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Förnya denna credential"
+          }
+        }
+      }
+    },
+    "common.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy to clipboard"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiera till urklipp"
           }
         }
       }

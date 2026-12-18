@@ -53,7 +53,7 @@ struct WalletChrome<Content: View>: View {
                 }
             )
         }
-        .background(SirosTheme.screenBackground)
+        .background(brandHeader ? SirosTheme.brand : SirosTheme.screenBackground)
     }
 }
 
@@ -77,6 +77,8 @@ struct WalletHeader: View {
             HStack(spacing: 8) {
                 SirosMarkView(size: 28)
                     .frame(width: 28, height: 28)
+                    .background(onBrand ? Color.white : Color.clear)
+                    .clipShape(Circle())
                     .overlay(Circle().stroke(onBrand ? Color.white : Color.clear, lineWidth: 1.5))
                 Text(localizedString("chrome.title"))
                     .font(.body.weight(.semibold))
@@ -106,7 +108,7 @@ struct WalletHeader: View {
     }
 }
 
-/// Home, Scan QR (the raised black button) and Menu.
+/// Home, the filled-blue Scan QR button, and Menu/More on the white bar.
 struct WalletBottomBar: View {
     let selected: WalletNavItem?
     let onHome: () -> Void
@@ -131,8 +133,8 @@ struct WalletBottomBar: View {
                 .frame(width: 48, height: 48)
             }
             Spacer()
-            item(localizedString("nav.menu"), selected == .menu, "nav-menu", onMenu) { tint in
-                Image(systemName: "line.3.horizontal")
+            item(localizedString(selected == .menu ? "nav.more" : "nav.menu"), selected == .menu, "nav-menu", onMenu) { tint in
+                Image(systemName: selected == .menu ? "ellipsis" : "line.3.horizontal")
                     .font(.system(size: 26))
                     .foregroundColor(tint)
             }
@@ -140,7 +142,7 @@ struct WalletBottomBar: View {
         .padding(.horizontal, 32)
         .padding(.top, 8)
         .padding(.bottom, 8)
-        .background(SirosTheme.screenBackground)
+        .background(Color.white)
     }
 
     private func item<Icon: View>(
@@ -150,7 +152,7 @@ struct WalletBottomBar: View {
         _ action: @escaping () -> Void,
         @ViewBuilder icon: (Color) -> Icon
     ) -> some View {
-        let tint = isSelected ? SirosTheme.ink : SirosTheme.secondaryText
+        let tint = SirosTheme.brand
         return Button(action: action) {
             VStack(spacing: 4) {
                 icon(tint)
@@ -181,10 +183,10 @@ struct BackBar: View {
                     Text(localizedString("nav.back"))
                         .font(.body.weight(.semibold))
                 }
-                .foregroundColor(SirosTheme.ink)
+                .foregroundColor(SirosTheme.brand)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(
-                    RoundedRectangle(cornerRadius: SirosTheme.cardCorner).fill(SirosTheme.altSurface)
+                    RoundedRectangle(cornerRadius: SirosTheme.cardCorner).fill(Color.white)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: SirosTheme.cardCorner).stroke(SirosTheme.hairline, lineWidth: 1)
@@ -195,7 +197,7 @@ struct BackBar: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 16)
         }
-        .background(SirosTheme.screenBackground)
+        .background(Color.white)
     }
 }
 
@@ -311,7 +313,7 @@ struct ActionCard: View {
                 if tileLeading {
                     Image(systemName: "chevron.right")
                         .font(.title3)
-                        .foregroundColor(SirosTheme.brandOnPage)
+                        .foregroundColor(SirosTheme.brand)
                 } else {
                     BrandIconTile(systemImage: systemImage)
                 }
@@ -323,8 +325,8 @@ struct ActionCard: View {
     }
 }
 
-/// The brand-blue panel of the full-attention screens: one focal element (a
-/// camera view, a QR code), a rule, and one line of instruction.
+/// The new full-attention layout: a white rounded card around the focal
+/// element, then a white instruction directly on the blue page.
 struct BrandPanel<Focus: View>: View {
     let caption: String
     @ViewBuilder var focus: () -> Focus
@@ -332,16 +334,13 @@ struct BrandPanel<Focus: View>: View {
     var body: some View {
         VStack(spacing: 24) {
             focus()
-            Rectangle().fill(Color.white).frame(height: 1)
+                .frame(maxWidth: .infinity)
+                .walletCard(fill: .white, padding: 16)
             Text(caption)
                 .font(.body.weight(.medium))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.center)
-                .padding(.bottom, 8)
         }
-        .padding(.horizontal, 40)
-        .padding(.vertical, 28)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 4).fill(SirosTheme.brand))
     }
 }

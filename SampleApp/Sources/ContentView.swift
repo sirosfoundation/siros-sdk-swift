@@ -44,7 +44,7 @@ struct ContentView: View {
                     } else if viewModel.showActivate {
                         // A full-attention screen: Back replaces the
                         // three-way bar.
-                        WalletChrome(onBack: { viewModel.closeActivate() }) { ActivateView() }
+                        WalletChrome(brandHeader: true, onBack: { viewModel.closeActivate() }) { ActivateView() }
                     } else if viewModel.showIDVPreparation {
                         // The real entry point for both the "Scan Physical ID
                         // card" row (AddCredentialView) and Home's PhotoID
@@ -321,7 +321,7 @@ struct MainTabView: View {
     }
 
     var body: some View {
-        WalletChrome(selected: selected, brandHeader: viewModel.destination == .home) {
+        WalletChrome(selected: selected, brandHeader: viewModel.destination == .home || viewModel.destination == .menu) {
             switch viewModel.destination {
             case .home:
                 HomeView()

@@ -80,11 +80,12 @@ struct QRScannerContent: View {
                     .disabled(trimmed.isEmpty)
                     .accessibilityIdentifier("qr-paste-submit")
                 }
+                .walletCard(fill: .white)
             }
             .padding(.horizontal, SirosTheme.screenMargin)
             .padding(.vertical, 24)
         }
-        .background(SirosTheme.screenBackground)
+        .background(SirosTheme.brand)
         .onDisappear {
             pendingHandoff?.cancel()
             pendingHandoff = nil
