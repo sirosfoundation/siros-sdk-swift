@@ -88,6 +88,7 @@ public extension WscdAuthProvider {
 public final class UniFFISigner: Signer, @unchecked Sendable {
 
     let ffi: FfiWscdManager
+    private let emptySoftkeyContainer: Data
     private weak var authProvider: WscdAuthProvider?
     /// Serial queue for ordered access to FFI bindings.
     private let ffiQueue = DispatchQueue(label: "org.siros.UniFFISigner.ffi")
@@ -101,9 +102,11 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     ///   - config: WSCD manager configuration.
     ///   - authProvider: Optional callback for user authentication (PIN/WebAuthn).
     public init(config: FfiWscdConfig, authProvider: WscdAuthProvider? = nil) throws {
-        self.ffi = try FfiWscdManager(config: config)
+        let ffi = try FfiWscdManager(config: config)
+        self.ffi = ffi
         self.authProvider = authProvider
-        try self.ffi.registerSoftkeyPlugin()
+        try ffi.registerSoftkeyPlugin()
+        self.emptySoftkeyContainer = try ffi.exportSoftkeyContainer()
     }
 
     /// Register the R2PS remote HSM plugin.
@@ -494,6 +497,12 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     /// Import a softkey container (JSON bytes) to restore keys from backup.
     public func importSoftkeyContainer(_ container: Data) throws {
         try ffi.importSoftkeyContainer(container: container)
+    }
+
+    /// Clear account-scoped softkey material without enabling plaintext file
+    /// backing, used before restoring another account or after a failed import.
+    public func resetSoftkeyContainer() throws {
+        try ffi.importSoftkeyContainer(container: emptySoftkeyContainer)
     }
 
     // MARK: - Private helpers

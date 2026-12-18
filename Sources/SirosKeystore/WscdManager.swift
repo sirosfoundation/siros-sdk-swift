@@ -7,6 +7,9 @@ import Foundation
 public protocol SoftkeyContainerSigner: Signer {
     func exportSoftkeyContainer() throws -> Data
     func importSoftkeyContainer(_ container: Data) throws
+    /// Restore the empty, newly-initialized plugin state during an account
+    /// switch or a failed snapshot restore.
+    func resetSoftkeyContainer() throws
 }
 
 /// Hardware-key-specific WSCD operations not part of the generic

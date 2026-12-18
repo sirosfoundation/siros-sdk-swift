@@ -11,6 +11,7 @@ import XCTest
 #if os(iOS)
 import siros_wscd_managerFFI
 import LocalAuthentication
+import CryptoKit
 
 final class SecureEnclaveWscdBridgeTests: XCTestCase {
 
@@ -24,10 +25,10 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
         func generateKey(keyTag: String) throws -> (x: Data, y: Data) {
             if let failWith { throw failWith }
             lock.lock(); defer { lock.unlock() }
-            // Deterministic but distinct fake coordinates - this test never
-            // verifies a signature cryptographically, only that the right
-            // bytes made it end to end through Rust and back.
-            let pair = (x: Data(repeating: UInt8(keys.count), count: 32), y: Data(repeating: UInt8(keys.count + 1), count: 32))
+            // v0.16 restore validates the public point. Use a real P-256
+            // public key rather than synthetic coordinates that Rust rejects.
+            let raw = P256.Signing.PrivateKey().publicKey.rawRepresentation
+            let pair = (x: raw.prefix(32), y: raw.suffix(32))
             keys[keyTag] = pair
             return pair
         }

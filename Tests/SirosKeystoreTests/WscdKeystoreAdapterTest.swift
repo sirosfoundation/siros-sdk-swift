@@ -25,6 +25,7 @@ private final class MockSigner: SoftkeyContainerSigner, @unchecked Sendable {
     private var keyCounter = 0
     private let realKey = P256.Signing.PrivateKey()
     var softkeyContainer = Data("opaque-softkey-container".utf8)
+    var softkeyImportError: Error?
     private(set) var softkeyExportCount = 0
     private(set) var importedSoftkeyContainers: [Data] = []
 
@@ -34,7 +35,14 @@ private final class MockSigner: SoftkeyContainerSigner, @unchecked Sendable {
     }
 
     func importSoftkeyContainer(_ container: Data) throws {
+        if let softkeyImportError { throw softkeyImportError }
         importedSoftkeyContainers.append(container)
+        softkeyContainer = container
+    }
+
+    func resetSoftkeyContainer() throws {
+        softkeyContainer = Data()
+        importedSoftkeyContainers.append(Data())
     }
 
     func generateKey(algorithm: String) async throws -> String {
@@ -129,7 +137,7 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         XCTAssertEqual(after["fido2"], fido2State)
     }
 
-    func testWscdStateKeyIsStoredBase64UrlAndSurvivesContainerRestore() async throws {
+    func testWscdStateKeyIsDerivedAndStableAcrossContainerRestore() async throws {
         let adapter = try await unlockedAdapter()
 
         let generated = try await adapter.getOrCreateWscdStateKey()
@@ -137,9 +145,8 @@ final class WscdKeystoreAdapterTest: XCTestCase {
 
         XCTAssertEqual(generated.count, 32)
         XCTAssertEqual(generated, reused)
-        let encoded = await adapter.extensionEntries(namespace: "org.siros.wscd")["mainKey"]
-        XCTAssertNotNil(encoded)
-        XCTAssertFalse(encoded!.contains("="))
+        let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
+        XCTAssertNil(entries["mainKey"], "the key is derived, never synchronized as a random value")
 
         let exported = try await adapter.exportEncryptedContainer()
         let restored = WscdKeystoreAdapter(signer: MockSigner())
@@ -148,7 +155,7 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         XCTAssertEqual(restoredKey, generated)
     }
 
-    func testConcurrentWscdStateKeyRequestsShareOnePersistedKey() async throws {
+    func testConcurrentWscdStateKeyRequestsShareOneDerivedKey() async throws {
         let adapter = try await unlockedAdapter()
         async let first = adapter.getOrCreateWscdStateKey()
         async let second = adapter.getOrCreateWscdStateKey()
@@ -157,22 +164,16 @@ final class WscdKeystoreAdapterTest: XCTestCase {
 
         XCTAssertEqual(keys[0], keys[1])
         XCTAssertEqual(keys[0], keys[2])
-        let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
-        XCTAssertEqual(entries.count, 1)
     }
 
-    func testMalformedWscdStateKeyFailsClosedInsteadOfBeingReplaced() async throws {
-        let adapter = try await unlockedAdapter()
-        try await adapter.setExtensionEntry(namespace: "org.siros.wscd", key: "mainKey", value: "AA")
-
+    func testWscdStateKeyRequiresAnUnlockedContainer() async {
+        let adapter = WscdKeystoreAdapter(signer: MockSigner())
         do {
             _ = try await adapter.getOrCreateWscdStateKey()
-            XCTFail("A malformed stored state key must not be silently replaced")
+            XCTFail("A locked container has no account key to derive from")
         } catch {
-            // Expected: fail closed without exposing or overwriting the value.
+            // Expected: fail closed while locked.
         }
-        let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
-        XCTAssertEqual(entries["mainKey"], "AA")
     }
 
     func testSoftkeyContainerRoundTripsThroughPrfProtectedPersistence() async throws {
@@ -186,6 +187,45 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         let restored = WscdKeystoreAdapter(signer: restoredSigner)
         try await restored.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
         XCTAssertEqual(restoredSigner.importedSoftkeyContainers, [signer.softkeyContainer])
+    }
+
+    func testUnlockWithoutSoftkeySnapshotResetsPreviousAccountKeys() async throws {
+        let emptyStore = JweKeystore()
+        try await emptyStore.unlock(prfOutput: Data(), encryptedContainer: Data(), hkdfSalt: Data(), hkdfInfo: Data())
+        let emptyContainer = try await emptyStore.exportEncryptedContainer()
+        let signer = MockSigner()
+        let adapter = WscdKeystoreAdapter(signer: signer)
+
+        try await adapter.unlock(prfOutput: Data(), encryptedContainer: emptyContainer, hkdfSalt: Data(), hkdfInfo: Data())
+
+        XCTAssertEqual(signer.softkeyContainer, Data(), "an account with no snapshot must not inherit another account's keys")
+        XCTAssertEqual(signer.importedSoftkeyContainers, [Data()])
+    }
+
+    func testFailedSoftkeyRestoreLocksContainerAndResetsSigner() async throws {
+        let adapter = try await unlockedAdapter()
+        let exported = try await adapter.exportEncryptedContainer()
+        let restoredSigner = MockSigner()
+        restoredSigner.softkeyImportError = KeystoreError.invalidParameter("import refused")
+        let restored = WscdKeystoreAdapter(signer: restoredSigner)
+
+        do {
+            try await restored.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
+            XCTFail("the injected softkey import failure must propagate")
+        } catch {
+            // Expected.
+        }
+        XCTAssertFalse(restored.isUnlocked)
+        XCTAssertEqual(restoredSigner.softkeyContainer, Data())
+        XCTAssertThrowsError(try await restored.exportEncryptedContainer())
+    }
+
+    func testRepeatedExportsDoNotAppendUnchangedSoftkeyEvents() async throws {
+        let adapter = try await unlockedAdapter()
+        let first = try await adapter.exportEncryptedContainer()
+        let second = try await adapter.exportEncryptedContainer()
+
+        XCTAssertLessThanOrEqual(second.count, first.count, "unchanged softkey state must not grow the container on every export")
     }
 
     // MARK: - generateKeyAttestation

@@ -59,7 +59,7 @@ final class WscdEnrolmentGateTests: XCTestCase {
         XCTAssertEqual(generated.count, 32)
         XCTAssertEqual(generated, reused)
         let entries = await adapter.extensionEntries(namespace: "org.siros.wscd")
-        XCTAssertNotNil(entries["mainKey"])
+        XCTAssertNil(entries["mainKey"], "the account key is derived, not randomly synchronized")
     }
 
     func testEnrolmentOfAFreshKeyReachesThePluginWhileIssuanceBeforeEnrolmentIsRefused() async throws {

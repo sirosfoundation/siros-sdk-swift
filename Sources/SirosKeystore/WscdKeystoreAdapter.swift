@@ -63,6 +63,21 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
 
     /// Admits key creation only while no erase is under way; see `KeyOperationGate`.
     private let keyGate = KeyOperationGate()
+    private let stateTransitionMutex = WscdAsyncMutex()
+    private let stateReadinessLock = NSLock()
+    private var stateReady = false
+
+    private func setStateReady(_ ready: Bool) {
+        stateReadinessLock.lock()
+        stateReady = ready
+        stateReadinessLock.unlock()
+    }
+
+    private var isStateReady: Bool {
+        stateReadinessLock.lock()
+        defer { stateReadinessLock.unlock() }
+        return stateReady
+    }
 
     /// Non-nil only when `signer` is itself WSCD-backed (i.e. a
     /// `UniFFISigner`) - a plain software `Signer` has no lifecycle or
@@ -107,11 +122,11 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         self.assuranceScheme = assuranceScheme
     }
 
-    /// Return the account's 32-byte WSCD state key, generating and storing it
-    /// once in the PRF-protected, privatedata-synced extensions container.
-    /// Malformed stored keys fail closed and are never replaced or logged.
+    /// Return the account-stable 32-byte WSCD state key, derived from the
+    /// unlocked PRF container's permanent mainKey with domain separation.
     public func getOrCreateWscdStateKey() async throws -> Data {
-        try credentialsKeystore.getOrCreateWscdStateKey()
+        try checkUnlocked()
+        return try credentialsKeystore.wscdStateKey()
     }
 
     private static let softkeyNamespace = "org.siros.wscd.softkey"
@@ -139,19 +154,30 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     }
 
     /// Restore softkey private material only after the PRF container has been
-    /// unlocked successfully. Malformed or wrong-account state fails closed.
+    /// unlocked successfully. No snapshot means an empty account, never the
+    /// previous account's keys. Any failure locks the container and resets the
+    /// plugin, so a rejected snapshot cannot be overwritten by a later export.
     private func restoreSoftkeyContainer() async throws {
         guard let softkey = signer as? SoftkeyContainerSigner else { return }
-        let entries = await credentialsKeystore.extensionEntries(namespace: Self.softkeyNamespace)
-        guard let encoded = entries[Self.softkeyEntry] else { return }
-        var base64 = encoded
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
-        guard let container = Data(base64Encoded: base64) else {
-            throw KeystoreError.invalidParameter("Stored softkey container is not valid base64url")
+        do {
+            let entries = await credentialsKeystore.extensionEntries(namespace: Self.softkeyNamespace)
+            guard let encoded = entries[Self.softkeyEntry] else {
+                try softkey.resetSoftkeyContainer()
+                return
+            }
+            var base64 = encoded
+                .replacingOccurrences(of: "-", with: "+")
+                .replacingOccurrences(of: "_", with: "/")
+            base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+            guard let container = Data(base64Encoded: base64) else {
+                throw KeystoreError.invalidParameter("Stored softkey container is not valid base64url")
+            }
+            try softkey.importSoftkeyContainer(container)
+        } catch {
+            try? softkey.resetSoftkeyContainer()
+            credentialsKeystore.lock()
+            throw error
         }
-        try softkey.importSoftkeyContainer(container)
     }
 
     // MARK: - WscdManager conformance
@@ -233,17 +259,27 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         hkdfSalt: Data,
         hkdfInfo: Data
     ) async throws {
-        // The WSCD manages its own signing-key protection (no PRF unlock for
-        // key material itself), but this adapter's *credentials* (and now
-        // `S.wscdCredentials`) are still PRF-protected via
-        // `credentialsKeystore` - see its doc comment.
-        try await credentialsKeystore.unlock(
-            prfOutput: prfOutput,
-            encryptedContainer: encryptedContainer,
-            hkdfSalt: hkdfSalt,
-            hkdfInfo: hkdfInfo
-        )
-        try await restoreSoftkeyContainer()
+        setStateReady(false)
+        try await stateTransitionMutex.withLock {
+            do {
+                // The WSCD manages its own signing-key protection (no PRF unlock for
+                // key material itself), but this adapter's *credentials* (and now
+                // `S.wscdCredentials`) are still PRF-protected via
+                // `credentialsKeystore` - see its doc comment.
+                try await credentialsKeystore.unlock(
+                    prfOutput: prfOutput,
+                    encryptedContainer: encryptedContainer,
+                    hkdfSalt: hkdfSalt,
+                    hkdfInfo: hkdfInfo
+                )
+                try await restoreSoftkeyContainer()
+                setStateReady(true)
+            } catch {
+                setStateReady(false)
+                credentialsKeystore.lock()
+                throw error
+            }
+        }
     }
 
     /// See `KeystoreManager.unlock(prfOutput:encryptedContainer:hkdfSalt:hkdfInfo:prfSalt:)`.
@@ -257,17 +293,31 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         hkdfInfo: Data,
         prfSalt: Data
     ) async throws {
-        try await credentialsKeystore.unlock(
-            prfOutput: prfOutput,
-            encryptedContainer: encryptedContainer,
-            hkdfSalt: hkdfSalt,
-            hkdfInfo: hkdfInfo,
-            prfSalt: prfSalt
-        )
-        try await restoreSoftkeyContainer()
+        setStateReady(false)
+        try await stateTransitionMutex.withLock {
+            do {
+                try await credentialsKeystore.unlock(
+                    prfOutput: prfOutput,
+                    encryptedContainer: encryptedContainer,
+                    hkdfSalt: hkdfSalt,
+                    hkdfInfo: hkdfInfo,
+                    prfSalt: prfSalt
+                )
+                try await restoreSoftkeyContainer()
+                setStateReady(true)
+            } catch {
+                setStateReady(false)
+                credentialsKeystore.lock()
+                throw error
+            }
+        }
     }
 
     public func lock() {
+        setStateReady(false)
+        if let softkey = signer as? SoftkeyContainerSigner {
+            try? softkey.resetSoftkeyContainer()
+        }
         credentialsKeystore.lock()
     }
 
@@ -941,10 +991,14 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         // credentials, presentation records, and S.wscdCredentials ARE
         // PRF-protected and backend-synced via credentialsKeystore (see its
         // doc comment), exactly like a plain JweKeystore-backed wallet.
-        // Softkey material is folded in first, so every persisted/synced
-        // container carries the signing keys its credentials reference.
-        try await persistSoftkeyContainer()
-        return try await credentialsKeystore.exportEncryptedContainer()
+        try checkUnlocked()
+        return try await stateTransitionMutex.withLock {
+            try checkUnlocked()
+            // Softkey material is folded in first, so every persisted/synced
+            // container carries the signing keys its credentials reference.
+            try await persistSoftkeyContainer()
+            return try await credentialsKeystore.exportEncryptedContainer()
+        }
     }
 
     public func listKeys() -> [KeyInfo] {
@@ -1123,7 +1177,7 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
     // MARK: - Private helpers
 
     private func checkUnlocked() throws {
-        guard credentialsKeystore.isUnlocked else {
+        guard isStateReady, credentialsKeystore.isUnlocked else {
             throw KeystoreError.locked
         }
     }
