@@ -96,6 +96,20 @@ extension SecureEnclaveKeystoreError: LocalizedError {
     }
 }
 
+/// Cross-platform validation/splitting of a raw P-256 public point.
+enum SecureEnclaveKeyCoordinates {
+    static func split(_ raw: Data) throws -> (x: Data, y: Data) {
+        guard raw.count == 64 else {
+            throw SecureEnclaveKeystoreError.signingFailed(
+                NSError(domain: "org.siros.wscd.apple-se", code: -2, userInfo: [
+                    NSLocalizedDescriptionKey: "P-256 public key was not x || y (64 bytes)"
+                ])
+            )
+        }
+        return (x: raw.prefix(32), y: raw.suffix(32))
+    }
+}
+
 #if canImport(CryptoKit)
 import CryptoKit
 import Security
@@ -171,14 +185,7 @@ public final class SystemSecureEnclaveKeyStore: SecureEnclaveKeystoreBackend, @u
     public func publicKey(keyTag: String) throws -> (x: Data, y: Data) {
         guard isAvailable else { throw SecureEnclaveKeystoreError.notAvailable }
         let raw = try loadKey(forTag: keyTag).publicKey.rawRepresentation
-        guard raw.count == 64 else {
-            throw SecureEnclaveKeystoreError.signingFailed(
-                NSError(domain: "org.siros.wscd.apple-se", code: -2, userInfo: [
-                    NSLocalizedDescriptionKey: "P-256 public key was not x || y (64 bytes)"
-                ])
-            )
-        }
-        return (x: raw.prefix(32), y: raw.suffix(32))
+        return try SecureEnclaveKeyCoordinates.split(raw)
     }
 
     /// `.userPresence`-gated access control, shared by the Secure Enclave

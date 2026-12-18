@@ -10,7 +10,7 @@ import CryptoKit
 
 /// A configurable `Signer` test double, mirroring the Kotlin test suite's
 /// MockK-based `createMockSigner()`.
-private final class MockSigner: Signer, @unchecked Sendable {
+private final class MockSigner: Signer, WscdManager, @unchecked Sendable {
     var generatedKeyIds: [String] = []
     var securityPropertiesResult: Result<SignerSecurityProperties, Error> = .success(
         SignerSecurityProperties(keyStorage: ["hardware"], userAuthentication: ["pin"])
@@ -61,6 +61,36 @@ private final class MockSigner: Signer, @unchecked Sendable {
         case .success(let props): return props
         case .failure(let error): throw error
         }
+    }
+
+    var exportedStateKey: Data?
+    func registerFido2Plugin(transport: Ctap2TransportProvider) throws {}
+    func registerFido2PluginWithState(transport: Ctap2TransportProvider, state: Data, stateKey: Data) throws {}
+    func exportFido2State(stateKey: Data) throws -> Data {
+        exportedStateKey = stateKey
+        return Data("fido2-state".utf8)
+    }
+    func registerR2psPlugin(config: R2psConfig, transport: R2psTransportProvider) throws {}
+    func registerAppleSecureEnclavePlugin(backend: SecureEnclaveKeystoreBackend) throws {}
+    func registerAppleSecureEnclavePluginWithState(backend: SecureEnclaveKeystoreBackend, state: Data, stateKey: Data) throws {}
+    func exportAppleSecureEnclaveState(stateKey: Data) throws -> Data {
+        exportedStateKey = stateKey
+        return Data("apple-se-state".utf8)
+    }
+    func lifecycleStatus(pluginId: String, contextId: String) async throws -> LifecycleStatus {
+        throw KeystoreError.invalidParameter("not implemented")
+    }
+    func registerLifecycle(request: RegisterLifecycleRequest) async throws -> RegistrationOutcome {
+        throw KeystoreError.invalidParameter("not implemented")
+    }
+    func activateLifecycle(request: ActivateLifecycleRequest) async throws -> ActivationOutcome {
+        throw KeystoreError.invalidParameter("not implemented")
+    }
+    func rotateLifecycle(request: RotateLifecycleRequest) async throws -> RotationOutcome {
+        throw KeystoreError.invalidParameter("not implemented")
+    }
+    func destroyLifecycle(request: DestroyLifecycleRequest) async throws -> DestructionOutcome {
+        throw KeystoreError.invalidParameter("not implemented")
     }
 }
 
@@ -114,6 +144,17 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         try await reloaded.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
         let after = await reloaded.exportWscdCredentialsState()
         XCTAssertEqual(after["fido2"], fido2State)
+    }
+
+    func testWscdStateExportsForwardTheCallerOwnedKey() async throws {
+        let signer = MockSigner()
+        let adapter = WscdKeystoreAdapter(signer: signer)
+        let key = Data((0..<32).map { UInt8($0) })
+
+        XCTAssertEqual(try adapter.exportFido2State(stateKey: key), Data("fido2-state".utf8))
+        XCTAssertEqual(signer.exportedStateKey, key)
+        XCTAssertEqual(try adapter.exportAppleSecureEnclaveState(stateKey: key), Data("apple-se-state".utf8))
+        XCTAssertEqual(signer.exportedStateKey, key)
     }
 
     func testWscdStateKeyIsDerivedAndStableAcrossContainerRestore() async throws {
