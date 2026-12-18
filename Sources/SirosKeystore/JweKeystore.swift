@@ -38,7 +38,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     /// prepared under, so a commit arriving after the keystore was locked and
     /// unlocked again - possibly for another account - is refused instead of
     /// appending one account's PRF entry to another's container.
-    private var unlockToken = UUID()
+    var unlockToken = UUID()
     private var containerMetadata: ContainerData?
     // Preserve full WalletStateContainer for round-trip fidelity
     var preservedWalletState: [String: Any]?
@@ -51,7 +51,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     var rewriteRefusal: UnsupportedSchemaVersion?
     // Changes to `extensions` not yet exported. Each becomes a chained
     // `set_extension` event at export (privatedata-spec section 6.1.3).
-    private var pendingExtensionEvents: [PendingExtensionEvent] = []
+    var pendingExtensionEvents: [PendingExtensionEvent] = []
     // Presentation ids saved this session. A loaded presentation is exported as the
     // container had it, unless it is in here: then the record's current fields are
     // merged into the preserved entry (see `WalletStateEntries.presentationEntries`).
@@ -76,7 +76,7 @@ public final class JweKeystore: @unchecked Sendable, KeystoreManager, ExtensionS
     // a subsystem (§6.1.1). That is a correctness rule, not a style one:
     // resolution is last-write-wins per (namespace, key), so one aggregate
     // entry per subsystem loses data whenever two devices write concurrently.
-    private var extensions: [String: [String: String]] = [:]
+    var extensions: [String: [String: String]] = [:]
     // OID4VCI renewal (credential re-issuance/renewal plan, Phase 2) -
     // refresh_token + the DPoP key it's bound to, keyed by the credential
     // batch's batchId - see privatedata-spec SPEC.md §6.2
