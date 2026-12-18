@@ -57,6 +57,11 @@ public final class WmpSession: @unchecked Sendable {
     /// Called after a lost connection has been resumed.
     public var onResumed: (@Sendable () -> Void)?
 
+    /// Called as soon as the engine refuses a request's authentication.
+    /// Unlike ``onTerminal`` this is a re-authentication signal, not a
+    /// transport teardown: pending work fails immediately instead of timing out.
+    public var onAuthenticationRequired: (@Sendable () -> Void)?
+
     // Request-response correlation
     private nonisolated(unsafe) var pendingRequests: [String: CheckedContinuation<JsonRpcResponse, Error>] = [:]
     private let pendingLock = NSLock()
@@ -283,6 +288,9 @@ public final class WmpSession: @unchecked Sendable {
                     pendingLock.lock()
                     let cont = pendingRequests.removeValue(forKey: id)
                     pendingLock.unlock()
+                    if error as? TransportError == .authenticationRequired {
+                        onAuthenticationRequired?()
+                    }
                     cont?.resume(throwing: error)
                     return
                 }

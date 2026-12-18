@@ -71,13 +71,24 @@ final class FakeTransport: TransportProtocol, @unchecked Sendable {
         set { lock.lock(); _failingMethod = newValue; lock.unlock() }
     }
     private var _failingMethod: String?
+    /// Sends of this method fail as an authentication cut-off (#277).
+    var authenticationFailureMethod: String? {
+        get { lock.lock(); defer { lock.unlock() }; return _authenticationFailureMethod }
+        set { lock.lock(); _authenticationFailureMethod = newValue; lock.unlock() }
+    }
+    private var _authenticationFailureMethod: String?
     struct SendFailed: Error {}
 
     func send(_ message: Data) async throws {
         lock.lock()
         let failing = _failingMethod
+        let authenticationFailure = _authenticationFailureMethod
         lock.unlock()
         if let failing, String(decoding: message, as: UTF8.self).contains("\"method\":\"\(failing)\"") { throw SendFailed() }
+        if let authenticationFailure,
+           String(decoding: message, as: UTF8.self).contains("\"method\":\"\(authenticationFailure)\"") {
+            throw TransportError.authenticationRequired
+        }
         lock.lock()
         _sent.append(message)
         lock.unlock()

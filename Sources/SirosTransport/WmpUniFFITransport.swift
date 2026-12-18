@@ -33,7 +33,9 @@ public final class WmpUniFFITransport: TransportProtocol, @unchecked Sendable {
     private let http: HttpClient
     private let host: Host
     private let pdp: Pdp?
-    private let engine: WmpEngine
+    /// Released synchronously on disconnect so Rust tears down its sessions,
+    /// in-flight flows and idle timers instead of waiting for Swift's deinit.
+    private var engine: WmpEngine?
 
     private let stateContinuation: AsyncStream<TransportState>.Continuation
     public let stateStream: AsyncStream<TransportState>
@@ -82,6 +84,7 @@ public final class WmpUniFFITransport: TransportProtocol, @unchecked Sendable {
 
     public func connect() async throws {
         guard _currentState != .connected else { return }
+        guard engine != nil else { throw TransportError.notConnected }
         setState(.connecting)
         // The in-process engine is always "connected" — no socket to open.
         setState(.connected)
@@ -97,7 +100,7 @@ public final class WmpUniFFITransport: TransportProtocol, @unchecked Sendable {
         // thread that must render the consent sheet (found on-device, the
         // Kotlin twin: siros-sdk-kotlin#393). The remote transports need no
         // such detour — URLSession's async APIs never block the thread.
-        let engine = self.engine
+        guard let engine else { throw TransportError.notConnected }
         let (response, notifications) = try await Task.detached(priority: .userInitiated) {
             let reply = try engine.send(message: message)
             let queued = engine.takeNotifications()
@@ -121,6 +124,7 @@ public final class WmpUniFFITransport: TransportProtocol, @unchecked Sendable {
 
     public func disconnect() async {
         incomingContinuation.finish()
+        engine = nil
         setState(.disconnected)
     }
 

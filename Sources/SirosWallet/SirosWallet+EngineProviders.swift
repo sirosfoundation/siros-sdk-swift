@@ -219,6 +219,7 @@ extension SirosWallet {
     ) async throws {
         let session = WmpSession(transport: transport)
         let peer = WmpPeer(session: session)
+        peer.onAuthenticationRequired = { [weak self] in self?.handleReauthenticationRequired() }
         peer.use(makeWmpProfile())
         // Offered per session: a flag flip applies from the next session.
         try await peer.connect(

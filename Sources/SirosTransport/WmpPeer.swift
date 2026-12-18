@@ -30,6 +30,10 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
     private let registry = WmpRegistry()
     public var codec: WmpCodec { session.codec }
 
+    /// Session-level authentication cut-off, surfaced immediately when a
+    /// request's POST is refused rather than after each flow's timeout.
+    public var onAuthenticationRequired: (@Sendable () -> Void)?
+
     #if canImport(os)
     private let logger = Logger(subsystem: "org.siros.sdk", category: "WmpPeer")
     private func logWarning(_ msg: String) { logger.warning("\(msg)") }
@@ -298,6 +302,7 @@ public final class WmpPeer: WmpPeerContext, @unchecked Sendable {
         // or not anyone calls `close()`. A hook, not a reader of `stateStream`: that stream belongs to the host.
         session.onTerminal = { [weak self] in self?.registry.shutdownProfiles() }
         session.onResumed = { [weak self] in self?.registry.resumeProfiles() }
+        session.onAuthenticationRequired = { [weak self] in self?.onAuthenticationRequired?() }
     }
 
     private func startDispatch() {

@@ -112,15 +112,29 @@ public final class WmpWebSocketTransport: TransportProtocol, @unchecked Sendable
 }
 
 /// Transport errors.
-public enum TransportError: Error, Sendable {
+public enum TransportError: Error, Sendable, Equatable {
     case notConnected
+    /// The engine refused the request's authentication. This is a session
+    /// cut-off, not a timeout or a transient transport failure.
+    case authenticationRequired
     case sendFailed(String)
+
+    /// Maps an HTTP binding's response status without hiding an
+    /// authentication refusal among generic send failures.
+    public static func httpStatus(_ code: Int) -> TransportError? {
+        switch code {
+        case 200..<300: return nil
+        case 401, 403: return .authenticationRequired
+        default: return .sendFailed("HTTP POST failed: \(code)")
+        }
+    }
 }
 
 extension TransportError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notConnected: return "Transport is not connected"
+        case .authenticationRequired: return "Authentication is required again"
         case .sendFailed(let message): return "Send failed: \(message)"
         }
     }

@@ -718,6 +718,30 @@ final class ExpiredCredentialMatchTests: XCTestCase {
         XCTAssertEqual(offered, ["2"], "the expired is absent from the DCQL arm too")
     }
 
+    /// #277: a zkp_req query must not fall through plain DCQL matching and
+    /// fail only at signing. With no circuit planning/signing route exposed
+    /// by wallet-core, WMP refuses it at match, before consent or a key ask.
+    func testWmpZkpRequestIsRefusedAtMatchBeforeConsent() async throws {
+        let e = env()
+        await e.store.save(StoredCredential(
+            id: 9, format: "mso_mdoc", raw: "raw-mdoc", kid: "k9", batchId: 9, instanceId: 0
+        ))
+        let payload = AnyCodable.object_([
+            "parent_flow_id": .string("zk-parent"),
+            "dcql_query": .object_([
+                "credentials": .array([.object_([
+                    "id": .string("zk-query"), "format": .string("zkp_req"),
+                ])]),
+            ]),
+        ])
+
+        let result = await e.wallet.handleWmpMatchRequest(flowId: "zk-match", payload: payload)
+
+        XCTAssertTrue(result.matches.isEmpty)
+        XCTAssertEqual(result.noMatchReason, NoMatchReason.requestNotAnswerable)
+        XCTAssertNil(e.wallet.consentRecordsByFlow["zk-parent"])
+    }
+
     // MARK: - The match answer IS the flow's recorded selection (#344)
 
     /// The WMP profile has no separate interactive selection step: whatever
