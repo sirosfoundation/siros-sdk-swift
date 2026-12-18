@@ -132,7 +132,8 @@ final class WscdKeystoreAdapterTest: XCTestCase {
         let exported = try await adapter.exportEncryptedContainer()
         let restored = WscdKeystoreAdapter(signer: MockSigner())
         try await restored.unlock(prfOutput: Data(), encryptedContainer: exported, hkdfSalt: Data(), hkdfInfo: Data())
-        XCTAssertEqual(try await restored.getOrCreateWscdStateKey(), generated)
+        let restoredKey = try await restored.getOrCreateWscdStateKey()
+        XCTAssertEqual(restoredKey, generated)
     }
 
     func testConcurrentWscdStateKeyRequestsShareOnePersistedKey() async throws {

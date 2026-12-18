@@ -101,7 +101,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
     ///   - config: WSCD manager configuration.
     ///   - authProvider: Optional callback for user authentication (PIN/WebAuthn).
     public init(config: FfiWscdConfig, authProvider: WscdAuthProvider? = nil) throws {
-        self.ffi = FfiWscdManager(config: config)
+        self.ffi = try FfiWscdManager(config: config)
         self.authProvider = authProvider
         try self.ffi.registerSoftkeyPlugin()
     }
