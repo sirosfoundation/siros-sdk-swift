@@ -327,7 +327,7 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         return try await onFFIQueue {
             let pluginId = try Self.requiredKeyInfo(for: keyId, in: self.ffi.listKeys()).pluginId
             // Native user presence needs no PIN provider; every PIN plugin does.
-            if pluginId != "apple-se", authProvider == nil {
+            if pluginId != "apple-se", self.authProvider == nil {
                 return .cannot("no authentication provider is configured to ask the user for a PIN")
             }
             let c = try self.ffi.authenticationCapability(kid: keyId)
