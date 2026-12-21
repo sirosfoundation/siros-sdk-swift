@@ -31,7 +31,7 @@ func llvmFuzzerTestOneInput(_ data: UnsafePointer<UInt8>, _ size: Int) -> CInt {
     // fuzzer entry point has no outer pool, so drain them per input instead
     // of accumulating them until libFuzzer's RSS limit is reached.
     #if canImport(ObjectiveC)
-    autoreleasepool(exercise)
+    autoreleasepool(invoking: exercise)
     #else
     exercise()
     #endif

@@ -26,7 +26,7 @@ func llvmFuzzerTestOneInput(_ data: UnsafePointer<UInt8>, _ size: Int) -> CInt {
     // them per input; without this pool millions of rejected inputs grow the
     // process until libFuzzer reports an out-of-memory finding.
     #if canImport(ObjectiveC)
-    autoreleasepool(exercise)
+    autoreleasepool(invoking: exercise)
     #else
     exercise()
     #endif
