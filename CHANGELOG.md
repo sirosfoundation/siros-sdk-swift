@@ -5,7 +5,12 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.26.0] - 2026-12-21
+
+### Added (sample app)
+
+- **The new mobile landing and navigation UX (#364)** — brand-blue background, shared wallet header, white rounded cards, the Manage Credentials / Share in-person actions, bottom navigation, side menu, proximity QR display, and credential-detail treatment.
+- **The login screen joins the new UX (#366)** — the same brand-blue header and greeting, a white authentication card with dark content, a high-contrast white local-verification button, and "Powered by SIROS Foundation" pinned to the bottom. Login, registration, cached-account, verification, and pre-login settings behavior is unchanged.
 
 ### Security
 
