@@ -16,30 +16,20 @@ struct LoginView: View {
     var showPreLoginSettings: Bool = true
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            // Settings gear icon
-            if showPreLoginSettings {
-                Button(action: { showSettingsSheet = true }) {
-                    Image(systemName: "gearshape")
-                        .foregroundColor(SirosTheme.onSurfaceVariant)
-                        .padding(16)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                WalletHeader(displayName: nil, onBrand: true) {
+                    if showPreLoginSettings { showSettingsSheet = true }
                 }
-                .zIndex(1)
-            }
 
-        ScrollView {
+                ScrollView {
             VStack(spacing: 16) {
                 Spacer().frame(height: 24)
 
-                // Logo — matches Android ic_siros_mark
-                SirosMarkView()
-                    .frame(width: 56, height: 56)
-
-                Spacer().frame(height: 8)
-
-                Text(localizedString("login.title"))
-                    .font(.title)
+                Text("Hello")
+                    .font(.largeTitle)
                     .fontWeight(.bold)
+                    .foregroundColor(.white)
 
                 // Info toggle — matches Android: tap to reveal backend URL
                 Button(action: { showBackendInfo.toggle() }) {
@@ -49,7 +39,7 @@ struct LoginView: View {
                         Text(showBackendInfo ? viewModel.backendUrl : localizedString("app.tagline"))
                             .font(.caption)
                     }
-                    .foregroundColor(SirosTheme.onSurfaceVariant)
+                    .foregroundColor(.white)
                 }
                 .buttonStyle(.plain)
 
@@ -79,20 +69,28 @@ struct LoginView: View {
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(SirosTheme.brand)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.white)
+                    .foregroundColor(SirosTheme.brand)
                     .accessibilityIdentifier("login-verify-nearby-mdoc")
                 }
                 .padding(20)
                 .background(
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(SirosTheme.surface)
+                        .fill(.white)
                         .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
                 )
+                .foregroundColor(Color(red: 0x17 / 255, green: 0x20 / 255, blue: 0x33 / 255))
             }
             .padding(.horizontal, 32)
+            .padding(.bottom, 56)
         }
-        .background(SirosTheme.background)
+        .background(SirosTheme.brand)
+            }
+            Text("Powered by SIROS Foundation")
+                .font(.caption)
+                .foregroundColor(.white)
+                .padding(.bottom, 16)
         }
         .sheet(isPresented: $showSettingsSheet) {
             PreLoginSettingsView()
