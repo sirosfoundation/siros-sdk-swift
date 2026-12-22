@@ -19,6 +19,7 @@ enum MenuItem: String, CaseIterable {
     case manageCredentials
     case shareInPerson
     case history
+    case recentErrors
     case wmpEndpoints
     case addCredentials
     case settings

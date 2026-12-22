@@ -341,6 +341,14 @@ private struct SettingsProfilesView: View {
 
 private struct SettingsDiagnosticsView: View {
     @EnvironmentObject var viewModel: WalletViewModel
+    /// The journal's capacity (Kotlin's DiagnosticsSettings.journalMaxEntries
+    /// - the audit's unexposed journal knob). Edited as text, parsed as the
+    /// Kotlin sheet does (toIntOrNull): an unparsable value changes nothing.
+    @State private var journalCapText = String(
+        UserDefaults.standard.object(forKey: ErrorJournal.journalMaxEntriesStorageKey) != nil
+            ? UserDefaults.standard.integer(forKey: ErrorJournal.journalMaxEntriesStorageKey)
+            : ErrorJournal.defaultMaxEntries
+    )
 
     var body: some View {
         List {
@@ -348,14 +356,27 @@ private struct SettingsDiagnosticsView: View {
                 Toggle("Credential details", isOn: $viewModel.showCredentialDetails)
                 Toggle("Diagnostic messages", isOn: $viewModel.showDiagnosticMessages)
                 Toggle("PhotoID onboarding", isOn: $viewModel.showPhotoIdOnboarding)
+                TextField(
+                    localizedString("settings.journalCapLabel"),
+                    text: $journalCapText
+                )
+                .onSubmit { applyJournalCap() }
+                Text(localizedString("settings.journalCapDescription"))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             } header: {
                 Text("Diagnostics")
             } footer: {
-                Text("The message/diagnostic toggles; the error journal is on the menu's Recent messages row.")
+                Text("The message/diagnostic toggles and the journal's capacity; the error journal itself is on the menu's Recent messages row.")
             }
         }
         .navigationTitle("Diagnostics")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func applyJournalCap() {
+        guard let cap = Int(journalCapText.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        viewModel.updateJournalMaxEntries(cap)
     }
 }
 

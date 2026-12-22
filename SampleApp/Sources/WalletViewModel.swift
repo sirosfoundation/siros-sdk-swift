@@ -377,6 +377,11 @@ final class WalletViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var showError = false
 
+    /// The message journal behind the menu's "Recent messages" row — every
+    /// setError/setInfo funnel records here too (capped, persisted; the
+    /// funnels live in WalletViewModel+ErrorJournal.swift).
+    lazy var errorJournal = ErrorJournal()
+
     // MARK: - Info (non-error, transient confirmations e.g. batch receipt)
 
     @Published var infoMessage: String?
@@ -1131,9 +1136,22 @@ final class WalletViewModel: ObservableObject {
 
     /// Not `private` - other WalletViewModel+*.swift extension files (e.g.
     /// PhotoIdOnboarding, Wscd) need this from another file in the same target.
-    func setError(_ message: String) {
+    /// The ERROR funnel (Kotlin's `reportError`): the banner is transient,
+    /// the journal outlives it.
+    func setError(
+        _ message: String,
+        title: String = localizedString("journal.titleError"),
+        details: String? = nil,
+        context: String? = nil
+    ) {
         errorMessage = message
         showError = true
+        errorJournal.record(
+            title: title,
+            summary: message,
+            details: details,
+            context: context
+        )
     }
 
     private func handleAuthRedirect(code: String, state: String, iss: String? = nil) {
@@ -1415,7 +1433,14 @@ extension WalletViewModel: WalletEventListener {
     nonisolated func onFlowError(flowId: String, errorMessage: String, redirectUri: String?) {
         Task { @MainActor in
             self.receivedCredentialCount = 0
-            self.setError(errorMessage)
+            // The journal outlives the banner: the flow's raw engine
+            // message beside the summary, the flow it belonged to.
+            self.setError(
+                errorMessage,
+                title: localizedString("journal.titleFlow"),
+                details: errorMessage,
+                context: "flow: \(flowId)" + (redirectUri != nil ? ", redirect: present" : "")
+            )
 
             // Mirrors onFlowComplete above - a verifier can return a
             // redirect_uri from its error-response endpoint too (e.g. on

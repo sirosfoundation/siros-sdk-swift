@@ -129,13 +129,17 @@ extension WalletViewModel {
         showAddCredential = false
         // `infoMessage` alone does not raise the banner - see `syncBanner()`.
         if wipe.isComplete {
-            infoMessage = message
-            showInfo = true
+            // Through the INFO funnel: the receipt is journalled (the
+            // journal keeps confirmations too), not just flashed.
+            setInfo(message)
         } else {
-            errorMessage = message + " " + localizedString(
-                "devices.deleteLocalIncomplete", wipe.failures.map(\.component).joined(separator: ", ")
+            // Through the ERROR funnel: the incomplete wipe is journalled
+            // like every other failure, not just flashed.
+            setError(
+                message + " " + localizedString(
+                    "devices.deleteLocalIncomplete", wipe.failures.map(\.component).joined(separator: ", ")
+                )
             )
-            showError = true
         }
     }
 

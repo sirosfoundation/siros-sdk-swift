@@ -244,19 +244,26 @@ extension WalletViewModel {
                 // The engine's no-match refusal: the verifier sees "wallet
                 // declined the request"; the wallet says what happened (and
                 // the redirect link below, when the error answer built one).
-                self.infoMessage = localizedString("flow.noMatchingCredential")
-                self.showInfo = true
+                // The journal records the no-match too (it reads as any
+                // other event and disappears with the banner): a title of
+                // its own, the flow it belonged to — Kotlin's funnel shape.
+                self.setInfo(
+                    localizedString("flow.noMatchingCredential"),
+                    title: localizedString("journal.titleNoMatch"),
+                    context: "flow: \(flowId)"
+                )
             } else if self.receivedCredentialCount > 0 {
-                self.infoMessage = localizedString("flow.credentialsReceived", self.receivedCredentialCount)
-                self.showInfo = true
+                self.setInfo(localizedString("flow.credentialsReceived", self.receivedCredentialCount))
                 self.receivedCredentialCount = 0
             } else if self.lastFlowType == "presentation" {
                 // Presentation has no analogous per-item count, so a plain
                 // confirmation is the equivalent "something happened" signal
                 // for a flow whose whole point is watching this screen after
                 // a QR scan.
-                self.infoMessage = localizedString("flow.presentationSent")
-                self.showInfo = true
+                self.setInfo(
+                    localizedString("flow.presentationSent"),
+                    context: "flow: \(flowId)"
+                )
             }
 
             // Some verifiers (e.g. verifier.multipaz.org) return a
