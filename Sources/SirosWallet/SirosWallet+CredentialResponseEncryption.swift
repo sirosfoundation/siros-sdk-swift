@@ -132,11 +132,13 @@ extension SirosWallet {
     // MARK: - decrypt_credential_response
 
     /// Decrypt one Credential Response (immediate or deferred) with the flow's key, keep its
-    /// credentials and `credential_metadata` here, and return ONLY what the engine needs to carry on:
-    /// the deferred-issuance control fields.
+    /// credentials and `credential_metadata` here, and return the deferred-issuance control fields
+    /// AND the plaintext body (issue #59's `decrypt_credential_response` ask answer needs the full
+    /// response JSON for the engine; the legacy callers ignore it).
+    @discardableResult
     func decryptCredentialResponse(
         flowId: String, jwe: String?, deferred: Bool
-    ) async throws -> CredentialResponseControl {
+    ) async throws -> (control: CredentialResponseControl, plaintext: Data) {
         lock.lock()
         let ended = blindSessionEnded
         let key = credentialResponseKeys[flowId]
@@ -212,9 +214,9 @@ extension SirosWallet {
         if !response.credentials.isEmpty, !duplicate { decryptedCredentialResponses[flowId, default: []].append(retained) }
         lock.unlock()
         if let transactionId = response.transactionId {
-            return CredentialResponseControl(transactionId: transactionId, interval: response.interval)
+            return (CredentialResponseControl(transactionId: transactionId, interval: response.interval), plaintext)
         }
-        return CredentialResponseControl(credentialCount: response.credentials.count)
+        return (CredentialResponseControl(credentialCount: response.credentials.count), plaintext)
     }
 
     /// `credential_failure` for a decrypted response this wallet rejected.
@@ -356,7 +358,7 @@ extension SirosWallet {
         let generation = liveGeneration
         let keyAtStart = responseKey(flowId: msg.flowId)
         do {
-            let control = try await decryptCredentialResponse(
+            let (control, _) = try await decryptCredentialResponse(
                 flowId: msg.flowId, jwe: msg.params.jwe, deferred: msg.params.deferred ?? false
             )
             // The reply goes out on the socket that carried the request: after a replacement the engine session would
@@ -402,7 +404,7 @@ extension SirosWallet {
         let generation = try requireLiveSession(flowId: flowId)
         let keyAtStart = responseKey(flowId: flowId)
         do {
-            let control = try await decryptCredentialResponse(flowId: flowId, jwe: params.jwe, deferred: params.deferred ?? false)
+            let (control, _) = try await decryptCredentialResponse(flowId: flowId, jwe: params.jwe, deferred: params.deferred ?? false)
             return SignSubFlowResult(
                 transactionId: control.transactionId, interval: control.interval, credentialCount: control.credentialCount
             )
@@ -414,6 +416,62 @@ extension SirosWallet {
             // A flow that was cancelled meanwhile (and perhaps replaced) is not failed again here.
             if generation != credentialResponseGeneration(flowId: flowId) || keySuperseded(flowId: flowId, since: keyAtStart) { throw code }
             await failIssuanceLocally(flowId: flowId, message: code.wmpErrorCode ?? "DECRYPT_FAILED")
+            throw code
+        }
+    }
+
+    // MARK: - siros-wallet-core's typed asks (#59, the Kotlin twin's handleWmpResponseEncryptionKey/
+    // handleWmpDecryptCredentialResponse): the client-held response keys for BOTH carriers — the
+    // local engine's Host-port asks (WalletEngineAskHandler) and the remote engine's child flows
+    // (OpenID4xProfile.onResponseEncryptionKey/onDecryptCredentialResponse) answer through these,
+    // so an issuer-encrypted credential response is opened by the wallet alone on either engine.
+
+    /// The `response_encryption_key` ask: generate the pair for the engine's negotiated
+    /// alg/enc offer and answer the public JWK. The generation is taken BEFORE the awaits
+    /// (`credentialResponseEncryptionJwk`'s own contract); a decline is an error the ask
+    /// machinery answers as a generic refusal — the engine then falls back to its own
+    /// ephemeral pair, which the delivered-metadata gate refuses at completion.
+    func handleEngineResponseEncryptionKey(
+        parentId: String, params: SirosTransport.EngineResponseEncryptionKeyParams
+    ) async throws -> SirosTransport.EngineResponseEncryptionKeyResult {
+        // Same validated session liveness as the other ask handlers: a wallet that
+        // was replaced allocates no key.
+        _ = try requireLiveSession(flowId: parentId)
+        let generation = credentialResponseGeneration(flowId: parentId)
+        let request = CredentialResponseEncryptionRequest(
+            alg: params.alg, enc: params.enc, required: params.required
+        )
+        guard let publicJwk = credentialResponseEncryptionJwk(flowId: parentId, request: request, generation: generation) else {
+            throw SirosError.wallet(
+                message: "The wallet cannot decrypt the negotiated pair (\(params.alg)/\(params.enc))"
+            )
+        }
+        return SirosTransport.EngineResponseEncryptionKeyResult(
+            publicJwk: publicJwk.mapValues { .string($0) }
+        )
+    }
+
+    /// The `decrypt_credential_response` ask: open the engine-relayed JWE with the held
+    /// private half and answer the FULL plaintext response JSON — the engine parses it
+    /// (the credentials ride the completion) while the wallet keeps the retained state
+    /// the delivered-metadata gate reads at completion. The key and the plaintext
+    /// never travel together.
+    func handleEngineDecryptCredentialResponse(
+        parentId: String, params: SirosTransport.EngineDecryptCredentialResponseParams
+    ) async throws -> SirosTransport.EngineDecryptCredentialResponseResult {
+        let generation = try requireLiveSession(flowId: parentId)
+        let keyAtStart = responseKey(flowId: parentId)
+        do {
+            let (_, plaintext) = try await decryptCredentialResponse(
+                flowId: parentId, jwe: params.jwe, deferred: params.deferred
+            )
+            let object = try JSONDecoder().decode([String: AnyCodable].self, from: plaintext)
+            return SirosTransport.EngineDecryptCredentialResponseResult(response: object)
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw error }
+            let code = (error as? CredentialResponseError) ?? CredentialResponseError.decryptFailed
+            // A flow cancelled meanwhile (and perhaps replaced) is not failed again here.
+            if generation != credentialResponseGeneration(flowId: parentId) || keySuperseded(flowId: parentId, since: keyAtStart) { throw code }
             throw code
         }
     }

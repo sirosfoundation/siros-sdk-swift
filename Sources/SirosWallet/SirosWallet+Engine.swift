@@ -248,6 +248,20 @@ extension SirosWallet {
             onAttestation: { [weak self] parentId, params in
                 guard let self else { return EngineAttestationResult() }
                 return try await self.handleWmpAttestation(parentId: parentId, params: params)
+            },
+            // Issue #59 (wallet-core): the client-held response keys — the
+            // wallet generates the pair and opens the relayed JWE, so an
+            // issuer-encrypted credential response never passes through the
+            // engine in the clear (the delivered-metadata gate refuses exactly
+            // that shape). The same handlers the LOCAL engine's
+            // WalletEngineAskHandler reaches.
+            onResponseEncryptionKey: { [weak self] parentId, params in
+                guard let self else { throw SirosError.auth(message: "Wallet deallocated") }
+                return try await self.handleEngineResponseEncryptionKey(parentId: parentId, params: params)
+            },
+            onDecryptCredentialResponse: { [weak self] parentId, params in
+                guard let self else { throw SirosError.auth(message: "Wallet deallocated") }
+                return try await self.handleEngineDecryptCredentialResponse(parentId: parentId, params: params)
             }
         ))
     }

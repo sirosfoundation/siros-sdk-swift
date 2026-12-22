@@ -21,11 +21,20 @@ public enum WmpSubFlowTypes {
     public static let presentation = "presentation"
     public static let dpopProof = "dpop_proof"
     public static let attestation = "attestation"
+    /// Issue #59 (wallet-core): the `response_encryption_key` ask — the HOST
+    /// generates the pair and answers the public JWK; the private half never
+    /// reaches the engine.
+    public static let responseEncryptionKey = "response_encryption_key"
+    /// Issue #59 (wallet-core): the `decrypt_credential_response` ask — the
+    /// engine relays the issuer's JWE and the WALLET opens it with its held
+    /// private half.
+    public static let decryptCredentialResponse = "decrypt_credential_response"
 
     /// Every child flow the profile answers: the go-wmp dialect (`sign`/`match`)
     /// and siros-wallet-core's typed asks.
     public static let all: [String] = [
         sign, match, signingKey, consent, txCode, authorization, presentation, dpopProof, attestation,
+        responseEncryptionKey, decryptCredentialResponse,
     ]
 }
 
@@ -623,6 +632,20 @@ public struct OpenID4xConfig: @unchecked Sendable {
     public var onDpopProof: ((String, EngineDpopProofParams) async throws -> EngineDpopProofResult)?
     /// The `attestation` ask: the WIA + PoP pair, or nils for "no attestation".
     public var onAttestation: ((String, EngineAttestationParams) async throws -> EngineAttestationResult)?
+    /// Issue #59 (wallet-core): the `response_encryption_key` ask — generate the
+    /// pair for the engine's encryption offer and answer the PUBLIC JWK; the
+    /// private half stays in the wallet. A nil callback answers
+    /// capability-not-supported and the engine keeps its own ephemeral pair
+    /// (the legacy path — which the wallet's delivered-metadata gate then
+    /// refuses, so a #59-capable wallet always sets this).
+    public var onResponseEncryptionKey: ((String, EngineResponseEncryptionKeyParams) async throws -> EngineResponseEncryptionKeyResult)?
+    /// Issue #59 (wallet-core): the `decrypt_credential_response` ask — open the
+    /// engine-relayed JWE with the wallet-held private half and answer the
+    /// plaintext response JSON (the engine parses it; the key and the
+    /// plaintext never travel together). A nil callback answers
+    /// capability-not-supported and the engine decrypts in-process (the
+    /// legacy path).
+    public var onDecryptCredentialResponse: ((String, EngineDecryptCredentialResponseParams) async throws -> EngineDecryptCredentialResponseResult)?
 
     public init(
         onProgress: ((String, String, AnyCodable?) async -> Void)? = nil,
@@ -642,7 +665,9 @@ public struct OpenID4xConfig: @unchecked Sendable {
         onAuthorization: ((String, String) async throws -> Void)? = nil,
         onVpRequest: ((String, EngineVpParams) async throws -> EngineVpResult)? = nil,
         onDpopProof: ((String, EngineDpopProofParams) async throws -> EngineDpopProofResult)? = nil,
-        onAttestation: ((String, EngineAttestationParams) async throws -> EngineAttestationResult)? = nil
+        onAttestation: ((String, EngineAttestationParams) async throws -> EngineAttestationResult)? = nil,
+        onResponseEncryptionKey: ((String, EngineResponseEncryptionKeyParams) async throws -> EngineResponseEncryptionKeyResult)? = nil,
+        onDecryptCredentialResponse: ((String, EngineDecryptCredentialResponseParams) async throws -> EngineDecryptCredentialResponseResult)? = nil
     ) {
         self.onCancel = onCancel
         self.onShutdown = onShutdown
@@ -662,6 +687,8 @@ public struct OpenID4xConfig: @unchecked Sendable {
         self.onVpRequest = onVpRequest
         self.onDpopProof = onDpopProof
         self.onAttestation = onAttestation
+        self.onResponseEncryptionKey = onResponseEncryptionKey
+        self.onDecryptCredentialResponse = onDecryptCredentialResponse
     }
 }
 
@@ -1269,6 +1296,26 @@ public final class OpenID4xProfile: WmpProfile, WmpFlowHandler, WmpShutdownProfi
             if let wia = result.wia { members["wia"] = .string(wia) }
             if let pop = result.pop { members["pop"] = .string(pop) }
             return members
+        case WmpSubFlowTypes.responseEncryptionKey:
+            guard let handler = config.onResponseEncryptionKey else {
+                throw ChildFlowFailure(code: "CAPABILITY_NOT_SUPPORTED")
+            }
+            _ = try requirePayload()
+            let params = try decode(EngineResponseEncryptionKeyParams.self) as! EngineResponseEncryptionKeyParams
+            // The wallet's public JWK is the whole answer; the private half
+            // never crosses this boundary.
+            let result = try await handler(parentId, params)
+            return ["public_jwk": .object_(result.publicJwk)]
+        case WmpSubFlowTypes.decryptCredentialResponse:
+            guard let handler = config.onDecryptCredentialResponse else {
+                throw ChildFlowFailure(code: "CAPABILITY_NOT_SUPPORTED")
+            }
+            _ = try requirePayload()
+            let params = try decode(EngineDecryptCredentialResponseParams.self) as! EngineDecryptCredentialResponseParams
+            // The plaintext response JSON: the engine parses it and never
+            // holds either key.
+            let result = try await handler(parentId, params)
+            return ["response": .object_(result.response)]
         default:
             throw ChildFlowFailure(code: "CAPABILITY_NOT_SUPPORTED")
         }

@@ -396,6 +396,26 @@ extension SirosWallet {
             return try await wallet!.handleWmpAttestation(parentId: flowId, params: params)
         }
 
+        // Issue #59 (wallet-core): the LOCAL engine's Host-port form of the same
+        // client-held response keys the remote profile's
+        // onResponseEncryptionKey/onDecryptCredentialResponse answer. Without
+        // these overrides the protocol's nil default made the in-process
+        // engine fall back to its OWN ephemeral pair: the engine decrypted
+        // the issuer's JWE itself, flagged the completion
+        // credential_response_encrypted, and the delivered-metadata gate
+        // refused what the wallet never opened (RESPONSE_UNAVAILABLE — the
+        // Kotlin twin's GDC diploma refusal, 2026-12-22). The carrier
+        // differs; the handlers behind it are the same wallet code.
+        public func requestResponseEncryptionKey(flowId: String, params: SirosTransport.EngineResponseEncryptionKeyParams) async throws -> SirosTransport.EngineResponseEncryptionKeyResult {
+            try requireLive()
+            return try await wallet!.handleEngineResponseEncryptionKey(parentId: flowId, params: params)
+        }
+
+        public func requestDecryptCredentialResponse(flowId: String, params: SirosTransport.EngineDecryptCredentialResponseParams) async throws -> SirosTransport.EngineDecryptCredentialResponseResult {
+            try requireLive()
+            return try await wallet!.handleEngineDecryptCredentialResponse(parentId: flowId, params: params)
+        }
+
         public func requestCredentialSelection(flowId: String, available: [EngineAvailableCredential]) async throws -> String? {
             // Legacy pick-one remains unimplemented and therefore fails closed.
             nil

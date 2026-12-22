@@ -563,7 +563,7 @@ final class SirosWalletCredentialResponseEncryptionTests: XCTestCase {
         let w = wallet()
         let key = try installOwnKey(w, flowId: "ok")
         let body = #"{"credentials":[{"credential":"c"}],"credential_metadata":{"display":[{"name":"Nym"}],"org.example.extension":{"k":"v"},"org.siros.other_extension":{"k":"v"}}}"#
-        let control = try await w.decryptCredentialResponse(flowId: "ok", jwe: try encrypt(body, to: key), deferred: false)
+        let (control, _) = try await w.decryptCredentialResponse(flowId: "ok", jwe: try encrypt(body, to: key), deferred: false)
         XCTAssertEqual(control.credentialCount, 1)
         XCTAssertEqual(w.takeDecryptedCredentialResponses(flowId: "ok").first?.credentialMetadata?["org.siros.other_extension"]?["k"]?.stringValue, "v")
     }
@@ -812,7 +812,7 @@ final class SirosWalletCredentialResponseEncryptionTests: XCTestCase {
         let name = String(repeating: "n", count: 256)
         let nested = String(repeating: "[", count: 15) + String(repeating: "]", count: 15)   // depth 16 with the member holding it
         let body = #"{"credentials":[{"credential":"c"}],"credential_metadata":{"deep":\#(nested),"\#(name)":1,"many":{\#(members)}}}"#
-        let control = try await w.decryptCredentialResponse(flowId: "ok", jwe: try encrypt(body, to: key), deferred: false)
+        let (control, _) = try await w.decryptCredentialResponse(flowId: "ok", jwe: try encrypt(body, to: key), deferred: false)
         XCTAssertEqual(control.credentialCount, 1)
     }
 
@@ -1648,10 +1648,10 @@ final class SirosWalletCredentialResponseEncryptionTests: XCTestCase {
         let w = wallet()
         try installKey(w, flowId: "x")
         // Deferred: transaction_id and interval, no count.
-        let deferred = try await w.decryptCredentialResponse(flowId: "x", jwe: Self.jweDeferred, deferred: false)
+        let (deferred, _) = try await w.decryptCredentialResponse(flowId: "x", jwe: Self.jweDeferred, deferred: false)
         XCTAssertEqual(deferred, CredentialResponseControl(credentialCount: nil, transactionId: "tx-1", interval: 5))
         // A batch: the number of credentials, nothing else.
-        let batch = try await w.decryptCredentialResponse(flowId: "x", jwe: Self.jweBatch, deferred: true)
+        let (batch, _) = try await w.decryptCredentialResponse(flowId: "x", jwe: Self.jweBatch, deferred: true)
         XCTAssertEqual(batch, CredentialResponseControl(credentialCount: 2, transactionId: nil, interval: nil))
         XCTAssertEqual(w.takeDecryptedCredentialResponses(flowId: "x").flatMap(\.credentials), ["c1", "c2"])
         // Credentials AND a transaction_id is both: refused, never answered with either.
