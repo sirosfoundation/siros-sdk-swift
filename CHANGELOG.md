@@ -5,6 +5,12 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.3] - 2026-12-22
+
+### Fixed (sample app)
+
+- **`StringCatalogTestSupport.sourceLanguage` reads `CFBundleDevelopmentRegion` from the Info.plist** instead of `Bundle.developmentLocalizationCode`, which newer SDKs removed from Swift's view of `Bundle` — Xcode Cloud's Xcode (newer than the 26.3 GitHub CI runners) failed compiling the test target with "Value of type 'Bundle' has no member 'developmentLocalizationCode'". The plist key is in the committed Info.plist and has been stable on every SDK.
+
 ## [0.26.2] - 2026-12-22
 
 ### Fixed (sample app)
