@@ -17,6 +17,23 @@ import siros_wscd_managerFFI
 /// `SirosWallet+*.swift` split.
 extension WalletViewModel {
 
+    /// Queries `registry.siros.org` (via `Ts11CredentialDiscovery`) for
+    /// every published credential type and stores the result in
+    /// `ts11DiscoveredCredentials` for `WscdMappingCard` to offer as
+    /// candidates. Best-effort: network/parse failures degrade to whatever
+    /// subset of entries resolved, never surfaced as an app-level error -
+    /// mirrors Kotlin's `discoverTs11Schemas()`. Lives in this WSCD
+    /// extension (the discovery feeds the WSCD mapping card) to keep
+    /// `WalletViewModel.swift` under SwiftLint's file-length cap.
+    func discoverTs11Schemas() {
+        guard !ts11DiscoveryInProgress else { return }
+        ts11DiscoveryInProgress = true
+        Task {
+            defer { ts11DiscoveryInProgress = false }
+            ts11DiscoveredCredentials = await Ts11CredentialDiscovery().discover()
+        }
+    }
+
     func selectPlugin(_ pluginId: String) {
         // The previous selection has to be read before it is overwritten:
         // comparing the new value against "r2ps" in the else branch made it

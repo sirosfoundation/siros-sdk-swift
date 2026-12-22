@@ -12,11 +12,11 @@ import SirosKeystore
 import siros_wscd_managerFFI
 #endif
 
-#if DEBUG
-private let defaultBackendUrl = "http://192.168.240.1:8090"
-#else
-private let defaultBackendUrl = "https://wallet.sirosid.dev"
-#endif
+// The fresh-install backend: the default known id.siros.org-environment
+// profile's FIXED URL (the gear's picker starts on id.siros.org; see
+// KnownBackends). A stored `siros_backend_url` (or the DEBUG env override
+// below) still rules an install that chose one.
+private let defaultBackendUrl = KnownBackend.default.backendUrl
 
 private let defaultTenantId = "default"
 private let defaultR2psUrl = "http://192.168.240.1:9000"
@@ -361,8 +361,6 @@ final class WalletViewModel: ObservableObject {
     /// preference, or `nil` for "no preference."
     @Published var wscdGlobalOverrideSnapshot: String?
 
-    // MARK: - TS11 registry discovery (best-effort, see WscdSettingsView.WscdMappingCard)
-
     /// Result of the last `discoverTs11Schemas()` call, for
     /// `WscdSettingsView`'s common (not per-plugin) "Discover from TS11
     /// Registry" action - mirrors Kotlin's `WalletViewModel.ts11DiscoveredCredentials`.
@@ -372,21 +370,6 @@ final class WalletViewModel: ObservableObject {
     /// directly to the user.
     @Published var ts11DiscoveredCredentials: [Ts11DiscoveredCredential] = []
     @Published var ts11DiscoveryInProgress = false
-
-    /// Queries `registry.siros.org` (via `Ts11CredentialDiscovery`) for
-    /// every published credential type and stores the result in
-    /// `ts11DiscoveredCredentials` for `WscdMappingCard` to offer as
-    /// candidates. Best-effort: network/parse failures degrade to whatever
-    /// subset of entries resolved, never surfaced as an app-level error -
-    /// mirrors Kotlin's `discoverTs11Schemas()`.
-    func discoverTs11Schemas() {
-        guard !ts11DiscoveryInProgress else { return }
-        ts11DiscoveryInProgress = true
-        Task {
-            defer { ts11DiscoveryInProgress = false }
-            ts11DiscoveredCredentials = await Ts11CredentialDiscovery().discover()
-        }
-    }
 
     // MARK: - Loading / error
 
@@ -1283,6 +1266,11 @@ final class WalletViewModel: ObservableObject {
         var config = WalletConfig(
             backendUrl: backendUrl,
             tenantId: tenantId,
+            // The gear's engine URL override (blank = the SDK's engine
+            // base ladder: engineUrl > the backend's well-known discovery
+            // > the backend) - persisted under `engineUrlStorageKey` by the
+            // connection form's @AppStorage binding.
+            engineUrl: UserDefaults.standard.string(forKey: engineUrlStorageKey) ?? "",
             redirectUri: "\(redirectScheme)://callback",
             useWmpProtocol: useWmpProtocol,
             // Which engine the WMP protocol connects to, and its endpoints:

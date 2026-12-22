@@ -57,11 +57,18 @@ struct WalletChrome<Content: View>: View {
     }
 }
 
-/// Mark and product name on the left, the signed-in user's wallet on the right.
+/// Mark and product name on the left, the signed-in user's wallet on the
+/// right - or, pre-login, a settings gear instead of the account row.
+///
+/// `onSettings` non-nil selects the gear (the pre-login connection
+/// settings, Kotlin #504: no account exists yet, so the header's account
+/// slot becomes the connection-settings entry). nil keeps the account
+/// row - the signed-in shape.
 struct WalletHeader: View {
     let displayName: String?
     let onBrand: Bool
     let onAccount: () -> Void
+    var onSettings: (() -> Void)? = nil
 
     private var foreground: Color { onBrand ? .white : SirosTheme.ink }
 
@@ -85,18 +92,33 @@ struct WalletHeader: View {
                     .foregroundColor(foreground)
                     .lineLimit(1)
                 Spacer(minLength: 12)
-                Button(action: onAccount) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.circle")
-                            .font(.system(size: 22))
-                        Text(walletLabel)
-                            .font(.body)
-                            .lineLimit(1)
+                if let onSettings {
+                    // The pre-login gear: the connection-settings entry
+                    // while no account exists (mirrors Kotlin's
+                    // WalletHeader `onSettings` - Icons.Outlined.Settings
+                    // in the account row's place).
+                    Button(action: onSettings) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 24))
+                            .foregroundColor(foreground)
                     }
-                    .foregroundColor(foreground)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(localizedString("nav.settings"))
+                    .accessibilityIdentifier("login-settings-gear")
+                } else {
+                    Button(action: onAccount) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "person.circle")
+                                .font(.system(size: 22))
+                            Text(walletLabel)
+                                .font(.body)
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(foreground)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("chrome-account")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("chrome-account")
             }
             .padding(.horizontal, SirosTheme.screenMargin)
             .padding(.vertical, 14)

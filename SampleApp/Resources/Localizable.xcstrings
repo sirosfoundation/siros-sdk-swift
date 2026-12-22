@@ -161,6 +161,22 @@
         }
       }
     },
+    "common.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy to clipboard"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiera till urklipp"
+          }
+        }
+      }
+    },
     "common.delete": {
       "localizations": {
         "en": {
@@ -269,6 +285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du är på väg att begära \"%1$@\" från %2$@."
+          }
+        }
+      }
+    },
+    "credentials.addConfirmMessageMultiple": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are about to request %1$d credentials from %2$@. Choose which ones to request."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du är på väg att begära %1$d intyg från %2$@. Välj vilka du vill begära."
           }
         }
       }
@@ -465,6 +497,22 @@
         }
       }
     },
+    "credentials.expiredTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credential is expired"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credential har gått ut"
+          }
+        }
+      }
+    },
     "credentials.fieldDocumentType": {
       "localizations": {
         "en": {
@@ -637,6 +685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Förnya"
+          }
+        }
+      }
+    },
+    "credentials.renewExpired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please renew this credential"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Förnya denna credential"
           }
         }
       }
@@ -4001,6 +4065,22 @@
         }
       }
     },
+    "menu.faq": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FAQ"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FAQ"
+          }
+        }
+      }
+    },
     "menu.groups": {
       "localizations": {
         "en": {
@@ -4141,6 +4221,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Meny"
+          }
+        }
+      }
+    },
+    "nav.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mer"
           }
         }
       }
@@ -4801,6 +4897,38 @@
         }
       }
     },
+    "settings.backendPicker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend"
+          }
+        }
+      }
+    },
+    "settings.backendSection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend"
+          }
+        }
+      }
+    },
     "settings.backendUrl": {
       "localizations": {
         "en": {
@@ -4813,6 +4941,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serveradress"
+          }
+        }
+      }
+    },
+    "settings.backendUrlFixedNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backend URL is fixed: iOS registers its login redirect statically in the Info.plist, so the wallet connects to the known id.siros.org-environment backends only. The tenant, engine and transport settings below still apply at the next login."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serveradressen är fast: iOS registrerar sin inloggningsomdirigering statiskt i Info.plist, så plånboken ansluter bara till de kända backends i id.siros.org-miljön. Klient-, motor- och transportinställningarna nedan tillämpas vid nästa inloggning."
           }
         }
       }
@@ -5021,6 +5165,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Koppla från"
+          }
+        }
+      }
+    },
+    "settings.engineUrlLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine URL (blank = derived from the backend)"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor-URL (tom = härleds från backenden)"
           }
         }
       }
@@ -7357,102 +7517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Välj en säkerhetsnyckel"
-          }
-        }
-      }
-    },
-    "credentials.addConfirmMessageMultiple": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You are about to request %1$d credentials from %2$@. Choose which ones to request."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du är på väg att begära %1$d intyg från %2$@. Välj vilka du vill begära."
-          }
-        }
-      }
-    },
-    "menu.faq": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FAQ"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FAQ"
-          }
-        }
-      }
-    },
-    "nav.more": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mer"
-          }
-        }
-      }
-    },
-    "credentials.expiredTitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credential is expired"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credential har gått ut"
-          }
-        }
-      }
-    },
-    "credentials.renewExpired": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Please renew this credential"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Förnya denna credential"
-          }
-        }
-      }
-    },
-    "common.copy": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy to clipboard"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopiera till urklipp"
           }
         }
       }

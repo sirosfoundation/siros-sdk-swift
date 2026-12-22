@@ -23,11 +23,10 @@ final class WalletViewModelTests: XCTestCase {
 
     func testDefaultBackendAndTenant() {
         let vm = makeViewModel()
-        #if DEBUG
-        XCTAssertEqual(vm.backendUrl, "http://192.168.240.1:8090")
-        #else
-        XCTAssertEqual(vm.backendUrl, "https://wallet.sirosid.dev")
-        #endif
+        // The fresh-install default: the id.siros.org environment's own
+        // backend (the gear's picker starts on it; see KnownBackends).
+        XCTAssertEqual(vm.backendUrl, KnownBackend.default.backendUrl)
+        XCTAssertEqual(KnownBackend.default, .sirosId)
         XCTAssertEqual(vm.tenantId, "default")
     }
 
