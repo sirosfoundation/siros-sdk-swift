@@ -247,8 +247,17 @@ let package = Package(
             // v0.7.1's (the vendored bindings diff clean across the
             // span), so the bindings stay and only the pin's url and
             // checksum move.
-            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.19.0/engine_adapter_sdk.xcframework.zip",
-            checksum: "ac2d0a73b2acfac6a0c045db56d0017bc100d3272ebc8ec979ef138cdd9a1abc"
+            // v0.19.1 (2026-12-22): wallet-core #409/#410 — the OID4VCI
+            // response/request encryption negotiates the RFC 7518 §4.6
+            // ECDH-ES composite family (ECDH-ES+A128/A192/A256KW) and
+            // stamps the negotiated `alg` on the offered JWK
+            // (OpenID4VCI 1.0 §10), against issuers advertising the
+            // composite alone (tecca's shape). Engine-internal: the FFI
+            // surface is identical to v0.19.0's (the vendored bindings
+            // byte-verified against the release's bindings.zip), so the
+            // bindings stay and only the pin's url and checksum move.
+            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.19.1/engine_adapter_sdk.xcframework.zip",
+            checksum: "b440dd901b0f9a6f748c3ef486e2f14fd653c1c07370fd51831d202005a8f735"
         ),
 
         // --- Credentials: data models, DCQL matcher, VCTM types ---
