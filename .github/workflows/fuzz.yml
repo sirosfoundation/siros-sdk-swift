@@ -118,7 +118,7 @@ jobs:
 
       - name: Upload findings
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-findings-${{ matrix.target.name }}-${{ github.run_id }}
           path: |
@@ -189,7 +189,7 @@ jobs:
 
       - name: Upload findings
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-findings-linux-${{ matrix.target.name }}-${{ github.run_id }}
           path: |
