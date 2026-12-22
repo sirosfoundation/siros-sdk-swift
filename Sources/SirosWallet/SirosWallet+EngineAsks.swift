@@ -79,6 +79,17 @@ extension SirosWallet {
     /// the proof header).
     func handleWmpProofSign(parentId: String, params: SirosTransport.EngineSignParams) async throws -> Data {
         var resolved = params.keyId
+        // The engine's client-auth key is a VIRTUAL name (wallet-core's token.rs
+        // `CLIENT_AUTH_KEY_ID` = "client-auth", the fallback when the flow
+        // carries no explicit `client_key_kid`): the wallet maps it to its
+        // OAuth Client Attestation instance key — the very key the
+        // `sign_client_auth` ask signs with internally (wallet-core #72; the
+        // Kotlin twin's d1b5658a). Without this mapping the literal name misses
+        // every key in the keystore and the token step's client assertion dies
+        // "Key not found: client-auth".
+        if resolved == "client-auth" {
+            resolved = try await ensureInstanceKeyId()
+        }
         // #358: the unnamed-key resolution honours the ask's own algorithm -
         // the same algorithm `handleWmpSigningKey` published the default key
         // of, so the pair of asks stays consistent on ONE key per algorithm.

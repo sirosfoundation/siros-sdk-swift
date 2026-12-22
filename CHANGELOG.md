@@ -5,6 +5,12 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed (SDK)
+
+- **The bare `sign` ask maps the engine's virtual `client-auth` key name to the wallet's OAuth Client Attestation instance key** (parity with the Kotlin twin, d1b5658a). wallet-core's `CLIENT_AUTH_KEY_ID` (`"client-auth"`, token.rs) is the fallback key id the engine names when a flow carries no explicit `client_key_kid` — a literal keystore lookup missed every key and the token step's client assertion died `Key not found: client-auth`. `handleWmpProofSign` now resolves it through `ensureInstanceKeyId()`, the very key the `sign_client_auth` ask signs with internally.
+
 ## [0.26.3] - 2026-12-22
 
 ### Fixed (sample app)
