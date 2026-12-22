@@ -281,7 +281,11 @@ extension SirosWallet {
     /// Get (creating once, on first use) this wallet installation's persistent
     /// OAuth Client Attestation instance key ID - see
     /// `SessionStoreProtocol.instanceKeyId`.
-    private func ensureInstanceKeyId() async throws -> String {
+    // Not `private`: `SirosWallet+EngineAsks.swift`'s `handleWmpProofSign`
+    // maps the engine's virtual "client-auth" key name to the instance key
+    // (wallet-core token.rs `CLIENT_AUTH_KEY_ID`) - the same
+    // cross-file-extension-access reason as `cachedWia` above.
+    func ensureInstanceKeyId() async throws -> String {
         if let existing = sessionStore.instanceKeyId {
             return existing
         }
