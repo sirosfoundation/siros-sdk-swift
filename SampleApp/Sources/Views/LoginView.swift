@@ -36,7 +36,7 @@ struct LoginView: View {
                 Text("Hello")
                     .font(.largeTitle)
                     .fontWeight(.bold)
-                    .foregroundColor(.white)
+                    .foregroundColor(SirosTheme.onPrimary)
 
                 // Info toggle — matches Android: tap to reveal backend URL
                 Button(action: { showBackendInfo.toggle() }) {
@@ -46,7 +46,7 @@ struct LoginView: View {
                         Text(showBackendInfo ? viewModel.backendUrl : localizedString("app.tagline"))
                             .font(.caption)
                     }
-                    .foregroundColor(.white)
+                    .foregroundColor(SirosTheme.onPrimary)
                 }
                 .buttonStyle(.plain)
 
@@ -61,25 +61,27 @@ struct LoginView: View {
                     // nothing to edit here.
                     loginContent
 
-                    Divider()
+                    Rectangle().fill(SirosTheme.authCardRule).frame(height: 1)
 
                     Button(action: verifierViewModel.open) {
                         Label("Verify nearby mdoc (no account required)", systemImage: "qrcode.viewfinder")
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 44)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.white)
-                    .foregroundColor(SirosTheme.brand)
+                    // Kotlin's OutlinedButton on this card: white container,
+                    // brand content - the native bordered style over the
+                    // fixed auth-card surface.
+                    .buttonStyle(.bordered)
+                    .tint(SirosTheme.brand)
                     .accessibilityIdentifier("login-verify-nearby-mdoc")
                 }
                 .padding(20)
                 .background(
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(.white)
+                        .fill(SirosTheme.authCardSurface)
                         .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
                 )
-                .foregroundColor(Color(red: 0x17 / 255, green: 0x20 / 255, blue: 0x33 / 255))
+                .foregroundColor(SirosTheme.authCardInk)
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 56)
@@ -88,7 +90,7 @@ struct LoginView: View {
             }
             Text("Powered by SIROS Foundation")
                 .font(.caption)
-                .foregroundColor(.white)
+                .foregroundColor(SirosTheme.onPrimary)
                 .padding(.bottom, 16)
         }
         .sheet(isPresented: $showSettingsSheet) {
@@ -105,14 +107,32 @@ struct LoginView: View {
                 .font(.headline)
                 .fontWeight(.semibold)
 
+            // The display-name input: the dark authentication-card content
+            // color for its input, label and cursor, on the card's own
+            // fixed surface - never the system text-field defaults, which
+            // in dark mode put a dark field with white text on this white
+            // card. Kotlin 0.32.1 #504's registration-field contrast fix,
+            // mirrored: OutlinedTextField(shape = 12dp) with every color
+            // (text, label, cursor, supporting) = LocalContentColor
+            // (#172033, `SirosTheme.authCardInk`).
             TextField(localizedString("login.displayNameLabel"), text: $registerName)
-                .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .disabled(viewModel.isLoading)
+                .padding(vertical: 10, horizontal: 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(SirosTheme.authCardSurface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(SirosTheme.authCardFieldBorder, lineWidth: 1)
+                )
+                .foregroundColor(SirosTheme.authCardInk)
+                .tint(SirosTheme.authCardInk)
 
             Text(localizedString("login.displayNameCount", registerName.utf8.count))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundColor(SirosTheme.authCardInk)
                 .frame(maxWidth: .infinity, alignment: .trailing)
 
             Button(action: {
@@ -121,7 +141,7 @@ struct LoginView: View {
                 HStack {
                     if viewModel.isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(SirosTheme.onPrimary)
                     }
                     Text(localizedString("login.signUpButton"))
                 }
@@ -152,7 +172,7 @@ struct LoginView: View {
                         HStack {
                             if viewModel.isLoading {
                                 ProgressView()
-                                    .tint(.white)
+                                    .tint(SirosTheme.onPrimary)
                             }
                             Text(account.displayName)
                                 .lineLimit(1)
@@ -169,7 +189,7 @@ struct LoginView: View {
                         viewModel.forgetAccount(account.accountId)
                     }) {
                         Image(systemName: "xmark")
-                            .foregroundStyle(.secondary)
+                            .foregroundColor(SirosTheme.authCardInk)
                     }
                     .buttonStyle(.borderless)
                 }
@@ -186,7 +206,7 @@ struct LoginView: View {
                 HStack {
                     if viewModel.isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(SirosTheme.onPrimary)
                     }
                     Text(localizedString("login.signInButton"))
                 }
