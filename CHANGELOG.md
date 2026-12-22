@@ -5,6 +5,18 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.2] - 2026-12-22
+
+### Fixed (sample app)
+
+- **The String Catalog tests read the compiled localization tables from the app bundle instead of the source tree** — `StringCatalogTestSupport` located `Localizable.xcstrings` by walking up from the compile-time `#filePath`, which only works where the test host can see the build machine's filesystem. Xcode Cloud's test environment cannot, so the v0.26.1 tag's test action failed with `FlowStepLabelTests … "Localizable.xcstrings" couldn't be opened` and the TestFlight upload never ran. The support now parses the per-language `.strings`/`.loctable` the String Catalog compiler bakes into the app bundle the test host already runs in — destination-independent, and it reads exactly what the shipped app carries. All catalog-completeness guarantees are preserved (key-set parity across `en`/`sv`, placeholder-shape parity, no `%s` specifiers, per-key presence).
+
+### Changed (release artifacts)
+
+- **The sample-app release artifact is a proper unsigned IPA** — previously a ZIP of the Debug **iOS Simulator** `.app` (with the `SampleApp/build/…` path prefix inside). The release workflow now builds the Release **iOS device** slice unsigned (`CODE_SIGNING_ALLOWED=NO`) and packages `Payload/SirosSampleApp.app/` at the archive root as `SirosSampleApp-v<tag>-unsigned.ipa`, the structure TestFlight, Transporter and sideloading tools expect. Recipients resign it with their own identity and profile; the declared entitlements (App Attest, associated domains, NFC reader sessions) carry over on resigning. The simulator build remains covered by CI's build-sample-app job.
+
+No library changes; the SDK artifacts are byte-equivalent to 0.26.1.
+
 ## [0.26.1] - 2026-12-22
 
 ### Fixed (testing)

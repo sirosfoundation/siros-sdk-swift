@@ -28,12 +28,11 @@ final class MessageBannerTests: XCTestCase {
     // MARK: - String Catalog completeness
 
     func testEnglishAndSwedishLocalizationsHaveIdenticalKeySets() throws {
-        let catalog = try StringCatalogTestSupport.catalog()
-        let en = try StringCatalogTestSupport.values(language: "en", catalog: catalog)
-        let sv = try StringCatalogTestSupport.values(language: "sv", catalog: catalog)
+        let en = try StringCatalogTestSupport.values(language: "en")
+        let sv = try StringCatalogTestSupport.values(language: "sv")
 
         XCTAssertEqual(Set(en.keys), Set(sv.keys))
-        XCTAssertEqual(catalog["sourceLanguage"] as? String, "en")
+        XCTAssertEqual(StringCatalogTestSupport.sourceLanguage, "en")
     }
 
     func testEnglishAndSwedishLocalizationsShareThePlaceholderShapePerKey() throws {
@@ -46,9 +45,8 @@ final class MessageBannerTests: XCTestCase {
             }.sorted()
         }
 
-        let catalog = try StringCatalogTestSupport.catalog()
-        let en = try StringCatalogTestSupport.values(language: "en", catalog: catalog)
-        let sv = try StringCatalogTestSupport.values(language: "sv", catalog: catalog)
+        let en = try StringCatalogTestSupport.values(language: "en")
+        let sv = try StringCatalogTestSupport.values(language: "sv")
 
         for (key, enValue) in en {
             guard let svValue = sv[key] else { continue }
@@ -61,10 +59,9 @@ final class MessageBannerTests: XCTestCase {
     func testNoLocalizationUsesRawStringFormatSpecifier() throws {
         let pattern = #"%(\d+\$)?s"#
         let regex = try XCTUnwrap(try? NSRegularExpression(pattern: pattern))
-        let catalog = try StringCatalogTestSupport.catalog()
 
         for language in ["en", "sv"] {
-            let values = try StringCatalogTestSupport.values(language: language, catalog: catalog)
+            let values = try StringCatalogTestSupport.values(language: language)
             for (key, value) in values {
                 let range = NSRange(value.startIndex..., in: value)
                 XCTAssertTrue(regex.matches(in: value, range: range).isEmpty, "\(language) \(key) uses %s")

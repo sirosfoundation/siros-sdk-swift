@@ -63,53 +63,54 @@ jobs:
         working-directory: SampleApp
         run: xcodegen generate
 
-      - name: Resolve simulator device
-        working-directory: SampleApp
-        run: |
-          # A concrete (bootable) simulator - not the generic destination
-          # this job used to build against - is required here: zk_cred_vegaFFI's
-          # XCFramework (siros-sdk-swift#182) only ships arm64 iOS Simulator
-          # slices (zk-cred-vega's halo2curves dependency can't cross-compile
-          # for legacy x86_64 iOS Simulator at all - see that crate's
-          # Makefile), and a *generic* iOS Simulator destination builds every
-          # architecture the platform considers valid for distribution,
-          # x86_64 included, which this runner (Apple Silicon, like every
-          # GitHub-hosted macos-26 image) never actually needs. A concrete
-          # destination builds only the architecture that destination's
-          # simulator actually runs - same fix as swift.yml's `build-sample-app`
-          # job (Copilot review, PR #182: this release workflow was missed
-          # when that job was fixed, so release builds stayed broken even
-          # though regular CI was green).
-          DEVICE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+( Pro( Max)?| Air|e)?' | sed -E 's/[[:space:]]+$//')
-          echo "DEVICE=${DEVICE}" >> "$GITHUB_ENV"
-
-      - name: Build Sample App (iOS Simulator)
+      - name: Build Sample App (iOS device, unsigned)
         working-directory: SampleApp
         run: |
           # Without pipefail, `| tail` hides an xcodebuild failure.
           set -o pipefail
+          # A generic iOS device destination (not a simulator): the release
+          # artifact is an unsigned IPA for real devices - a ZIP whose root
+          # is Payload/<App>.app (the structure TestFlight, Transporter and
+          # every sideloading tool expects), built for the arm64 device
+          # slice zk_cred_vegaFFI's XCFramework actually ships
+          # (siros-sdk-swift#182). Unsigned: recipients resign it with their
+          # own identity and provisioning profile; the app's declared
+          # entitlements (App Attest, associated domains, NFC reader
+          # sessions) carry over on resigning. The simulator build stays
+          # covered by swift.yml's build-sample-app job - no need to ship it.
           xcodebuild build \
             -project SirosSampleApp.xcodeproj \
             -scheme SirosSampleApp \
-            -destination "platform=iOS Simulator,name=${DEVICE}" \
-            -configuration Debug \
+            -destination "generic/platform=iOS" \
+            -configuration Release \
             -derivedDataPath build \
             -disableAutomaticPackageResolution \
             -onlyUsePackageVersionsFromResolvedFile \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             2>&1 | tail -20
 
-      - name: Collect sample app artifacts
+      - name: Package unsigned IPA
         run: |
           mkdir -p release-artifacts
-          # Find the .app in DerivedData build output
-          APP_PATH=$(find SampleApp/build -name "*.app" -path "*Debug*" | head -1)
-          if [ -n "$APP_PATH" ]; then
-            zip -r "release-artifacts/SirosSampleApp-${{ github.ref_name }}.zip" "$APP_PATH"
-          else
-            echo "Warning: No .app found in build output"
-            find SampleApp/build -name "*.app" 2>/dev/null || echo "No .app files at all"
+          # The unsigned Release device bundle in DerivedData output.
+          APP_PATH=$(find SampleApp/build -name "*.app" -path "*Release-iphoneos*" | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::No unsigned Release device .app found in SampleApp/build"
+            find SampleApp/build -name "*.app" || true
+            exit 1
           fi
+          # IPA layout: the archive's root must be Payload/<App>.app - zip
+          # the Payload directory itself from its parent.
+          STAGING=$(mktemp -d)
+          mkdir -p "$STAGING/Payload"
+          cp -R "$APP_PATH" "$STAGING/Payload/"
+          (
+            cd "$STAGING"
+            zip -qry "$GITHUB_WORKSPACE/release-artifacts/SirosSampleApp-${{ github.ref_name }}-unsigned.ipa" Payload
+          )
+          unzip -l "release-artifacts/SirosSampleApp-${{ github.ref_name }}-unsigned.ipa" | head -5
 
       - uses: actions/upload-artifact@v7
         with:

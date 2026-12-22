@@ -14,17 +14,17 @@ final class FlowStepLabelTests: XCTestCase {
     ]
 
     func testEveryPreEngineStepHasItsOwnLabel() throws {
-        let catalog = try StringCatalogTestSupport.catalog()
-        let unknown = try XCTUnwrap(StringCatalogTestSupport.value("flow.steps.unknown", language: "en", catalog: catalog))
+        let en = try StringCatalogTestSupport.table(language: "en")
+        let unknown = try XCTUnwrap(StringCatalogTestSupport.value("flow.steps.unknown", language: "en", table: en))
         for step in clientSideSteps {
             XCTAssertNotEqual(flowStepLabel(step), unknown, "\(step) fell back to the generic label")
         }
     }
 
     func testInitializingIsInBothLanguageLocalizations() throws {
-        let catalog = try StringCatalogTestSupport.catalog()
         for language in ["en", "sv"] {
-            let value = StringCatalogTestSupport.value("flow.steps.initializing", language: language, catalog: catalog)
+            let table = try StringCatalogTestSupport.table(language: language)
+            let value = StringCatalogTestSupport.value("flow.steps.initializing", language: language, table: table)
             XCTAssertFalse((value ?? "").isEmpty, "flow.steps.initializing has no \(language) localization")
         }
     }

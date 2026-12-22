@@ -153,10 +153,10 @@ final class WalletNavigationTests: XCTestCase {
             "settings.appearanceSection", "settings.appearanceSystem", "settings.appearanceLight",
             "settings.appearanceDark",
         ]
-        let catalog = try StringCatalogTestSupport.catalog()
-        for language in ["en", "sv"] {
+        let tables = try ["en", "sv"].map { ($0, try StringCatalogTestSupport.table(language: $0)) }
+        for (language, table) in tables {
             for key in keys {
-                let value = StringCatalogTestSupport.value(key, language: language, catalog: catalog)
+                let value = StringCatalogTestSupport.value(key, language: language, table: table)
                 XCTAssertNotNil(value, "\(key) is missing from the \(language) localization")
             }
         }

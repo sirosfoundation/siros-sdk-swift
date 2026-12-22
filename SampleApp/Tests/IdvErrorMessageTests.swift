@@ -43,13 +43,13 @@ final class IdvErrorMessageTests: XCTestCase {
     }
 
     func testEveryIdvErrorHasItsOwnKeyAndATranslation() throws {
-        let catalog = try StringCatalogTestSupport.catalog()
+        let tables = try ["en", "sv"].map { ($0, try StringCatalogTestSupport.table(language: $0)) }
         var keys = Set<String>()
         for (code, error) in errors {
             let key = WalletViewModel.idvErrorKey(for: error)
             keys.insert(key)
-            for language in ["en", "sv"] {
-                let value = StringCatalogTestSupport.value(key, language: language, catalog: catalog)
+            for (language, table) in tables {
+                let value = StringCatalogTestSupport.value(key, language: language, table: table)
                 XCTAssertNotNil(value, "\(code): \(key) missing from the \(language) localization")
             }
         }
