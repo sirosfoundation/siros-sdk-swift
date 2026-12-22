@@ -300,6 +300,32 @@ final class WalletViewModelTests: XCTestCase {
         XCTAssertNil(vm.flowStarting)
     }
 
+    // MARK: - Deep-link strictness (security review #381)
+
+    /// Deep links are strictly classified: an unclassified URI arriving
+    /// from ANOTHER APP (iOS custom schemes are not exclusive) never
+    /// auto-starts a presentation - it is ignored, exactly as the Kotlin
+    /// twin ignores its unknown links. The permissive unknown-URI fallback
+    /// lives ONLY in the QR-scan path (see
+    /// testHandleQrResultWithUnknownUriFallsBackToPresentation), where the
+    /// user deliberately scanned the code.
+    func testHandleDeepLinkIgnoresUnknownUri() {
+        let vm = makeViewModel()
+        vm.handleDeepLink(URL(string: "https://example.com/not-a-wallet-uri")!)
+        XCTAssertNil(vm.flowStarting)
+        XCTAssertFalse(vm.showError)
+    }
+
+    /// Classified deep links still route to their flows - the #381 fix
+    /// narrows only the unknown arm, not the classified ones.
+    func testHandleDeepLinkStillRoutesClassifiedPresentationLinks() {
+        let vm = makeViewModel()
+        vm.handleDeepLink(
+            URL(string: "https://verifier.example.com/authorize?request_uri=https://verifier.example.com/request")!
+        )
+        XCTAssertEqual(vm.flowStarting, "presentation")
+    }
+
     func testCancelFlowStartingClearsFlag() {
         let vm = makeViewModel()
         vm.handleQrResult("openid-credential-offer://some-offer")

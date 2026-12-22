@@ -1079,11 +1079,17 @@ final class WalletViewModel: ObservableObject {
             startFlow(type: "issuance") { try await self.wallet?.startIssuance(offerUri: uri) }
         case .presentationRequest(let uri):
             startFlow(type: "presentation") { try await self.wallet?.startPresentation(requestUri: uri) ?? true }
-        case .unknown(let uri):
-            // Fallback: treat unclassified URIs as presentation requests -
-            // matches handleQrResult's fallback for the same URI shapes
-            // arriving via a same-device link instead of a QR scan.
-            startFlow(type: "presentation") { try await self.wallet?.startPresentation(requestUri: uri) ?? true }
+        case .unknown:
+            // Security review #381: deep links are strictly classified -
+            // an unclassified URI never auto-starts a flow. iOS custom
+            // schemes are not exclusive (any installed app can open
+            // siros-sample:// or any other registered scheme), so an
+            // unsolicited link is a different trust input than a QR the
+            // user deliberately scanned: the QR path (handleQrResult)
+            // keeps its permissive presentation fallback, the deep-link
+            // path ignores the unknown link exactly as the Kotlin twin
+            // does ("Ignoring non-wallet URI" - MainActivity).
+            break
         }
     }
 
