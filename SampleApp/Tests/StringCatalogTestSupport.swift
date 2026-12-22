@@ -19,8 +19,15 @@ enum StringCatalogTestSupport {
     static var hostBundle: Bundle { .main }
 
     /// The catalog's development language, as the built bundle declares it.
-    /// (The raw-catalog `sourceLanguage` member has no compiled equivalent.)
-    static var sourceLanguage: String? { hostBundle.developmentLocalizationCode }
+    /// Read straight from `CFBundleDevelopmentRegion` in the Info.plist - the
+    /// `Bundle.developmentLocalizationCode` accessor this replaced was removed
+    /// from the Swift face of newer SDKs (Xcode Cloud's Xcode, newer than the
+    /// 26.3 GitHub CI runners, fails with "Value of type 'Bundle' has no
+    /// member 'developmentLocalizationCode'"); the plist key has been the
+    /// ground truth on every SDK there has ever been.
+    static var sourceLanguage: String? {
+        hostBundle.object(forInfoDictionaryKey: "CFBundleDevelopmentRegion") as? String
+    }
 
     /// One language's compiled table: the String Catalog compiler emits
     /// `<lang>.lproj/Localizable.strings` (a binary property list) on
