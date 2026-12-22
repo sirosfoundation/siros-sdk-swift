@@ -176,14 +176,24 @@ extension WalletViewModel {
     /// `WscdSelectionPolicy`'s multi-plugin selection feature.
     func buildWscdSigner(forPlugin pluginId: String) -> UniFFISigner? {
         do {
-            // This is the development sample app, so use v0.16's explicit
-            // development-only durable softkey backing. A whole-plugin private
-            // snapshot is NOT synced through privatedata: per-kid changes from
-            // two devices cannot merge safely under last-write-wins.
+            // The Kotlin sample's production shape (security review #380):
+            // softkeyKeysFile = "" + allowPlaintextSoftkeyFile = false -
+            // "v0.16's plaintext development file remains explicitly
+            // disabled in the production sample". The published
+            // siros_wscd_manager binary refuses the
+            // dev-plaintext-softkey-file feature the old config asked for,
+            // so every buildWscdSigner call silently failed on the shipped
+            // tester build - and had a dev-featured manager ever been
+            // linked, the config would have written holder private keys to
+            // a plaintext JSON in Documents/. The empty file is the
+            // manager's documented volatile-softkey default (hosts own
+            // softkey durability through the container export path;
+            // WscdKeystoreAdapter's PRF-protected privatedata container
+            // owns what persists).
             let wscdConfig = FfiWscdConfig(
                 defaultPlugin: pluginId,
-                softkeyKeysFile: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("wscd_softkey_keys.json").path,
-                allowPlaintextSoftkeyFile: true
+                softkeyKeysFile: "",
+                allowPlaintextSoftkeyFile: false
             )
             let signer = try UniFFISigner(config: wscdConfig, authProvider: wscdAuthProvider)
 
