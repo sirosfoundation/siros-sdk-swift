@@ -321,6 +321,9 @@ final class WalletViewModel: ObservableObject {
     // MARK: - Presentation history
 
     @Published var presentationHistory: [PresentationRecord] = []
+    /// The credential the History screen filters on when opened from a
+    /// credential's "Recent presentations" row; nil = the whole history.
+    var historyFilterCredentialId: Int64?
 
     @Published var wmpEndpoints: [WmpEndpointInfo] = []
     @Published var wmpMessages: [WmpGroupMessage] = []
@@ -1054,41 +1057,9 @@ final class WalletViewModel: ObservableObject {
         wallet?.cancelCurrentFlow()
     }
 
-    /// Sets `flowStarting` synchronously before kicking off `body`, clearing
-    /// it again immediately if `body` throws synchronously (e.g. "not
-    /// connected"). Any error surfaced later via the engine's own event/state
-    /// stream instead (bad offer/request content, network failure) is
-    /// cleared by `updateState`'s unconditional clear-on-every-state, not here.
-    private func startFlow(type: String, _ body: @escaping () async throws -> Void) {
-        startFlow(type: type) { try await body(); return true }
-    }
-
-    /// - Parameter body: returns `false` when nothing was actually started (a presentation request link identical
-    ///   to one started within the last minute - `SirosWallet.startPresentation`'s dedup; an issuer's own web page
-    ///   can re-fire the same request after it was already answered).
-    ///
-    /// A redelivered duplicate can reach here while the ORIGINAL request for the same link is still awaiting its
-    /// connection (`SirosWallet.startPresentation` suspends on `ensureEngineConnected` before the ledger's window has
-    /// anything to do with it): the duplicate's own `body()` returns `false` almost at once, well before the original
-    /// resolves. If this invocation only resets `flowStarting` to the same value an earlier one already showed, it
-    /// did not introduce the interstitial and must not be the one to dismiss it - only the invocation that found
-    /// `flowStarting` nil (and so is the one actually responsible for showing it) ever clears it.
-    private func startFlow(type: String, _ body: @escaping () async throws -> Bool) {
-        let introducedHere = flowStarting == nil
-        if introducedHere { flowStarting = type }
-        Task { @MainActor in
-            do {
-                if try await !body() { if introducedHere { flowStarting = nil } }
-            } catch is CancellationError {
-                // The user cancelled the start (`cancelCurrentFlow()`); the
-                // wallet already reset itself. Not an error.
-                if introducedHere { flowStarting = nil }
-            } catch {
-                if introducedHere { flowStarting = nil }
-                setError(error.localizedDescription)
-            }
-        }
-    }
+    // The `startFlow(type:_:)` pair lives in
+    // WalletViewModel+PresentationFlow.swift (the flow-start helpers), to
+    // keep this file under SwiftLint's file-length cap.
 
     // MARK: - Deep links
 
@@ -1310,14 +1281,24 @@ final class WalletViewModel: ObservableObject {
             preferLocalReaderTrustEvaluation: trustConfig.preferLocal,
             issuerTrustRootCertificatesPem: trustConfig.issuerRootPem,
             readerTrustEvaluationMode: trustConfig.readerMode,
-            issuerTrustEvaluationMode: trustConfig.issuerMode
+            issuerTrustEvaluationMode: trustConfig.issuerMode,
+            // The connection-tuning knobs (Settings > Connection): read
+            // from their persisted keys at every construction - ConnectionTuning
+            // owns the unset-key defaults.
+            registryUrl: ConnectionTuning.registryUrl(),
+            clockTolerance: ConnectionTuning.clockTolerance(),
+            bbsCredentialTypes: ConnectionTuning.bbsCredentialTypes(),
+            trustDecisionCacheTtl: ConnectionTuning.trustDecisionCacheTtl()
         )
 
         // The prioritized engine providers (the SDK's engineProviders), the
         // single-mode path's bearer kind - both follow the settings toggles
         // (EngineProviderWiring.swift's engineProviderList).
         config.engineProviders = engineProviderList(backendUrl: backendUrl)
-        config.engineConnectRetries = 2
+        // Connect attempts per engine provider before failover - the
+        // Settings > Connection knob (was a hard-coded 2, the audit's
+        // hidden-constant find).
+        config.engineConnectRetries = ConnectionTuning.engineConnectRetries()
         // The single-mode path's bearer kind (the empty-list shape) - the
         // same toggle the remote provider carries, so both shapes agree on
         // the deployment either way.

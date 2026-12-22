@@ -214,6 +214,18 @@ struct CredentialDetailView: View {
                 if let expiresAt = credential.expiresAt {
                     infoRow(localizedString("credentials.fieldExpires"), formatTimestamp(expiresAt))
                 }
+
+                // This credential's own presentations: the history screen
+                // filtered on it. A summary link, not the list itself -
+                // the full record (verifiers, dates, claims) lives one tap
+                // away (the Kotlin detail screen's "Recent presentations"
+                // entry).
+                Button(localizedString("credentials.recentPresentations")) {
+                    viewModel.openHistory(filterCredentialId: credential.id)
+                }
+                .buttonStyle(.bordered)
+                .tint(SirosTheme.brand)
+                .frame(maxWidth: .infinity)
             }
             .padding()
         }

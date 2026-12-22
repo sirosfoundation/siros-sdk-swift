@@ -673,6 +673,22 @@
         }
       }
     },
+    "credentials.recentPresentations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent presentations"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senaste presentationer"
+          }
+        }
+      }
+    },
     "credentials.renew": {
       "localizations": {
         "en": {

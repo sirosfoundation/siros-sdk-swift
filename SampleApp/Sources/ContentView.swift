@@ -38,7 +38,9 @@ struct ContentView: View {
                     } else if let credential = viewModel.selectedCredential {
                         CredentialDetailView(credential: credential)
                     } else if viewModel.showHistory {
-                        WalletChrome { PresentationHistoryView() }
+                        WalletChrome {
+                            PresentationHistoryView(filterCredentialId: viewModel.historyFilterCredentialId)
+                        }
                     } else if viewModel.showTransactionLog {
                         TransactionLogView()
                     } else if viewModel.showActivate {

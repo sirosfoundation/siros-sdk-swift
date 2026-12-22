@@ -36,6 +36,13 @@ struct SettingsView: View {
                     NavigationLink(value: SettingsDestination.general) {
                         Label("General", systemImage: "person.crop.circle")
                     }
+                    // The post-login connection settings (the pre-login
+                    // gear's own fields, reachable while signed in - the
+                    // Kotlin Backends section's Connection editor): the
+                    // backend row stays read-only here too.
+                    NavigationLink(value: SettingsDestination.connection) {
+                        Label("Connection", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
                     NavigationLink(value: SettingsDestination.security) {
                         Label("Security & Trust", systemImage: "lock.shield")
                     }
@@ -79,6 +86,7 @@ struct SettingsView: View {
 /// The settings sub-screens.
 enum SettingsDestination: Hashable {
     case general
+    case connection
     case security
     case credentials
     case profiles
@@ -95,6 +103,7 @@ struct SettingsDestinationView: View {
         Group {
             switch destination {
             case .general: SettingsGeneralView()
+            case .connection: SettingsConnectionView()
             case .security: SettingsSecurityView()
             case .credentials: SettingsCredentialsView()
             case .profiles: SettingsProfilesView()
@@ -103,6 +112,54 @@ struct SettingsDestinationView: View {
             }
         }
         .environmentObject(viewModel)
+    }
+}
+
+// MARK: - Connection (the pre-login gear's fields, reachable signed-in)
+
+/// The post-login connection settings: the same `ConnectionSettingsForm`
+/// the pre-login gear's sheet shows, plus the Connection Tuning knobs
+/// (registry, clock tolerance, trust-decision cache, engine retries).
+/// Edits apply live as typed (the sheet's own design); leaving the screen
+/// with a CONNECTION-BEARING field changed signs the wallet out - the
+/// next sign-in runs against the edit (the Kotlin connection editor's
+/// `onConnectionChanged` rule).
+private struct SettingsConnectionView: View {
+    @EnvironmentObject var viewModel: WalletViewModel
+    /// What the connection bore when the screen opened; compared on
+    /// disappear to decide the disconnect.
+    @State private var openedSnapshot: ConnectionSnapshot?
+
+    @AppStorage(ConnectionTuning.registryUrlKey) private var registryUrl = ""
+    @AppStorage(ConnectionTuning.clockToleranceKey) private var clockTolerance = 60.0
+    @AppStorage(ConnectionTuning.trustDecisionCacheTtlKey) private var trustDecisionCacheTtl = 300.0
+    @AppStorage(ConnectionTuning.engineConnectRetriesKey) private var engineConnectRetries = 2
+
+    var body: some View {
+        Form {
+            ConnectionSettingsForm()
+
+            Section("Connection Tuning") {
+                TextField("TS11 registry URL (blank = derived)", text: $registryUrl)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                TextField("Clock tolerance (seconds)", value: $clockTolerance, format: .number)
+                    .keyboardType(.numberPad)
+                TextField("Trust decision cache TTL (seconds, 0 = off)", value: $trustDecisionCacheTtl, format: .number)
+                    .keyboardType(.numberPad)
+                TextField("Engine connect retries per provider", value: $engineConnectRetries, format: .number)
+                    .keyboardType(.numberPad)
+            }
+        }
+        .navigationTitle("Connection")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { openedSnapshot = ConnectionSnapshot(viewModel: viewModel) }
+        .onDisappear {
+            guard let openedSnapshot else { return }
+            if openedSnapshot != ConnectionSnapshot(viewModel: viewModel) {
+                viewModel.disconnect()
+            }
+        }
     }
 }
 
@@ -276,10 +333,11 @@ private struct SettingsSecurityView: View {
     }
 }
 
-// MARK: - Credentials (the consumption policy)
+// MARK: - Credentials (the consumption policy + BBS types)
 
 private struct SettingsCredentialsView: View {
     @EnvironmentObject var viewModel: WalletViewModel
+    @AppStorage(ConnectionTuning.bbsCredentialTypesKey) private var bbsCredentialTypesText = ""
 
     var body: some View {
         List {
@@ -297,6 +355,19 @@ private struct SettingsCredentialsView: View {
                 Text(localizedString("settings.credentialConsumptionTitle"))
             } footer: {
                 Text(localizedString("settings.credentialConsumptionDescription"))
+            }
+
+            // BBS blind-credential types (the Kotlin sample's
+            // BbsCredentialTypesCard - which credentials the BBS prover may
+            // present is a credential-behavior setting): one vct per line,
+            // applied at the next wallet construction.
+            Section {
+                TextField("BBS credential types", text: $bbsCredentialTypesText, axis: .vertical)
+                    .lineLimit(2...6)
+            } header: {
+                Text("BBS credentials")
+            } footer: {
+                Text("Credential types (vct values) handled as blind BBS credentials - a deployment decision; one per line. Takes effect at the next wallet construction.")
             }
 
             // Devices (wallet instances) - the credential-access surface.
