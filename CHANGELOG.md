@@ -5,6 +5,12 @@ All notable changes to the SIROS SDK for iOS/macOS will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.1] - 2026-12-22
+
+### Fixed (testing)
+
+- **Drain autoreleased JSON errors in the WMP and DC API fuzz harnesses (#368)** — the macOS extended-fuzz lanes previously accumulated autoreleased `JSONSerialization` errors across millions of C-callback iterations until libFuzzer's 2 GiB RSS limit. Per-input `autoreleasepool(invoking:)` drains now keep memory bounded; the full 900-second-per-target matrix passed all 15 macOS and Linux legs. Fuzz infrastructure only: no SDK or sample-app behavior changes.
+
 ## [0.26.0] - 2026-12-21
 
 ### Added (sample app)
