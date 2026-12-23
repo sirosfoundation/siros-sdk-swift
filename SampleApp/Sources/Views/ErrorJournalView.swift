@@ -39,8 +39,8 @@ struct ErrorJournalView: View {
                     // the count rides each).
                     Picker(localizedString("journal.title"), selection: $filter) {
                         Text("\(localizedString("journal.filterAll")) (\(count(of: nil)))").tag(JournalSeverity?.none)
-                        Text("\(localizedString("journal.filterErrors")) (\(count(of: .error)))").tag(JournalSeverity?.error)
-                        Text("\(localizedString("journal.filterInfo")) (\(count(of: .info)))").tag(JournalSeverity?.info)
+                        Text("\(localizedString("journal.filterErrors")) (\(count(of: .error)))").tag(JournalSeverity?.some(.error))
+                        Text("\(localizedString("journal.filterInfo")) (\(count(of: .info)))").tag(JournalSeverity?.some(.info))
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
