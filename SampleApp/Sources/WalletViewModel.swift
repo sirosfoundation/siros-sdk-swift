@@ -12,11 +12,11 @@ import SirosKeystore
 import siros_wscd_managerFFI
 #endif
 
-#if DEBUG
-private let defaultBackendUrl = "http://192.168.240.1:8090"
-#else
-private let defaultBackendUrl = "https://wallet.sirosid.dev"
-#endif
+// The fresh-install backend: the default known id.siros.org-environment
+// profile's FIXED URL (the gear's picker starts on id.siros.org; see
+// KnownBackends). A stored `siros_backend_url` (or the DEBUG env override
+// below) still rules an install that chose one.
+private let defaultBackendUrl = KnownBackend.sirosId.backendUrl
 
 private let defaultTenantId = "default"
 private let defaultR2psUrl = "http://192.168.240.1:9000"
@@ -321,6 +321,9 @@ final class WalletViewModel: ObservableObject {
     // MARK: - Presentation history
 
     @Published var presentationHistory: [PresentationRecord] = []
+    /// The credential the History screen filters on when opened from a
+    /// credential's "Recent presentations" row; nil = the whole history.
+    var historyFilterCredentialId: Int64?
 
     @Published var wmpEndpoints: [WmpEndpointInfo] = []
     @Published var wmpMessages: [WmpGroupMessage] = []
@@ -361,8 +364,6 @@ final class WalletViewModel: ObservableObject {
     /// preference, or `nil` for "no preference."
     @Published var wscdGlobalOverrideSnapshot: String?
 
-    // MARK: - TS11 registry discovery (best-effort, see WscdSettingsView.WscdMappingCard)
-
     /// Result of the last `discoverTs11Schemas()` call, for
     /// `WscdSettingsView`'s common (not per-plugin) "Discover from TS11
     /// Registry" action - mirrors Kotlin's `WalletViewModel.ts11DiscoveredCredentials`.
@@ -373,26 +374,16 @@ final class WalletViewModel: ObservableObject {
     @Published var ts11DiscoveredCredentials: [Ts11DiscoveredCredential] = []
     @Published var ts11DiscoveryInProgress = false
 
-    /// Queries `registry.siros.org` (via `Ts11CredentialDiscovery`) for
-    /// every published credential type and stores the result in
-    /// `ts11DiscoveredCredentials` for `WscdMappingCard` to offer as
-    /// candidates. Best-effort: network/parse failures degrade to whatever
-    /// subset of entries resolved, never surfaced as an app-level error -
-    /// mirrors Kotlin's `discoverTs11Schemas()`.
-    func discoverTs11Schemas() {
-        guard !ts11DiscoveryInProgress else { return }
-        ts11DiscoveryInProgress = true
-        Task {
-            defer { ts11DiscoveryInProgress = false }
-            ts11DiscoveredCredentials = await Ts11CredentialDiscovery().discover()
-        }
-    }
-
     // MARK: - Loading / error
 
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var showError = false
+
+    /// The message journal behind the menu's "Recent messages" row — every
+    /// setError/setInfo funnel records here too (capped, persisted; the
+    /// funnels live in WalletViewModel+ErrorJournal.swift).
+    lazy var errorJournal = ErrorJournal()
 
     // MARK: - Info (non-error, transient confirmations e.g. batch receipt)
 
@@ -1066,41 +1057,9 @@ final class WalletViewModel: ObservableObject {
         wallet?.cancelCurrentFlow()
     }
 
-    /// Sets `flowStarting` synchronously before kicking off `body`, clearing
-    /// it again immediately if `body` throws synchronously (e.g. "not
-    /// connected"). Any error surfaced later via the engine's own event/state
-    /// stream instead (bad offer/request content, network failure) is
-    /// cleared by `updateState`'s unconditional clear-on-every-state, not here.
-    private func startFlow(type: String, _ body: @escaping () async throws -> Void) {
-        startFlow(type: type) { try await body(); return true }
-    }
-
-    /// - Parameter body: returns `false` when nothing was actually started (a presentation request link identical
-    ///   to one started within the last minute - `SirosWallet.startPresentation`'s dedup; an issuer's own web page
-    ///   can re-fire the same request after it was already answered).
-    ///
-    /// A redelivered duplicate can reach here while the ORIGINAL request for the same link is still awaiting its
-    /// connection (`SirosWallet.startPresentation` suspends on `ensureEngineConnected` before the ledger's window has
-    /// anything to do with it): the duplicate's own `body()` returns `false` almost at once, well before the original
-    /// resolves. If this invocation only resets `flowStarting` to the same value an earlier one already showed, it
-    /// did not introduce the interstitial and must not be the one to dismiss it - only the invocation that found
-    /// `flowStarting` nil (and so is the one actually responsible for showing it) ever clears it.
-    private func startFlow(type: String, _ body: @escaping () async throws -> Bool) {
-        let introducedHere = flowStarting == nil
-        if introducedHere { flowStarting = type }
-        Task { @MainActor in
-            do {
-                if try await !body() { if introducedHere { flowStarting = nil } }
-            } catch is CancellationError {
-                // The user cancelled the start (`cancelCurrentFlow()`); the
-                // wallet already reset itself. Not an error.
-                if introducedHere { flowStarting = nil }
-            } catch {
-                if introducedHere { flowStarting = nil }
-                setError(error.localizedDescription)
-            }
-        }
-    }
+    // The `startFlow(type:_:)` pair lives in
+    // WalletViewModel+PresentationFlow.swift (the flow-start helpers), to
+    // keep this file under SwiftLint's file-length cap.
 
     // MARK: - Deep links
 
@@ -1120,11 +1079,17 @@ final class WalletViewModel: ObservableObject {
             startFlow(type: "issuance") { try await self.wallet?.startIssuance(offerUri: uri) }
         case .presentationRequest(let uri):
             startFlow(type: "presentation") { try await self.wallet?.startPresentation(requestUri: uri) ?? true }
-        case .unknown(let uri):
-            // Fallback: treat unclassified URIs as presentation requests -
-            // matches handleQrResult's fallback for the same URI shapes
-            // arriving via a same-device link instead of a QR scan.
-            startFlow(type: "presentation") { try await self.wallet?.startPresentation(requestUri: uri) ?? true }
+        case .unknown:
+            // Security review #381: deep links are strictly classified -
+            // an unclassified URI never auto-starts a flow. iOS custom
+            // schemes are not exclusive (any installed app can open
+            // siros-sample:// or any other registered scheme), so an
+            // unsolicited link is a different trust input than a QR the
+            // user deliberately scanned: the QR path (handleQrResult)
+            // keeps its permissive presentation fallback, the deep-link
+            // path ignores the unknown link exactly as the Kotlin twin
+            // does ("Ignoring non-wallet URI" - MainActivity).
+            break
         }
     }
 
@@ -1148,9 +1113,22 @@ final class WalletViewModel: ObservableObject {
 
     /// Not `private` - other WalletViewModel+*.swift extension files (e.g.
     /// PhotoIdOnboarding, Wscd) need this from another file in the same target.
-    func setError(_ message: String) {
+    /// The ERROR funnel (Kotlin's `reportError`): the banner is transient,
+    /// the journal outlives it.
+    func setError(
+        _ message: String,
+        title: String = localizedString("journal.titleError"),
+        details: String? = nil,
+        context: String? = nil
+    ) {
         errorMessage = message
         showError = true
+        errorJournal.record(
+            title: title,
+            summary: message,
+            details: details,
+            context: context
+        )
     }
 
     private func handleAuthRedirect(code: String, state: String, iss: String? = nil) {
@@ -1283,6 +1261,11 @@ final class WalletViewModel: ObservableObject {
         var config = WalletConfig(
             backendUrl: backendUrl,
             tenantId: tenantId,
+            // The gear's engine URL override (blank = the SDK's engine
+            // base ladder: engineUrl > the backend's well-known discovery
+            // > the backend) - persisted under `engineUrlStorageKey` by the
+            // connection form's @AppStorage binding.
+            engineUrl: UserDefaults.standard.string(forKey: engineUrlStorageKey) ?? "",
             redirectUri: "\(redirectScheme)://callback",
             useWmpProtocol: useWmpProtocol,
             // Which engine the WMP protocol connects to, and its endpoints:
@@ -1304,14 +1287,24 @@ final class WalletViewModel: ObservableObject {
             preferLocalReaderTrustEvaluation: trustConfig.preferLocal,
             issuerTrustRootCertificatesPem: trustConfig.issuerRootPem,
             readerTrustEvaluationMode: trustConfig.readerMode,
-            issuerTrustEvaluationMode: trustConfig.issuerMode
+            issuerTrustEvaluationMode: trustConfig.issuerMode,
+            // The connection-tuning knobs (Settings > Connection): read
+            // from their persisted keys at every construction - ConnectionTuning
+            // owns the unset-key defaults.
+            registryUrl: ConnectionTuning.registryUrl(),
+            clockTolerance: ConnectionTuning.clockTolerance(),
+            bbsCredentialTypes: ConnectionTuning.bbsCredentialTypes(),
+            trustDecisionCacheTtl: ConnectionTuning.trustDecisionCacheTtl()
         )
 
         // The prioritized engine providers (the SDK's engineProviders), the
         // single-mode path's bearer kind - both follow the settings toggles
         // (EngineProviderWiring.swift's engineProviderList).
         config.engineProviders = engineProviderList(backendUrl: backendUrl)
-        config.engineConnectRetries = 2
+        // Connect attempts per engine provider before failover - the
+        // Settings > Connection knob (was a hard-coded 2, the audit's
+        // hidden-constant find).
+        config.engineConnectRetries = ConnectionTuning.engineConnectRetries()
         // The single-mode path's bearer kind (the empty-list shape) - the
         // same toggle the remote provider carries, so both shapes agree on
         // the deployment either way.
@@ -1427,7 +1420,14 @@ extension WalletViewModel: WalletEventListener {
     nonisolated func onFlowError(flowId: String, errorMessage: String, redirectUri: String?) {
         Task { @MainActor in
             self.receivedCredentialCount = 0
-            self.setError(errorMessage)
+            // The journal outlives the banner: the flow's raw engine
+            // message beside the summary, the flow it belonged to.
+            self.setError(
+                errorMessage,
+                title: localizedString("journal.titleFlow"),
+                details: errorMessage,
+                context: "flow: \(flowId)" + (redirectUri != nil ? ", redirect: present" : "")
+            )
 
             // Mirrors onFlowComplete above - a verifier can return a
             // redirect_uri from its error-response endpoint too (e.g. on

@@ -58,6 +58,26 @@ enum SirosTheme {
     static let promptTile = adaptive(light: 0xEDEDEF, dark: 0x2A3244)
     /// Highlight of the current row in the menu (#E0E1E4).
     static let menuHighlight = adaptive(light: 0xE0E1E4, dark: 0x2A3244)
+    /// The authentication (login/registration) card: the pre-login screen's
+    /// white surface and its dark content color, FIXED in both modes - the
+    /// branded pre-login page keeps its white card and #172033 ink when the
+    /// device is dark, exactly as the Kotlin login card does
+    /// (`Card(containerColor = Color.White)` with
+    /// `LocalContentColor provides Color(0xFF172033)`). The registration
+    /// field's input, label, cursor and counter draw in `authCardInk` -
+    /// never in the system text-field defaults, which in dark mode put a
+    /// dark system field with white text on this card (Kotlin 0.32.1 #504's
+    /// registration-field contrast fix, mirrored).
+    static let authCardSurface = Color.white
+    static let authCardInk = Color(red: 0.090, green: 0.125, blue: 0.200)  // #172033
+    /// The authentication card's field outline - the Kotlin field's
+    /// Material outline, read against the fixed white surface.
+    static let authCardFieldBorder = Color(red: 0xD1 / 255, green: 0xD5 / 255, blue: 0xDB / 255)  // #D1D5DB
+    /// A rule INSIDE the fixed-white auth card (Kotlin's `HorizontalDivider`
+    /// outline #E0E1E4): fixed light, since the card's surface is fixed
+    /// white even in dark mode - the system separator would all but
+    /// disappear there.
+    static let authCardRule = Color(red: 0xE0 / 255, green: 0xE1 / 255, blue: 0xE4 / 255)  // #E0E1E4
     /// Brand-coloured text and icons on a page background.
     static let brandOnPage = adaptive(light: 0x1B4A8F, dark: 0x9DB8EC)
     /// Amber icon, banner and text from the new mobile design.

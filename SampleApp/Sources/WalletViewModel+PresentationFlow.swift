@@ -171,13 +171,53 @@ extension WalletViewModel {
 
     // MARK: - History
 
-    func openHistory() {
+    func openHistory(filterCredentialId: Int64? = nil) {
+        historyFilterCredentialId = filterCredentialId
         showHistory = true
         presentationHistory = wallet?.presentationHistory ?? []
     }
 
     func closeHistory() {
         showHistory = false
+    }
+
+    // MARK: - Flow-start helpers (moved from WalletViewModel.swift to keep
+    // that file under SwiftLint's file-length cap)
+
+    /// Sets `flowStarting` synchronously before kicking off `body`, clearing
+    /// it again immediately if `body` throws synchronously (e.g. "not
+    /// connected"). Any error surfaced later via the engine's own event/state
+    /// stream instead (bad offer/request content, network failure) is
+    /// cleared by `updateState`'s unconditional clear-on-every-state, not here.
+    func startFlow(type: String, _ body: @escaping () async throws -> Void) {
+        startFlow(type: type) { try await body(); return true }
+    }
+
+    /// - Parameter body: returns `false` when nothing was actually started (a presentation request link identical
+    ///   to one started within the last minute - `SirosWallet.startPresentation`'s dedup; an issuer's own web page
+    ///   can re-fire the same request after it was already answered).
+    ///
+    /// A redelivered duplicate can reach here while the ORIGINAL request for the same link is still awaiting its
+    /// connection (`SirosWallet.startPresentation` suspends on `ensureEngineConnected` before the ledger's window has
+    /// anything to do with it): the duplicate's own `body()` returns `false` almost at once, well before the original
+    /// resolves. If this invocation only resets `flowStarting` to the same value an earlier one already showed, it
+    /// did not introduce the interstitial and must not be the one to dismiss it - only the invocation that found
+    /// `flowStarting` nil (and so is the one actually responsible for showing it) ever clears it.
+    func startFlow(type: String, _ body: @escaping () async throws -> Bool) {
+        let introducedHere = flowStarting == nil
+        if introducedHere { flowStarting = type }
+        Task { @MainActor in
+            do {
+                if try await !body() { if introducedHere { flowStarting = nil } }
+            } catch is CancellationError {
+                // The user cancelled the start (`cancelCurrentFlow()`); the
+                // wallet already reset itself. Not an error.
+                if introducedHere { flowStarting = nil }
+            } catch {
+                if introducedHere { flowStarting = nil }
+                setError(error.localizedDescription)
+            }
+        }
     }
 }
 
@@ -244,19 +284,26 @@ extension WalletViewModel {
                 // The engine's no-match refusal: the verifier sees "wallet
                 // declined the request"; the wallet says what happened (and
                 // the redirect link below, when the error answer built one).
-                self.infoMessage = localizedString("flow.noMatchingCredential")
-                self.showInfo = true
+                // The journal records the no-match too (it reads as any
+                // other event and disappears with the banner): a title of
+                // its own, the flow it belonged to — Kotlin's funnel shape.
+                self.setInfo(
+                    localizedString("flow.noMatchingCredential"),
+                    title: localizedString("journal.titleNoMatch"),
+                    context: "flow: \(flowId)"
+                )
             } else if self.receivedCredentialCount > 0 {
-                self.infoMessage = localizedString("flow.credentialsReceived", self.receivedCredentialCount)
-                self.showInfo = true
+                self.setInfo(localizedString("flow.credentialsReceived", self.receivedCredentialCount))
                 self.receivedCredentialCount = 0
             } else if self.lastFlowType == "presentation" {
                 // Presentation has no analogous per-item count, so a plain
                 // confirmation is the equivalent "something happened" signal
                 // for a flow whose whole point is watching this screen after
                 // a QR scan.
-                self.infoMessage = localizedString("flow.presentationSent")
-                self.showInfo = true
+                self.setInfo(
+                    localizedString("flow.presentationSent"),
+                    context: "flow: \(flowId)"
+                )
             }
 
             // Some verifiers (e.g. verifier.multipaz.org) return a

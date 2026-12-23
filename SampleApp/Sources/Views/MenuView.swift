@@ -9,6 +9,9 @@ struct MenuView: View {
     @EnvironmentObject var viewModel: WalletViewModel
     @EnvironmentObject var verifierViewModel: VerifierViewModel
     @Environment(\.openURL) private var openURL
+    /// The "Recent messages" journal sheet (Kotlin's RecentErrors menu
+    /// row): the message journal outlives the transient banners.
+    @State private var showJournal = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,6 +34,7 @@ struct MenuView: View {
                     row(.history, "clock.arrow.circlepath", localizedString("menu.history"))
                     row(.addCredentials, "plus.circle", localizedString("credentials.addTitle"))
                     row(.wmpEndpoints, "person.3", localizedString("menu.groups"))
+                    row(.recentErrors, "exclamationmark.bubble", localizedString("menu.recentErrors"))
                     row(.settings, "gearshape", localizedString("nav.settings"))
                     row(.about, "info.circle", localizedString("menu.about"))
                     row(.faq, "questionmark.circle", localizedString("menu.faq"))
@@ -51,6 +55,10 @@ struct MenuView: View {
         }
         .padding(.horizontal, SirosTheme.screenMargin)
         .background(SirosTheme.brand)
+        .sheet(isPresented: $showJournal) {
+            ErrorJournalView(journal: viewModel.errorJournal)
+                .environmentObject(viewModel)
+        }
     }
 
     private var rule: some View {
@@ -85,6 +93,7 @@ struct MenuView: View {
         switch item {
         case .manageCredentials, .shareInPerson, .history, .wmpEndpoints, .addCredentials, .settings, .about:
             selectDestination(item)
+        case .recentErrors: showJournal = true
         case .verify: verifierViewModel.open()
         case .logout: viewModel.disconnect()
         case .faq: openFaq()

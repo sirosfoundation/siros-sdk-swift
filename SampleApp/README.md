@@ -41,8 +41,14 @@ login screen:
 
 | Build   | Default Backend URL            |
 |---------|-------------------------------|
-| Debug   | `http://192.168.240.1:8090`   |
-| Release | `https://wallet.sirosid.dev`  |
+| All     | `https://default.wallet-backend.id.siros.org` (the id.siros.org environment's default-tenant backend — the pre-login gear's picker starts on it) |
+
+The backend is a picker over the **known** id.siros.org-environment
+profiles only (`KnownBackends.swift`); every URL is fixed and read-only —
+iOS registers its login redirect scheme statically, so it cannot support
+arbitrary runtime-added backends (the deliberate divergence from the
+Kotlin sample's editable backend registry). Debug builds keep the
+session-scoped `SIMCTL_CHILD_SIROS_BACKEND_URL` override for local stacks.
 
 ## Architecture
 

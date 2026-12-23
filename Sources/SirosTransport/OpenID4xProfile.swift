@@ -1216,6 +1216,11 @@ public final class OpenID4xProfile: WmpProfile, WmpFlowHandler, WmpShutdownProfi
     /// One typed ask's answer members, by flow type. Each ask's NEGATIVE rides the
     /// result, never a flow error — the engine reads any `wmp.flow.error` on an ask
     /// as a generic refusal, and the verifier must learn WHICH it was.
+    /// A dispatch switch over every typed ask is inherently branch-dense —
+    /// one arm per ask, each with its own decode and answer shape. The
+    /// complexity budget is better spent on the arms than on splitting the
+    /// dispatch across helpers the asks do not group into.
+    // swiftlint:disable:next cyclomatic_complexity
     private func typedAskMembers(_ flowType: String, _ parentId: String, _ start: FlowStartParams) async throws -> [String: AnyCodable] {
         let payload = start.params
         let decode = { (type: Decodable.Type) -> Any in

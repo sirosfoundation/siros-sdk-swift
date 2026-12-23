@@ -23,11 +23,10 @@ final class WalletViewModelTests: XCTestCase {
 
     func testDefaultBackendAndTenant() {
         let vm = makeViewModel()
-        #if DEBUG
-        XCTAssertEqual(vm.backendUrl, "http://192.168.240.1:8090")
-        #else
-        XCTAssertEqual(vm.backendUrl, "https://wallet.sirosid.dev")
-        #endif
+        // The fresh-install default: the id.siros.org environment's own
+        // backend (the gear's picker starts on it; see KnownBackends).
+        XCTAssertEqual(vm.backendUrl, KnownBackend.default.backendUrl)
+        XCTAssertEqual(KnownBackend.default, .sirosId)
         XCTAssertEqual(vm.tenantId, "default")
     }
 
@@ -299,6 +298,32 @@ final class WalletViewModelTests: XCTestCase {
         let vm = makeViewModel()
         vm.handleQrResult("siros-sample://callback?code=abc&state=xyz")
         XCTAssertNil(vm.flowStarting)
+    }
+
+    // MARK: - Deep-link strictness (security review #381)
+
+    /// Deep links are strictly classified: an unclassified URI arriving
+    /// from ANOTHER APP (iOS custom schemes are not exclusive) never
+    /// auto-starts a presentation - it is ignored, exactly as the Kotlin
+    /// twin ignores its unknown links. The permissive unknown-URI fallback
+    /// lives ONLY in the QR-scan path (see
+    /// testHandleQrResultWithUnknownUriFallsBackToPresentation), where the
+    /// user deliberately scanned the code.
+    func testHandleDeepLinkIgnoresUnknownUri() {
+        let vm = makeViewModel()
+        vm.handleDeepLink(URL(string: "https://example.com/not-a-wallet-uri")!)
+        XCTAssertNil(vm.flowStarting)
+        XCTAssertFalse(vm.showError)
+    }
+
+    /// Classified deep links still route to their flows - the #381 fix
+    /// narrows only the unknown arm, not the classified ones.
+    func testHandleDeepLinkStillRoutesClassifiedPresentationLinks() {
+        let vm = makeViewModel()
+        vm.handleDeepLink(
+            URL(string: "https://verifier.example.com/authorize?request_uri=https://verifier.example.com/request")!
+        )
+        XCTAssertEqual(vm.flowStarting, "presentation")
     }
 
     func testCancelFlowStartingClearsFlag() {

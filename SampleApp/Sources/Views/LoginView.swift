@@ -18,9 +18,16 @@ struct LoginView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
-                WalletHeader(displayName: nil, onBrand: true) {
-                    if showPreLoginSettings { showSettingsSheet = true }
-                }
+                // The pre-login gear replaces the signed-in header's
+                // account row (no account exists yet) - Kotlin #504's
+                // `onSettings` slot: the connection settings are reachable
+                // BEFORE any login/registration and while signed out.
+                WalletHeader(
+                    displayName: nil,
+                    onBrand: true,
+                    onAccount: {},
+                    onSettings: showPreLoginSettings ? { showSettingsSheet = true } : nil
+                )
 
                 ScrollView {
             VStack(spacing: 16) {
@@ -29,7 +36,7 @@ struct LoginView: View {
                 Text("Hello")
                     .font(.largeTitle)
                     .fontWeight(.bold)
-                    .foregroundColor(.white)
+                    .foregroundColor(SirosTheme.onPrimary)
 
                 // Info toggle — matches Android: tap to reveal backend URL
                 Button(action: { showBackendInfo.toggle() }) {
@@ -39,48 +46,42 @@ struct LoginView: View {
                         Text(showBackendInfo ? viewModel.backendUrl : localizedString("app.tagline"))
                             .font(.caption)
                     }
-                    .foregroundColor(.white)
+                    .foregroundColor(SirosTheme.onPrimary)
                 }
                 .buttonStyle(.plain)
 
                 Spacer().frame(height: 20)
 
                 VStack(spacing: 12) {
-                    if showBackendInfo {
-                        TextField(localizedString("settings.backendUrl"), text: $viewModel.backendUrl)
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .disabled(viewModel.isLoading)
-
-                        TextField(localizedString("settings.tenantId"), text: $viewModel.tenantId)
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .disabled(viewModel.isLoading)
-                    }
-
+                    // The backend URL is shown read-only (the info toggle
+                    // above): which backend, tenant and engine the login
+                    // will connect to is the gear's Connection Settings
+                    // sheet's job - on iOS the URL itself is FIXED for
+                    // every known backend (see KnownBackends), so there is
+                    // nothing to edit here.
                     loginContent
 
-                    Divider()
+                    Rectangle().fill(SirosTheme.authCardRule).frame(height: 1)
 
                     Button(action: verifierViewModel.open) {
                         Label("Verify nearby mdoc (no account required)", systemImage: "qrcode.viewfinder")
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 44)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.white)
-                    .foregroundColor(SirosTheme.brand)
+                    // Kotlin's OutlinedButton on this card: white container,
+                    // brand content - the native bordered style over the
+                    // fixed auth-card surface.
+                    .buttonStyle(.bordered)
+                    .tint(SirosTheme.brand)
                     .accessibilityIdentifier("login-verify-nearby-mdoc")
                 }
                 .padding(20)
                 .background(
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(.white)
+                        .fill(SirosTheme.authCardSurface)
                         .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
                 )
-                .foregroundColor(Color(red: 0x17 / 255, green: 0x20 / 255, blue: 0x33 / 255))
+                .foregroundColor(SirosTheme.authCardInk)
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 56)
@@ -89,7 +90,7 @@ struct LoginView: View {
             }
             Text("Powered by SIROS Foundation")
                 .font(.caption)
-                .foregroundColor(.white)
+                .foregroundColor(SirosTheme.onPrimary)
                 .padding(.bottom, 16)
         }
         .sheet(isPresented: $showSettingsSheet) {
@@ -106,14 +107,32 @@ struct LoginView: View {
                 .font(.headline)
                 .fontWeight(.semibold)
 
+            // The display-name input: the dark authentication-card content
+            // color for its input, label and cursor, on the card's own
+            // fixed surface - never the system text-field defaults, which
+            // in dark mode put a dark field with white text on this white
+            // card. Kotlin 0.32.1 #504's registration-field contrast fix,
+            // mirrored: OutlinedTextField(shape = 12dp) with every color
+            // (text, label, cursor, supporting) = LocalContentColor
+            // (#172033, `SirosTheme.authCardInk`).
             TextField(localizedString("login.displayNameLabel"), text: $registerName)
-                .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .disabled(viewModel.isLoading)
+                .padding(vertical: 10, horizontal: 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(SirosTheme.authCardSurface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(SirosTheme.authCardFieldBorder, lineWidth: 1)
+                )
+                .foregroundColor(SirosTheme.authCardInk)
+                .tint(SirosTheme.authCardInk)
 
             Text(localizedString("login.displayNameCount", registerName.utf8.count))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundColor(SirosTheme.authCardInk)
                 .frame(maxWidth: .infinity, alignment: .trailing)
 
             Button(action: {
@@ -122,7 +141,7 @@ struct LoginView: View {
                 HStack {
                     if viewModel.isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(SirosTheme.onPrimary)
                     }
                     Text(localizedString("login.signUpButton"))
                 }
@@ -153,7 +172,7 @@ struct LoginView: View {
                         HStack {
                             if viewModel.isLoading {
                                 ProgressView()
-                                    .tint(.white)
+                                    .tint(SirosTheme.onPrimary)
                             }
                             Text(account.displayName)
                                 .lineLimit(1)
@@ -170,7 +189,7 @@ struct LoginView: View {
                         viewModel.forgetAccount(account.accountId)
                     }) {
                         Image(systemName: "xmark")
-                            .foregroundStyle(.secondary)
+                            .foregroundColor(SirosTheme.authCardInk)
                     }
                     .buttonStyle(.borderless)
                 }
@@ -187,7 +206,7 @@ struct LoginView: View {
                 HStack {
                     if viewModel.isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(SirosTheme.onPrimary)
                     }
                     Text(localizedString("login.signInButton"))
                 }
@@ -216,106 +235,17 @@ struct LoginView: View {
 
 // MARK: - Pre-Login Settings Sheet
 
+/// The gear's sheet: connection settings usable BEFORE login and while
+/// signed out, applied at the next wallet construction (login/register).
+/// The connection surface itself lives in `ConnectionSettingsForm` - the
+/// same sections the signed-in Settings' Connection screen shows.
 struct PreLoginSettingsView: View {
     @EnvironmentObject var viewModel: WalletViewModel
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             Form {
-                Section(localizedString("settings.connectionSection")) {
-                    TextField(localizedString("settings.backendUrl"), text: $viewModel.backendUrl)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                    TextField(localizedString("settings.tenantId"), text: $viewModel.tenantId)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                }
-
-                Section(localizedString("settings.transportProtocolSection")) {
-                    Toggle(localizedString("settings.wmpProtocolToggle"), isOn: $viewModel.useWmpProtocol)
-                    Text(viewModel.useWmpProtocol ? localizedString("settings.wmpProtocolOn") : localizedString("settings.wmpProtocolOff"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    // Which engine the WMP protocol connects to, and its
-                    // endpoints - selected BEFORE login/registration (the
-                    // sheet's own rule), taking effect at the next wallet
-                    // construction.
-                    if viewModel.useWmpProtocol {
-                        Picker("WMP Engine", selection: $viewModel.wmpEngineMode) {
-                            Text("Go engine (WebSocket)").tag(WmpEngineMode.legacyWS)
-                            Text("Rust engine (remote, HTTP+SSE)").tag(WmpEngineMode.httpSSE)
-                            Text("Rust engine (in-process, XCFramework)").tag(WmpEngineMode.local)
-                        }
-                        if viewModel.wmpEngineMode == .httpSSE {
-                            TextField("WMP send URL (POST /wmp)", text: $viewModel.wmpSendUrl)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                            TextField("WMP SSE URL (GET /wmp/events)", text: $viewModel.wmpSseUrl)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                            Text(
-                                "A dev stack with WMP_ENGINE=yes serves these at " +
-                                "http://<host>:8780/wmp and /wmp/events."
-                            )
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        }
-                        if viewModel.wmpEngineMode == .local {
-                            Text(
-                                "The in-process engine runs over the app's ports: the " +
-                                "outgoing fetches over URLSession, the wallet's asks " +
-                                "answered by the SDK's own handlers (LocalEngine.swift). " +
-                                "In this single-mode shape the trust stack is absent - " +
-                                "the local engine fails closed at the trust step (the " +
-                                "provider list below wires it through the backend PDP)."
-                            )
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        }
-
-                        // The prioritized engine providers: each connected in
-                        // order (retries each) until one answers - the connected
-                        // session is pinned to it. An empty enabled set keeps
-                        // the single-mode shape above (the picker).
-                        Toggle("Local engine first", isOn: $viewModel.engineLocalEnabled)
-                        Text(
-                            "The XCFramework's engine core on this device; its trust " +
-                            "routes through the backend proxy's PDP with your own " +
-                            "backend token."
-                        )
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        Toggle("Remote engine (failover)", isOn: $viewModel.engineRemoteEnabled)
-                        Text("The HTTP+SSE binding; needs the URLs above.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Toggle("Tenant engine tokens", isOn: $viewModel.engineTenantTokens)
-                        Text(
-                            "The remote bearer kind: the AS's pseudonymous tenant token " +
-                            "(ENGINE_PRINCIPAL_MODE=tenant, the deployed shape) or your " +
-                            "own backend token (a user-mode engine)."
-                        )
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    }
-                }
-
-                // RICAL reader-trust local fallback (Geneva 2026 interop
-                // event) - off by default: the remote go-trust `mdocrical`
-                // AuthZEN call is preferred since only it honors RICAL's
-                // temporary/dynamic trust roots. See
-                // WalletConfig.preferLocalReaderTrustEvaluation.
-                Section("Reader Trust (RICAL)") {
-                    Toggle("Evaluate reader trust locally", isOn: $viewModel.preferLocalReaderTrustEvaluation)
-                    Text("Skip the remote RICAL trust check and validate proximity readers only against the root certificate below.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    TextField("RICAL root certificate (PEM)", text: $viewModel.readerTrustRootCertificatePem, axis: .vertical)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .lineLimit(3...6)
-                }
+                ConnectionSettingsForm()
 
                 Section(localizedString("common.developer")) {
                     Toggle(localizedString("settings.credentialDetailsToggle"), isOn: $viewModel.showCredentialDetails)
