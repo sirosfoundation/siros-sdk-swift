@@ -70,7 +70,8 @@ struct ErrorJournalView: View {
                     Text(localizedString(zkCount > 0 ? "journal.presentationsWithZk" : "journal.presentations", history.count))
                         .font(.body.weight(.medium))
                     if let last {
-                        // The journal stores epoch milliseconds as Int64; Date wants seconds.
+                        // The presentation-history record's timestamp is Int64 epoch
+                        // milliseconds (see formatTimestamp); Date wants seconds.
                         Text(localizedString("journal.lastPresentation", Self.timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(last) / 1000))))
                             .font(.caption)
                             .foregroundStyle(.secondary)
