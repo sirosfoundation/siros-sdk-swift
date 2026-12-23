@@ -1283,15 +1283,17 @@ final class WalletViewModel: ObservableObject {
             defaultWscdMapping: resolvedDefaultWscdMapping,
             requestWscdChoice: resolvedRequestWscdChoice,
             // The trust block (roots + modes): WalletViewModel+Trust.swift.
+            // The connection-tuning knobs (Settings > Connection): read
+            // from their persisted keys at every construction - ConnectionTuning
+            // owns the unset-key defaults. registryUrl comes first: the init
+            // declares it before the trust block and Swift argument order
+            // must follow the declaration.
+            registryUrl: ConnectionTuning.registryUrl(),
             readerTrustRootCertificatesPem: trustConfig.readerRootPem,
             preferLocalReaderTrustEvaluation: trustConfig.preferLocal,
             issuerTrustRootCertificatesPem: trustConfig.issuerRootPem,
             readerTrustEvaluationMode: trustConfig.readerMode,
             issuerTrustEvaluationMode: trustConfig.issuerMode,
-            // The connection-tuning knobs (Settings > Connection): read
-            // from their persisted keys at every construction - ConnectionTuning
-            // owns the unset-key defaults.
-            registryUrl: ConnectionTuning.registryUrl(),
             clockTolerance: ConnectionTuning.clockTolerance(),
             bbsCredentialTypes: ConnectionTuning.bbsCredentialTypes(),
             trustDecisionCacheTtl: ConnectionTuning.trustDecisionCacheTtl()
