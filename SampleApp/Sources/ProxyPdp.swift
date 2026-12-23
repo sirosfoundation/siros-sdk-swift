@@ -94,17 +94,7 @@ final class ProxyPdp: Pdp {
         }
         let body: [String: Any] = [
             "subject_id": request.uri,
-            // A DID subject goes out as "key" — the wallet-core trust path's own
-            // resolve shape (engine-core trust.rs: NO resource_type, the backend
-            // proxy defaults key subjects to "resolution" and go-trust answers
-            // the DID document under context.trust_metadata). Keying this on the
-            // literal "did_document" missed every real request: wallet-core
-            // stopped sending that type in its 2026-11-16 fix, so DIDs went out
-            // as subject_type "url", the backend's URL validator 400'd the did:
-            // scheme, and the empty metadata surfaced as "the DID document is
-            // unusable: not JSON" — every DID-schemed presentation failed
-            // closed (found driving the accredify did:web verifier, 2026-12-23).
-            "subject_type": (request.resourceType == "did_document" || request.uri.hasPrefix("did:")) ? "key" : "url",
+            "subject_type": request.resourceType == "did_document" ? "key" : "url",
             "resource_type": request.resourceType,
         ]
         guard
