@@ -397,8 +397,14 @@ let package = Package(
             // (`FfiAlgorithm.es384`, served by softkey and the Android
             // Keystore TEE; the Secure Enclave stays P-256), and the lifecycle
             // requests carry the key algorithm.
-            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.16.0/siros_wscd_manager.xcframework.zip",
-            checksum: "709756662436b079c330b173be308a49fc19877757a4814da02bb5c20a6e0b25"
+            // v0.17.0 (2026-12-23): the host's key policy (siros-wscd-manager
+            // #183) — the android-keystore FFI gained the required
+            // FfiKeyPolicy and the callback's validity window; the
+            // Swift-facing surface (apple-se + softkey + fido2 + r2ps) is
+            // unchanged, so this is the release-alignment pin: the version the
+            // SDK is tested against, one release line with the Kotlin twin.
+            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.17.0/siros_wscd_manager.xcframework.zip",
+            checksum: "a4d488d7c30279e80a8a1d1ad4bcec67cac20f33c79a6632b4b7b7fe4fdb295f"
         ),
 
         // --- Keystore: JWE-encrypted key management ---
