@@ -16,7 +16,7 @@ import siros_wscd_managerFFI
 // profile's FIXED URL (the gear's picker starts on id.siros.org; see
 // KnownBackends). A stored `siros_backend_url` (or the DEBUG env override
 // below) still rules an install that chose one.
-private let defaultBackendUrl = KnownBackend.default.backendUrl
+private let defaultBackendUrl = KnownBackend.sirosId.backendUrl
 
 private let defaultTenantId = "default"
 private let defaultR2psUrl = "http://192.168.240.1:9000"
