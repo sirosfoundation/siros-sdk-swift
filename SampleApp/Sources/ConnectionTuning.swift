@@ -103,7 +103,10 @@ struct ConnectionSnapshot: Equatable {
         self.engineTenantTokens = engineTenantTokens
     }
 
-    /// The wallet's current connection-bearing state.
+    /// The wallet's current connection-bearing state. MainActor-isolated: it
+    /// reads the view model's @Published properties, which live on the main
+    /// actor (Swift 6 strict concurrency — the macOS SampleApp build's gate).
+    @MainActor
     init(viewModel: WalletViewModel) {
         self.init(
             backendUrl: viewModel.backendUrl,
