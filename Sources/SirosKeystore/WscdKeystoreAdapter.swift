@@ -182,9 +182,11 @@ public final class WscdKeystoreAdapter: @unchecked Sendable, KeystoreManager, Ws
         try requireWscdManager().exportAppleSecureEnclaveState(stateKey: stateKey)
     }
 
+    #if os(iOS)
     public func generateSecureEnclaveKey(policy: WscdKeyPolicy) throws -> FfiGeneratedKey {
         try requireWscdManager().generateSecureEnclaveKey(policy: policy)
     }
+    #endif
 
     // MARK: - KeystoreManager conformance
 
