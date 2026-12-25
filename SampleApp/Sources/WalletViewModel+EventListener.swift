@@ -2,6 +2,7 @@
 
 import Foundation
 import SirosWallet
+import SirosCredentials
 
 // MARK: - WalletEventListener
 

@@ -38,3 +38,24 @@ final class WscdKeyPolicyTests: XCTestCase {
         XCTAssertEqual(WscdKeyPolicy.noUserPresence(), WscdKeyPolicy.noUserPresence())
     }
 }
+
+extension WscdKeyPolicyTests {
+    #if os(iOS)
+    func testTheWireFormCarriesExactlyTheManagerVocabulary() throws {
+        // The FFI record is the manager's own surface (v0.19.0): the
+        // presence bit maps to the user_presence method, and nothing else
+        // is expressible on this platform — a window and an
+        // unlocked-device rule are refused by the manager, never a
+        // silent drop, so the conversion writes their only legal values.
+        let strict = WscdKeyPolicy.strictPerUse().toFfi()
+        XCTAssertEqual(strict.userAuthenticationMethods, [WscdKeyPolicy.userPresenceWireName])
+        XCTAssertEqual(strict.authenticationValiditySeconds, 0)
+        XCTAssertFalse(strict.unlockedDeviceRequired)
+
+        let weaker = WscdKeyPolicy.noUserPresence().toFfi()
+        XCTAssertEqual(weaker.userAuthenticationMethods, [])
+        XCTAssertEqual(weaker.authenticationValiditySeconds, 0)
+        XCTAssertFalse(weaker.unlockedDeviceRequired)
+    }
+    #endif
+}

@@ -22,7 +22,7 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
 
         var isAvailable: Bool { true }
 
-        func generateKey(keyTag: String) throws -> (x: Data, y: Data) {
+        func generateKey(keyTag: String, requireUserPresence: Bool) throws -> (x: Data, y: Data) {
             if let failWith { throw failWith }
             lock.lock(); defer { lock.unlock() }
             // v0.16 restore validates the public point. Use a real P-256
