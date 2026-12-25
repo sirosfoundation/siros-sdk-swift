@@ -58,7 +58,7 @@ final class ErrorJournalTests: XCTestCase {
         XCTAssertEqual(journal.entries.map(\.summary), ["four"])
     }
 
-    func testSeveritiesAndReservedFieldsRoundTrip() {
+    func testSeveritiesAndReservedFieldsRoundTrip() throws {
         let journal = makeJournal()
         journal.record(
             title: "Request failed",
