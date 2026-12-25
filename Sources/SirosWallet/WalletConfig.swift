@@ -207,6 +207,20 @@ public struct WalletConfig: Sendable {
     /// without touching `init` at all.
     public var wscdAssuranceScheme: WscdAssuranceScheme = Iso18045AssuranceScheme.default
 
+    /// The key policy the wallet passes to a Secure Enclave instance-key
+    /// generation — the HOST's choice, required and never invented
+    /// (siros-wscd-manager #185, #183's twin). The backend bakes exactly
+    /// this into the key's `SecAccessControl`, and the backend's
+    /// instance-key gate reads the attested shape back and decides. The
+    /// default is the strict per-use shape (a prompt on every use); the
+    /// weaker no-presence shape trades prompts for a weaker attestation,
+    /// and is the deployment's explicit choice.
+    ///
+    /// A stored property with its own default for the same reason as
+    /// `wscdAssuranceScheme` above: a caller sets just this one
+    /// (`config.wscdWiaKeyPolicy = ...`) without touching `init` at all.
+    public var wscdWiaKeyPolicy = WscdKeyPolicy.strictPerUse()
+
     /// Base URL for go-wallet-backend's credential-type registry service
     /// (TS11-backed, cached, includes `attestation_los`/required-key-storage-
     /// tier data) - queried as `<registryUrl>/type-metadata?vct=<id>` for

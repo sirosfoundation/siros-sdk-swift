@@ -679,8 +679,10 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
     
     /**
      * Generate a key with the Android Keystore plugin under a
-     * CALLER-SUPPLIED attestation challenge, instead of the random one
-     * `generate_key`/`generate_key_for_level` use.
+     * CALLER-SUPPLIED attestation challenge and a REQUIRED host-supplied
+     * key policy (issue #183), instead of the random challenge and
+     * manager-invented policy `generate_key`/`generate_key_for_level` use
+     * for other plugins.
      *
      * **This is what Wallet Instance Attestation's instance-key
      * provisioning must use.** Per siros-sdk-kotlin #312's
@@ -690,7 +692,10 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
      * the host side and pass it here as `attestation_challenge`. Never use
      * `generate_key_with_plugin("android-keystore", ...)` for WIA: it
      * would attest under a random challenge the backend's fixed formula
-     * cannot reproduce, making the attestation unverifiable.
+     * cannot reproduce, making the attestation unverifiable. The POLICY is
+     * equally the host's: the Keystore bakes exactly `policy` into the
+     * key, the attestation chain discloses it, and the backend's gate
+     * decides — siros-wscd-manager never invents or downgrades one.
      */
     func generateAndroidKeystoreKeyWithChallenge(attestationChallenge: Data, algorithm: FfiAlgorithm, policy: FfiKeyPolicy, progress: FfiProgressCallback) throws  -> FfiGeneratedKey
     
@@ -744,6 +749,30 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
     func generateKeyWithPlugin(pluginId: String, algorithm: FfiAlgorithm, auth: FfiAuthCallback, progress: FfiProgressCallback) throws  -> FfiGeneratedKey
     
     /**
+     * Generate a Secure Enclave signing key under the HOST's key policy
+     * (issue #185, the apple-se twin of #183's
+     * [`generate_android_keystore_key_with_challenge`]).
+     *
+     * **WIA's instance-key path on iOS uses this entry.** The POLICY is
+     * the host's, required and never invented: on this platform it
+     * resolves to the key's `SecAccessControl` user-presence bit —
+     * `user_presence` prompts on every use, its absence trades prompts
+     * for a weaker attestation, and the backend's instance-key gate
+     * reads whichever the host chose and decides. The platform's other
+     * constraints are refused at the boundary, never silently dropped:
+     * the Secure Enclave has no validity-window key shape and no
+     * unlocked-device rule, and its only per-use method vocabulary is
+     * `user_presence`. The generic `generate_key`/`generate_key_with_plugin`
+     * paths have no policy source and are refused for this plugin.
+     *
+     * Unlike the android twin there is no attestation challenge: the
+     * Secure Enclave carries no per-key attestation, and WIA's iOS
+     * evidence is the App Attest assertion the plugin produces over its
+     * own challenge at reading time.
+     */
+    func generateSecureEnclaveKey(policy: FfiKeyPolicy, progress: FfiProgressCallback) throws  -> FfiGeneratedKey
+    
+    /**
      * Import a softkey container (JSON bytes), replacing the current softkey state.
      */
     func importSoftkeyContainer(container: Data) throws 
@@ -770,12 +799,11 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
      * Register the Android Keystore plugin under
      * [`crate::plugins::android_keystore::PLUGIN_ID`] (`"android-keystore"`).
      *
-     * One instance serves both WIA's forced path
-     * (`get_plugin_by_id("android-keystore")`/`generate_key_with_plugin`)
-     * and KA's pluggable path (`generate_key_for_level`/`resolve_for_generate`) -
-     * see [`crate::plugins::android_keystore::AndroidKeystorePlugin`]'s doc
-     * comment. Register it exactly once per process, like every other
-     * plugin.
+     * Register it exactly once per process, like every other plugin. The
+     * plugin's keys are made only through host-policy-carrying entries —
+     * WIA's [`generate_android_keystore_key_with_challenge`] (issue #183:
+     * the generic `generate_key`/`generate_key_with_plugin` paths have no
+     * policy source and are refused for this plugin).
      */
     func registerAndroidKeystorePlugin(callback: FfiAndroidKeystoreCallback) throws 
     
@@ -1130,8 +1158,10 @@ open func exportSoftkeyContainer()throws  -> Data  {
     
     /**
      * Generate a key with the Android Keystore plugin under a
-     * CALLER-SUPPLIED attestation challenge, instead of the random one
-     * `generate_key`/`generate_key_for_level` use.
+     * CALLER-SUPPLIED attestation challenge and a REQUIRED host-supplied
+     * key policy (issue #183), instead of the random challenge and
+     * manager-invented policy `generate_key`/`generate_key_for_level` use
+     * for other plugins.
      *
      * **This is what Wallet Instance Attestation's instance-key
      * provisioning must use.** Per siros-sdk-kotlin #312's
@@ -1141,7 +1171,10 @@ open func exportSoftkeyContainer()throws  -> Data  {
      * the host side and pass it here as `attestation_challenge`. Never use
      * `generate_key_with_plugin("android-keystore", ...)` for WIA: it
      * would attest under a random challenge the backend's fixed formula
-     * cannot reproduce, making the attestation unverifiable.
+     * cannot reproduce, making the attestation unverifiable. The POLICY is
+     * equally the host's: the Keystore bakes exactly `policy` into the
+     * key, the attestation chain discloses it, and the backend's gate
+     * decides — siros-wscd-manager never invents or downgrades one.
      */
 open func generateAndroidKeystoreKeyWithChallenge(attestationChallenge: Data, algorithm: FfiAlgorithm, policy: FfiKeyPolicy, progress: FfiProgressCallback)throws  -> FfiGeneratedKey  {
     return try  FfiConverterTypeFfiGeneratedKey_lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
@@ -1239,6 +1272,39 @@ open func generateKeyWithPlugin(pluginId: String, algorithm: FfiAlgorithm, auth:
 }
     
     /**
+     * Generate a Secure Enclave signing key under the HOST's key policy
+     * (issue #185, the apple-se twin of #183's
+     * [`generate_android_keystore_key_with_challenge`]).
+     *
+     * **WIA's instance-key path on iOS uses this entry.** The POLICY is
+     * the host's, required and never invented: on this platform it
+     * resolves to the key's `SecAccessControl` user-presence bit —
+     * `user_presence` prompts on every use, its absence trades prompts
+     * for a weaker attestation, and the backend's instance-key gate
+     * reads whichever the host chose and decides. The platform's other
+     * constraints are refused at the boundary, never silently dropped:
+     * the Secure Enclave has no validity-window key shape and no
+     * unlocked-device rule, and its only per-use method vocabulary is
+     * `user_presence`. The generic `generate_key`/`generate_key_with_plugin`
+     * paths have no policy source and are refused for this plugin.
+     *
+     * Unlike the android twin there is no attestation challenge: the
+     * Secure Enclave carries no per-key attestation, and WIA's iOS
+     * evidence is the App Attest assertion the plugin produces over its
+     * own challenge at reading time.
+     */
+open func generateSecureEnclaveKey(policy: FfiKeyPolicy, progress: FfiProgressCallback)throws  -> FfiGeneratedKey  {
+    return try  FfiConverterTypeFfiGeneratedKey_lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
+        uniffiCallStatus in
+    uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_generate_secure_enclave_key(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiKeyPolicy_lower(policy),
+        FfiConverterCallbackInterfaceFfiProgressCallback_lower(progress),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Import a softkey container (JSON bytes), replacing the current softkey state.
      */
 open func importSoftkeyContainer(container: Data)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
@@ -1298,12 +1364,11 @@ open func migrateKey(kid: String, targetPluginId: String, auth: FfiAuthCallback)
      * Register the Android Keystore plugin under
      * [`crate::plugins::android_keystore::PLUGIN_ID`] (`"android-keystore"`).
      *
-     * One instance serves both WIA's forced path
-     * (`get_plugin_by_id("android-keystore")`/`generate_key_with_plugin`)
-     * and KA's pluggable path (`generate_key_for_level`/`resolve_for_generate`) -
-     * see [`crate::plugins::android_keystore::AndroidKeystorePlugin`]'s doc
-     * comment. Register it exactly once per process, like every other
-     * plugin.
+     * Register it exactly once per process, like every other plugin. The
+     * plugin's keys are made only through host-policy-carrying entries —
+     * WIA's [`generate_android_keystore_key_with_challenge`] (issue #183:
+     * the generic `generate_key`/`generate_key_with_plugin` paths have no
+     * policy source and are refused for this plugin).
      */
 open func registerAndroidKeystorePlugin(callback: FfiAndroidKeystoreCallback)throws   {try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
@@ -2244,64 +2309,6 @@ public func FfiConverterTypeFfiFactorCapability_lower(_ value: FfiFactorCapabili
 }
 
 
-public struct FfiKeyPolicy: Equatable, Hashable {
-
-    /**
-     * Per-use user authentication methods: `"biometric"` (STRONG biometric
-     * on Android) and/or `"device_credential"`. Empty = no per-use user
-     * authentication.
-     */
-    public var userAuthenticationMethods: [String]
-
-    /**
-     * Seconds one successful `"device_credential"` authentication unlocks
-     * the key for (0 = per-use authentication). A window > 0 is only valid
-     * with `"device_credential"`-only methods: the platform has no validity
-     * window for STRONG biometric keys - the crate refuses the combination
-     * at the boundary, never a silent downgrade.
-     */
-    public var authenticationValiditySeconds: UInt32
-
-    /**
-     * Whether the device must be unlocked at signing time.
-     */
-    public var unlockedDeviceRequired: Bool
-
-    // Security note: this type is derived from foreign data.
-    // The data it contains may not be safe to use in an unchecked way.
-    public init(userAuthenticationMethods: [String], authenticationValiditySeconds: UInt32, unlockedDeviceRequired: Bool) {
-        self.userAuthenticationMethods = userAuthenticationMethods
-        self.authenticationValiditySeconds = authenticationValiditySeconds
-        self.unlockedDeviceRequired = unlockedDeviceRequired
-    }
-}
-
-extension FfiKeyPolicy: Sendable {}
-
-public struct FfiConverterTypeFfiKeyPolicy: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiKeyPolicy {
-        try FfiKeyPolicy(
-            userAuthenticationMethods: FfiConverterSequenceString.read(from: &buf),
-            authenticationValiditySeconds: FfiConverterUInt32.read(from: &buf),
-            unlockedDeviceRequired: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FfiKeyPolicy, into buf: inout [UInt8]) {
-        FfiConverterSequenceString.write(value.userAuthenticationMethods, into: &buf)
-        FfiConverterUInt32.write(value.authenticationValiditySeconds, into: &buf)
-        FfiConverterBool.write(value.unlockedDeviceRequired, into: &buf)
-    }
-}
-
-public func FfiConverterTypeFfiKeyPolicy_lift(_ buf: RustBuffer) throws -> FfiKeyPolicy {
-    return try FfiConverterTypeFfiKeyPolicy.lift(buf)
-}
-
-public func FfiConverterTypeFfiKeyPolicy_lower(_ value: FfiKeyPolicy) -> RustBuffer {
-    return FfiConverterTypeFfiKeyPolicy.lower(value)
-}
-
 public struct FfiGeneratedKey: Equatable, Hashable {
     public var kid: String
     public var publicKeyJwk: String
@@ -2415,6 +2422,111 @@ public func FfiConverterTypeFfiKeyInfo_lift(_ buf: RustBuffer) throws -> FfiKeyI
 #endif
 public func FfiConverterTypeFfiKeyInfo_lower(_ value: FfiKeyInfo) -> RustBuffer {
     return FfiConverterTypeFfiKeyInfo.lower(value)
+}
+
+
+/**
+ * The key policy a HOST supplies for a hardware-key generation (issue
+ * #183, its apple-se twin #185): siros-wscd-manager NEVER invents one —
+ * every member is the host's decision, the plugin bakes exactly these
+ * into the key (the Keystore into the key and its attestation chain;
+ * the Secure Enclave into the key's `SecAccessControl` user-presence
+ * bit), and go-wallet-backend's instance-key gate reads them back (the
+ * trust decision stays the backend's). The SDKs expose this as
+ * settings; the sample apps expose it in their settings UI. Generation
+ * entries take it as a REQUIRED parameter — there is no default.
+ */
+public struct FfiKeyPolicy: Equatable, Hashable {
+    /**
+     * Per-use user authentication methods: `"biometric"` (STRONG biometric
+     * on Android), `"biometric_weak"` (the window-compatible class) and/or
+     * `"device_credential"` on android-keystore; `"user_presence"` on
+     * apple-se (the Secure Enclave's only per-use method). Empty = no
+     * per-use user authentication.
+     */
+    public var userAuthenticationMethods: [String]
+    /**
+     * Seconds one successful `"device_credential"` authentication unlocks
+     * the key (0 = per-use authentication). A window > 0 is only valid
+     * with `"device_credential"`-compatible methods, and only on
+     * android-keystore — the Secure Enclave has no validity-window key
+     * shape.
+     */
+    public var authenticationValiditySeconds: UInt32
+    /**
+     * Whether the device must be unlocked at signing time
+     * (android-keystore; the Secure Enclave has no unlocked-device rule).
+     */
+    public var unlockedDeviceRequired: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Per-use user authentication methods: `"biometric"` (STRONG biometric
+         * on Android), `"biometric_weak"` (the window-compatible class) and/or
+         * `"device_credential"` on android-keystore; `"user_presence"` on
+         * apple-se (the Secure Enclave's only per-use method). Empty = no
+         * per-use user authentication.
+         */userAuthenticationMethods: [String], 
+        /**
+         * Seconds one successful `"device_credential"` authentication unlocks
+         * the key (0 = per-use authentication). A window > 0 is only valid
+         * with `"device_credential"`-compatible methods, and only on
+         * android-keystore — the Secure Enclave has no validity-window key
+         * shape.
+         */authenticationValiditySeconds: UInt32, 
+        /**
+         * Whether the device must be unlocked at signing time
+         * (android-keystore; the Secure Enclave has no unlocked-device rule).
+         */unlockedDeviceRequired: Bool) {
+        self.userAuthenticationMethods = userAuthenticationMethods
+        self.authenticationValiditySeconds = authenticationValiditySeconds
+        self.unlockedDeviceRequired = unlockedDeviceRequired
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiKeyPolicy: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiKeyPolicy: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiKeyPolicy {
+        return
+            try FfiKeyPolicy(
+                userAuthenticationMethods: FfiConverterSequenceString.read(from: &buf), 
+                authenticationValiditySeconds: FfiConverterUInt32.read(from: &buf), 
+                unlockedDeviceRequired: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiKeyPolicy, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.userAuthenticationMethods, into: &buf)
+        FfiConverterUInt32.write(value.authenticationValiditySeconds, into: &buf)
+        FfiConverterBool.write(value.unlockedDeviceRequired, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiKeyPolicy_lift(_ buf: RustBuffer) throws -> FfiKeyPolicy {
+    return try FfiConverterTypeFfiKeyPolicy.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiKeyPolicy_lower(_ value: FfiKeyPolicy) -> RustBuffer {
+    return FfiConverterTypeFfiKeyPolicy.lower(value)
 }
 
 
@@ -4918,7 +5030,11 @@ public protocol FfiAndroidKeystoreCallback: AnyObject, Sendable {
     
     /**
      * `algorithm` is `ES256` (secp256r1, SHA-256) or `ES384` (secp384r1,
-     * SHA-384); `strong_box` is never set for `ES384`.
+     * SHA-384); `strong_box` is never set for `ES384`. The KEY POLICY
+     * (`user_authentication_methods`, `authentication_validity_seconds`,
+     * `unlocked_device_required`) is the host SDK's own setting, threaded
+     * through this crate untouched (issue #183): the host MUST bake exactly
+     * these into the key — its attestation chain discloses them.
      */
     func generate(alias: String, algorithm: FfiAlgorithm, attestationChallenge: Data?, strongBox: Bool, userAuthenticationMethods: [String], authenticationValiditySeconds: UInt32, unlockedDeviceRequired: Bool) throws  -> FfiAndroidKeystoreSecurityLevel
     
@@ -5915,7 +6031,13 @@ public func FfiConverterCallbackInterfaceFfiProgressCallback_lower(_ v: FfiProgr
  */
 public protocol FfiSecureEnclaveCallback: AnyObject, Sendable {
     
-    func generateKey(keyTag: String) throws  -> FfiSecureEnclavePublicKey
+    /**
+     * `require_user_presence` is the HOST's key policy (issue #185),
+     * validated by the generation entry: the implementation bakes it
+     * into the key's `SecAccessControl` at creation — CryptoKit has no
+     * post-creation policy.
+     */
+    func generateKey(keyTag: String, requireUserPresence: Bool) throws  -> FfiSecureEnclavePublicKey
     
     func publicKey(keyTag: String) throws  -> FfiSecureEnclavePublicKey
     
@@ -5958,6 +6080,7 @@ fileprivate struct UniffiCallbackInterfaceFfiSecureEnclaveCallback {
         generateKey: { (
             uniffiHandle: UInt64,
             keyTag: RustBuffer,
+            requireUserPresence: Int8,
             uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
@@ -5967,7 +6090,8 @@ fileprivate struct UniffiCallbackInterfaceFfiSecureEnclaveCallback {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return try uniffiObj.generateKey(
-                     keyTag: try FfiConverterString.lift(keyTag)
+                     keyTag: try FfiConverterString.lift(keyTag),
+                     requireUserPresence: try FfiConverterBool.lift(requireUserPresence)
                 )
             }
 
@@ -6569,6 +6693,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_generate_key_with_plugin() != 23888) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_generate_secure_enclave_key() != 42358) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_import_softkey_container() != 44885) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6668,7 +6795,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiprogresscallback_on_progress() != 5963) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_generate_key() != 16748) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_generate_key() != 3425) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffisecureenclavecallback_public_key() != 22675) {
@@ -6706,6 +6833,6 @@ public func uniffiEnsureSirosWscdManagerInitialized() {
     }
 }
 
-#endif // os(iOS)
+#endif  // os(iOS)
 
 // swiftlint:enable all

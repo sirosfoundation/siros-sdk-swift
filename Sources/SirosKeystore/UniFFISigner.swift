@@ -196,6 +196,20 @@ public final class UniFFISigner: Signer, @unchecked Sendable {
         )
     }
 
+    /// Generate a Secure Enclave signing key under the HOST's key policy
+    /// (siros-wscd-manager #185, #183's twin) — WIA's iOS instance-key
+    /// path. The policy is required and never invented: the backend bakes
+    /// its user-presence bit into the key's `SecAccessControl` at
+    /// creation. No attestation challenge: the Secure Enclave has no
+    /// per-key attestation (the App Attest assertion is the evidence, over
+    /// its own challenge at reading time).
+    public func generateSecureEnclaveKey(policy: WscdKeyPolicy) throws -> FfiGeneratedKey {
+        try ffi.generateSecureEnclaveKey(
+            policy: policy.toFfi(),
+            progress: NoOpProgressCallback()
+        )
+    }
+
     /// Export the Apple Secure Enclave plugin's current key metadata
     /// (Keychain tags + public keys only, never private key material - the
     /// Secure Enclave never releases that) for persisting via
@@ -978,9 +992,9 @@ final class SecureEnclaveCallbackBridge: FfiSecureEnclaveCallback, @unchecked Se
         self.backend = backend
     }
 
-    func generateKey(keyTag: String) throws -> FfiSecureEnclavePublicKey {
+    func generateKey(keyTag: String, requireUserPresence: Bool) throws -> FfiSecureEnclavePublicKey {
         do {
-            let (x, y) = try backend.generateKey(keyTag: keyTag)
+            let (x, y) = try backend.generateKey(keyTag: keyTag, requireUserPresence: requireUserPresence)
             return FfiSecureEnclavePublicKey(x: x, y: y)
         } catch {
             throw Self.mapError(error)

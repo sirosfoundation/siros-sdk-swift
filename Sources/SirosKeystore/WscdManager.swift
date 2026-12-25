@@ -57,6 +57,25 @@ public protocol WscdManager: SignerLifecycleManager {
     /// persisting via `SirosWallet.saveWscdCredentials`, so it survives to
     /// the next `registerAppleSecureEnclavePluginWithState` call.
     func exportAppleSecureEnclaveState(stateKey: Data) throws -> Data
+
+    /// Generate a Secure Enclave signing key under the HOST's key policy —
+    /// WIA's iOS instance-key path (siros-wscd-manager #185, #183's twin).
+    /// The policy is REQUIRED and never invented: the backend bakes its
+    /// user-presence bit into the key's `SecAccessControl` at creation,
+    /// and the backend's instance-key gate reads the attested shape back
+    /// and decides. The generic policy-less generate path refuses for this
+    /// plugin — a key generated without the host's explicit choice would
+    /// silently bake one.
+    ///
+    /// No attestation challenge exists here (the twin's
+    /// `generateAndroidKeystoreKeyWithChallenge` binds Android's Key
+    /// Attestation to `SHA-256("siros-instance-key-v1" || C)`): the
+    /// Secure Enclave has no per-key attestation, and WIA's iOS evidence
+    /// is the App Attest assertion over its own challenge, at
+    /// attestation-chain reading time.
+    #if os(iOS)
+    func generateSecureEnclaveKey(policy: WscdKeyPolicy) throws -> FfiGeneratedKey
+    #endif
 }
 
 /// R2PS server connection parameters.

@@ -124,6 +124,16 @@ final class WalletViewModel: ObservableObject {
     @Published var issuerTrustRootCertificatePem: String {
         didSet { UserDefaults.standard.set(issuerTrustRootCertificatePem, forKey: "siros_issuer_trust_root_certificate_pem") }
     }
+    /// The device key's per-use user-presence policy
+    /// (`WalletConfig.wscdWiaKeyPolicy`): `true` = a Face ID prompt on
+    /// every use of the wallet's instance key (the strict default), and
+    /// the user-facing settings card presents it that way ("Confirm every
+    /// time"). `false` = the deliberate weaker shape ("Never ask"): no
+    /// prompts, a weaker attestation the backend's instance-key gate
+    /// reads and judges (siros-wscd-manager #185).
+    @Published var deviceKeyUserPresence: Bool {
+        didSet { UserDefaults.standard.set(deviceKeyUserPresence, forKey: "siros_device_key_user_presence") }
+    }
     @Published var r2psEnabled: Bool = false
     @Published var r2psServerUrl: String = defaultR2psUrl
     /// PEM-encoded P-256 R2PS SERVER public key, for the R2PS message
@@ -514,6 +524,14 @@ final class WalletViewModel: ObservableObject {
             rawValue: defaults.string(forKey: "siros_issuer_trust_evaluation_mode") ?? ""
         ) ?? .remoteWithLocalFallback
         self.issuerTrustRootCertificatePem = defaults.string(forKey: "siros_issuer_trust_root_certificate_pem") ?? ""
+        // The device key's user-presence policy: an unset key is the
+        // STRICT shape (a prompt on every use) — the ceremony always
+        // exists unless deliberately refused (siros-wscd-manager #185's
+        // H3 rule; a silent weaker default is never reachable).
+        if defaults.object(forKey: "siros_device_key_user_presence") == nil {
+            defaults.set(true, forKey: "siros_device_key_user_presence")
+        }
+        self.deviceKeyUserPresence = defaults.bool(forKey: "siros_device_key_user_presence")
         #if DEBUG
         applyFixtureCredentialsIfRequested()
         #endif
@@ -1303,6 +1321,15 @@ final class WalletViewModel: ObservableObject {
         // single-mode path's bearer kind - both follow the settings toggles
         // (EngineProviderWiring.swift's engineProviderList).
         config.engineProviders = engineProviderList(backendUrl: backendUrl)
+        // The device key's per-use policy (Settings > Security & Trust >
+        // Device Key): the HOST's choice, required and never invented by
+        // the manager (siros-wscd-manager #185, #183's twin). The strict
+        // shape prompts on every use; the weaker shape trades prompts for
+        // a weaker attestation the issuer SEES and may refuse - the card's
+        // footer discloses the trade.
+        config.wscdWiaKeyPolicy = deviceKeyUserPresence
+            ? .strictPerUse()
+            : .noUserPresence()
         // Connect attempts per engine provider before failover - the
         // Settings > Connection knob (was a hard-coded 2, the audit's
         // hidden-constant find).

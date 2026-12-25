@@ -315,6 +315,27 @@ extension SirosWallet {
             // Re-check under the task: a caller that lost the race above may
             // have persisted one already.
             if let existing = self.sessionStore.instanceKeyId { return existing }
+            // The instance key is WSCD-policy surface (siros-wscd-manager
+            // #185, #183's twin): a WSCD-backed keystore generates through
+            // the Secure Enclave's POLICY-CARRYING entry with the
+            // configured `wscdWiaKeyPolicy` — the generic path refuses for
+            // the apple-se plugin (no policy source; a key generated
+            // without the host's explicit choice would silently bake one).
+            // A non-WSCD keystore keeps its own generation.
+            #if os(iOS)
+            if let wscd = self.keystore as? WscdManager {
+                let keyId = try wscd.generateSecureEnclaveKey(
+                    policy: self.config.wscdWiaKeyPolicy
+                ).kid
+                guard self.sessionStore.activeAccountId == account else {
+                    throw SirosError.wallet(
+                        message: "Account changed while generating the wallet instance key"
+                    )
+                }
+                self.sessionStore.instanceKeyId = keyId
+                return keyId
+            }
+            #endif
             let keyId = try await self.keystore.generateKey(algorithm: "ES256")
             guard self.sessionStore.activeAccountId == account else {
                 throw SirosError.wallet(
