@@ -90,7 +90,11 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
         let backend = FakeBackend()
         let signer = try signer(backend)
 
-        let kid = try await signer.generateKey(algorithm: "ES256")
+        // v0.19.0 (#185): the apple-se plugin's generation is the
+        // policy-carrying entry — the generic path refuses (no policy
+        // source; a key generated without the host's explicit choice
+        // would silently bake one).
+        let kid = try signer.generateSecureEnclaveKey(policy: .strictPerUse()).kid
         let signature = try await signer.sign(keyId: kid, data: Data("hello".utf8))
         XCTAssertEqual(signature.prefix(5), Data("hello".utf8))
         XCTAssertEqual(backend.keyCount, 1, "sanity: exactly the one generated key should be live in the backend")
@@ -180,7 +184,7 @@ final class SecureEnclaveWscdBridgeTests: XCTestCase {
         let signer = try signer(backend)
 
         do {
-            _ = try await signer.generateKey(algorithm: "ES256")
+            _ = try signer.generateSecureEnclaveKey(policy: .strictPerUse())
             XCTFail("the fake backend is configured to always fail")
         } catch let error as FfiWscdError {
             guard case .AuthCancelled = error else {

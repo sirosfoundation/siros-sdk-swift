@@ -424,7 +424,9 @@ final class WalletViewModel: ObservableObject {
     // assigned only here.
     private(set) var wallet: SirosWallet?
     private var stateTask: Task<Void, Never>?
-    private var pendingAuthFlowId: String?
+    // Internal, not private: the WalletEventListener extension (its own
+    // file since the file-length budget) sets it from onAuthorizationRequired.
+    var pendingAuthFlowId: String?
     /// The flow type of the most recent `.flowActive` state, captured in
     /// `updateState` while the flow is still active. `onFlowComplete` needs
     /// this to distinguish issuance from presentation, but its own body runs

@@ -3,6 +3,9 @@
 import Foundation
 import SirosWallet
 import SirosCredentials
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // MARK: - WalletEventListener
 
