@@ -69,12 +69,15 @@ final class ErrorJournalTests: XCTestCase {
         )
         journal.record(title: "Notification", summary: "2 credentials received", severity: .info)
 
-        let error = try XCTUnwrap(journal.entries.first)
-        XCTAssertEqual(error.severity, .error)
+        // The journal is newest-first (its own ordering test pins that):
+        // the notification recorded last is the FIRST entry, the error
+        // recorded first is the last — the error's reserved fields are
+        // asserted on the error itself, not on a position.
+        let error = try XCTUnwrap(journal.entries.first { $0.severity == .error })
         XCTAssertEqual(error.details, "ConnectionError: refused")
         XCTAssertEqual(error.context, "flow: f-1")
         XCTAssertEqual(error.contact, "support@example.org")
-        XCTAssertEqual(journal.entries.last?.severity, .info)
+        XCTAssertEqual(journal.entries.first?.severity, .info)
     }
 
     // MARK: - Clear and trim
