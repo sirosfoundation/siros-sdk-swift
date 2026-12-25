@@ -11,7 +11,7 @@ final class ErrorJournalTests: XCTestCase {
     private var defaults: UserDefaults!
     private var suiteName: String!
 
-    override func setUp() throws {
+    override func setUpWithError() throws {
         suiteName = "ErrorJournalTests.\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         storeURL = FileManager.default.temporaryDirectory
