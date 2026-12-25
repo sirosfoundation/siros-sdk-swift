@@ -25,8 +25,8 @@ final class WalletViewModelTests: XCTestCase {
         let vm = makeViewModel()
         // The fresh-install default: the id.siros.org environment's own
         // backend (the gear's picker starts on it; see KnownBackends).
-        XCTAssertEqual(vm.backendUrl, KnownBackend.default.backendUrl)
-        XCTAssertEqual(KnownBackend.default, .sirosId)
+        XCTAssertEqual(vm.backendUrl, KnownBackend.defaultBackend.backendUrl)
+        XCTAssertEqual(KnownBackend.defaultBackend, KnownBackend.sirosId)
         XCTAssertEqual(vm.tenantId, "default")
     }
 

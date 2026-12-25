@@ -33,8 +33,6 @@ extension WalletViewModel {
     /// the journal trims immediately — a smaller cap drops the oldest
     /// entries past it right away, not lazily at the next record.
     func updateJournalMaxEntries(_ cap: Int) {
-        let clamped = max(1, cap)
-        UserDefaults.standard.set(clamped, forKey: ErrorJournal.journalMaxEntriesStorageKey)
-        errorJournal.trimToCap()
+        errorJournal.setMaxEntries(cap)
     }
 }

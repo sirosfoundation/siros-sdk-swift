@@ -1,0 +1,7 @@
+module siros_wscd_managerFFI {
+    header "siros_wscd_managerFFI.h"
+    export *
+    use "Darwin"
+    use "_Builtin_stdbool"
+    use "_Builtin_stdint"
+}

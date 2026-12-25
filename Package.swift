@@ -403,8 +403,8 @@ let package = Package(
             // Swift-facing surface (apple-se + softkey + fido2 + r2ps) is
             // unchanged, so this is the release-alignment pin: the version the
             // SDK is tested against, one release line with the Kotlin twin.
-            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.17.0/siros_wscd_manager.xcframework.zip",
-            checksum: "a4d488d7c30279e80a8a1d1ad4bcec67cac20f33c79a6632b4b7b7fe4fdb295f"
+            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.18.1/siros_wscd_manager.xcframework.zip",
+            checksum: "0255fd3c7329ee4d00015a18f65e516b0d276ad22298e7a1d5753c072c4a7100"
         ),
 
         // --- Keystore: JWE-encrypted key management ---

@@ -692,7 +692,7 @@ public protocol FfiWscdManagerProtocol: AnyObject, Sendable {
      * would attest under a random challenge the backend's fixed formula
      * cannot reproduce, making the attestation unverifiable.
      */
-    func generateAndroidKeystoreKeyWithChallenge(attestationChallenge: Data, algorithm: FfiAlgorithm, progress: FfiProgressCallback) throws  -> FfiGeneratedKey
+    func generateAndroidKeystoreKeyWithChallenge(attestationChallenge: Data, algorithm: FfiAlgorithm, policy: FfiKeyPolicy, progress: FfiProgressCallback) throws  -> FfiGeneratedKey
     
     /**
      * Generate a new key pair.
@@ -1143,13 +1143,14 @@ open func exportSoftkeyContainer()throws  -> Data  {
      * would attest under a random challenge the backend's fixed formula
      * cannot reproduce, making the attestation unverifiable.
      */
-open func generateAndroidKeystoreKeyWithChallenge(attestationChallenge: Data, algorithm: FfiAlgorithm, progress: FfiProgressCallback)throws  -> FfiGeneratedKey  {
+open func generateAndroidKeystoreKeyWithChallenge(attestationChallenge: Data, algorithm: FfiAlgorithm, policy: FfiKeyPolicy, progress: FfiProgressCallback)throws  -> FfiGeneratedKey  {
     return try  FfiConverterTypeFfiGeneratedKey_lift(try rustCallWithError(FfiConverterTypeFfiWscdError_lift) {
         uniffiCallStatus in
     uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_generate_android_keystore_key_with_challenge(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(attestationChallenge),
         FfiConverterTypeFfiAlgorithm_lower(algorithm),
+        FfiConverterTypeFfiKeyPolicy_lower(policy),
         FfiConverterCallbackInterfaceFfiProgressCallback_lower(progress),uniffiCallStatus
     )
 })
@@ -2242,6 +2243,64 @@ public func FfiConverterTypeFfiFactorCapability_lower(_ value: FfiFactorCapabili
     return FfiConverterTypeFfiFactorCapability.lower(value)
 }
 
+
+public struct FfiKeyPolicy: Equatable, Hashable {
+
+    /**
+     * Per-use user authentication methods: `"biometric"` (STRONG biometric
+     * on Android) and/or `"device_credential"`. Empty = no per-use user
+     * authentication.
+     */
+    public var userAuthenticationMethods: [String]
+
+    /**
+     * Seconds one successful `"device_credential"` authentication unlocks
+     * the key for (0 = per-use authentication). A window > 0 is only valid
+     * with `"device_credential"`-only methods: the platform has no validity
+     * window for STRONG biometric keys - the crate refuses the combination
+     * at the boundary, never a silent downgrade.
+     */
+    public var authenticationValiditySeconds: UInt32
+
+    /**
+     * Whether the device must be unlocked at signing time.
+     */
+    public var unlockedDeviceRequired: Bool
+
+    // Security note: this type is derived from foreign data.
+    // The data it contains may not be safe to use in an unchecked way.
+    public init(userAuthenticationMethods: [String], authenticationValiditySeconds: UInt32, unlockedDeviceRequired: Bool) {
+        self.userAuthenticationMethods = userAuthenticationMethods
+        self.authenticationValiditySeconds = authenticationValiditySeconds
+        self.unlockedDeviceRequired = unlockedDeviceRequired
+    }
+}
+
+extension FfiKeyPolicy: Sendable {}
+
+public struct FfiConverterTypeFfiKeyPolicy: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiKeyPolicy {
+        try FfiKeyPolicy(
+            userAuthenticationMethods: FfiConverterSequenceString.read(from: &buf),
+            authenticationValiditySeconds: FfiConverterUInt32.read(from: &buf),
+            unlockedDeviceRequired: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiKeyPolicy, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.userAuthenticationMethods, into: &buf)
+        FfiConverterUInt32.write(value.authenticationValiditySeconds, into: &buf)
+        FfiConverterBool.write(value.unlockedDeviceRequired, into: &buf)
+    }
+}
+
+public func FfiConverterTypeFfiKeyPolicy_lift(_ buf: RustBuffer) throws -> FfiKeyPolicy {
+    return try FfiConverterTypeFfiKeyPolicy.lift(buf)
+}
+
+public func FfiConverterTypeFfiKeyPolicy_lower(_ value: FfiKeyPolicy) -> RustBuffer {
+    return FfiConverterTypeFfiKeyPolicy.lower(value)
+}
 
 public struct FfiGeneratedKey: Equatable, Hashable {
     public var kid: String
@@ -4861,7 +4920,7 @@ public protocol FfiAndroidKeystoreCallback: AnyObject, Sendable {
      * `algorithm` is `ES256` (secp256r1, SHA-256) or `ES384` (secp384r1,
      * SHA-384); `strong_box` is never set for `ES384`.
      */
-    func generate(alias: String, algorithm: FfiAlgorithm, attestationChallenge: Data?, strongBox: Bool, userAuthenticationMethods: [String], unlockedDeviceRequired: Bool) throws  -> FfiAndroidKeystoreSecurityLevel
+    func generate(alias: String, algorithm: FfiAlgorithm, attestationChallenge: Data?, strongBox: Bool, userAuthenticationMethods: [String], authenticationValiditySeconds: UInt32, unlockedDeviceRequired: Bool) throws  -> FfiAndroidKeystoreSecurityLevel
     
     func certificateChain(alias: String) throws  -> [Data]
     
@@ -4916,6 +4975,7 @@ fileprivate struct UniffiCallbackInterfaceFfiAndroidKeystoreCallback {
             attestationChallenge: RustBuffer,
             strongBox: Int8,
             userAuthenticationMethods: RustBuffer,
+            authenticationValiditySeconds: UInt32,
             unlockedDeviceRequired: Int8,
             uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
@@ -4931,6 +4991,7 @@ fileprivate struct UniffiCallbackInterfaceFfiAndroidKeystoreCallback {
                      attestationChallenge: try FfiConverterOptionData.lift(attestationChallenge),
                      strongBox: try FfiConverterBool.lift(strongBox),
                      userAuthenticationMethods: try FfiConverterSequenceString.lift(userAuthenticationMethods),
+                     authenticationValiditySeconds: try FfiConverterUInt32.lift(authenticationValiditySeconds),
                      unlockedDeviceRequired: try FfiConverterBool.lift(unlockedDeviceRequired)
                 )
             }
@@ -6496,7 +6557,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_export_softkey_container() != 12042) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_generate_android_keystore_key_with_challenge() != 16056) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_generate_android_keystore_key_with_challenge() != 59659) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_generate_key() != 35191) {
@@ -6520,7 +6581,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_migrate_key() != 11675) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_android_keystore_plugin() != 51641) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_android_keystore_plugin() != 55419) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_register_android_keystore_plugin_with_state() != 16128) {
@@ -6565,7 +6626,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_siros_wscd_manager_checksum_constructor_ffiwscdmanager_new() != 60490) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_generate() != 1229) {
+    if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_generate() != 46261) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_siros_wscd_manager_checksum_method_ffiandroidkeystorecallback_certificate_chain() != 25141) {

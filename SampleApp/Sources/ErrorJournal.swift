@@ -117,6 +117,17 @@ final class ErrorJournal: ObservableObject {
         persist()
     }
 
+    /// Sets and persists the journal's capacity — through the journal's
+    /// OWN defaults instance, the same one [maxEntries] reads. (Writing
+    /// to `UserDefaults.standard` while the journal reads an injected
+    /// suite made the write invisible to the journal; in the live app the
+    /// two are the same instance, so only the injection contract showed
+    /// it.)
+    func setMaxEntries(_ cap: Int) {
+        defaults.set(max(1, cap), forKey: Self.journalMaxEntriesStorageKey)
+        trimToCap()
+    }
+
     /// Empties the journal (the screen's Clear action).
     func clear() {
         entries = []

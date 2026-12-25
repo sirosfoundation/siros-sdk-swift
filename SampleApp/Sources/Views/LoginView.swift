@@ -118,7 +118,9 @@ struct LoginView: View {
             TextField(localizedString("login.displayNameLabel"), text: $registerName)
                 .autocorrectionDisabled()
                 .disabled(viewModel.isLoading)
-                .padding(vertical: 10, horizontal: 12)
+                // SwiftUI has no padding(vertical:horizontal:) — two modifiers.
+                .padding(.vertical, 10)
+                .padding(.horizontal, 12)
                 .background(
                     RoundedRectangle(cornerRadius: 12)
                         .fill(SirosTheme.authCardSurface)

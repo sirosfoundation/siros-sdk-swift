@@ -39,8 +39,8 @@ struct ErrorJournalView: View {
                     // the count rides each).
                     Picker(localizedString("journal.title"), selection: $filter) {
                         Text("\(localizedString("journal.filterAll")) (\(count(of: nil)))").tag(JournalSeverity?.none)
-                        Text("\(localizedString("journal.filterErrors")) (\(count(of: .error)))").tag(JournalSeverity?.error)
-                        Text("\(localizedString("journal.filterInfo")) (\(count(of: .info)))").tag(JournalSeverity?.info)
+                        Text("\(localizedString("journal.filterErrors")) (\(count(of: .error)))").tag(JournalSeverity?.some(.error))
+                        Text("\(localizedString("journal.filterInfo")) (\(count(of: .info)))").tag(JournalSeverity?.some(.info))
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -70,7 +70,9 @@ struct ErrorJournalView: View {
                     Text(localizedString(zkCount > 0 ? "journal.presentationsWithZk" : "journal.presentations", history.count))
                         .font(.body.weight(.medium))
                     if let last {
-                        Text(localizedString("journal.lastPresentation", Self.timeFormatter.string(from: Date(timeIntervalSince1970: last))))
+                        // The presentation-history record's timestamp is Int64 epoch
+                        // milliseconds (see formatTimestamp); Date wants seconds.
+                        Text(localizedString("journal.lastPresentation", Self.timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(last) / 1000))))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
