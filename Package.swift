@@ -256,8 +256,21 @@ let package = Package(
             // surface is identical to v0.19.0's (the vendored bindings
             // byte-verified against the release's bindings.zip), so the
             // bindings stay and only the pin's url and checksum move.
-            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.19.1/engine_adapter_sdk.xcframework.zip",
-            checksum: "b440dd901b0f9a6f748c3ef486e2f14fd653c1c07370fd51831d202005a8f735"
+            // v0.20.0 (#406, replacing #366): ONE shared wallet core
+            // across native, browser and headless presentations. The FFI
+            // is ADDITIVE to v0.19.1's (verified against the v0.19.1
+            // bindings): createEngine gains an OPTIONAL
+            // issuance: IssuanceHost? = nil, FetchPurpose gains AS_JWKS,
+            // and zero functions/records/types are removed — the new
+            // surface (Wallet/WalletMatcher, the IssuanceHost/
+            // PresentationHost/ProofHost/CircuitDownload ports, the
+            // Review* consent vocabulary, ~90 new types) is untouched by
+            // this SDK's hand-written code. The vendored bindings
+            // regenerate from the release's bindings.zip (byte-verified,
+            // and byte-identical to a local generation from the merge
+            // commit).
+            url: "https://github.com/sirosfoundation/siros-wallet-core/releases/download/v0.20.0/engine_adapter_sdk.xcframework.zip",
+            checksum: "04ddb240f21a827aa2fcb066570f1fff47283731a606ac84e0e9baccf2aaa05e"
         ),
 
         // --- Credentials: data models, DCQL matcher, VCTM types ---
