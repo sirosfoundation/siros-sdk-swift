@@ -71,7 +71,15 @@ public final class WmpUniFFITransport: TransportProtocol, @unchecked Sendable {
         self.http = http
         self.host = host
         self.pdp = pdp
-        self.engine = createEngine(config: config, http: http, host: host, pdp: pdp)
+        // v0.20.0's binding declares createEngine `throws` (the v0.19.1
+        // binding crashed internally on the same failure — `try!
+        // rustCall()` inside the generated body). This init cannot throw
+        // (the Kotlin twin's CAN — Kotlin constructors throw), so the
+        // fail-fast crash is the behavior contract all three shapes agree
+        // on: an engine-creation failure is a programmer error (bad
+        // config), never an operational state — a nil engine here would
+        // surface later as a lying "not connected".
+        self.engine = try! createEngine(config: config, http: http, host: host, pdp: pdp)
 
         var stateCont: AsyncStream<TransportState>.Continuation!
         self.stateStream = AsyncStream { stateCont = $0 }

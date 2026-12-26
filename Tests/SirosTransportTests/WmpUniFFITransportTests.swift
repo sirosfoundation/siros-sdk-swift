@@ -75,7 +75,9 @@ final class WmpUniFFITransportTests: XCTestCase {
 
     /// Whether the engine's native library loads in this process.
     private func engineLoadable() -> Bool {
-        let engine = createEngine(
+        // v0.20.0's createEngine throws; a load failure here is exactly
+        // the skip case this probe exists to detect.
+        guard let engine = try? createEngine(
             config: EngineConfig(
                 maxMessageSize: 1048576,
                 defaultSessionTtlSecs: 3600,
@@ -85,7 +87,7 @@ final class WmpUniFFITransportTests: XCTestCase {
             http: RefusingHttp(),
             host: RefusingHost(),
             pdp: nil
-        )
+        ) else { return false }
         return engine.isReady()
     }
 
