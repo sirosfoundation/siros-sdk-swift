@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **wallet-core v0.19.1 → v0.20.0** — ONE shared wallet core across native, browser and headless presentations (wallet-core #406, replacing #366): one Rust implementation of credential registration, matching, consent and presentation for browser, native, headless and CLI wallets, with the wallet rechecking the exact copies and disclosures the user approved before signing. The FFI is **additive** to v0.19.1's (verified against the v0.19.1 bindings): `createEngine` gains an OPTIONAL `issuance: IssuanceHost? = nil` (existing callers compile and behave unchanged), `FetchPurpose` gains `AS_JWKS`, and zero functions, records or types are removed — the new surface (the `Wallet`/`WalletMatcher` objects, the `IssuanceHost`/`PresentationHost`/`ProofHost`/`CircuitDownload` ports, the `Review*` consent vocabulary, `register_credential(s)`/`verify_issued`, ~90 new types) is untouched by this SDK's hand-written code. The vendored `engine_adapter_sdk` bindings regenerate from the release's `bindings.zip` (byte-verified); the new surface's adoption is the presentation work's next wave, deliberately not this pin.
+
 ### Fixed (SDK)
 
 - **The bare `sign` ask maps the engine's virtual `client-auth` key name to the wallet's OAuth Client Attestation instance key** (parity with the Kotlin twin, d1b5658a). wallet-core's `CLIENT_AUTH_KEY_ID` (`"client-auth"`, token.rs) is the fallback key id the engine names when a flow carries no explicit `client_key_kid` — a literal keystore lookup missed every key and the token step's client assertion died `Key not found: client-auth`. `handleWmpProofSign` now resolves it through `ensureInstanceKeyId()`, the very key the `sign_client_auth` ask signs with internally.
