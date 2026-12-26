@@ -403,8 +403,18 @@ let package = Package(
             // Swift-facing surface (apple-se + softkey + fido2 + r2ps) is
             // unchanged, so this is the release-alignment pin: the version the
             // SDK is tested against, one release line with the Kotlin twin.
-            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.18.1/siros_wscd_manager.xcframework.zip",
-            checksum: "0255fd3c7329ee4d00015a18f65e516b0d276ad22298e7a1d5753c072c4a7100"
+            // v0.19.0 (2026-12-25): the apple-se policy (siros-wscd-manager
+            // #185, #183's twin) — the apple-se generation is POLICY-CARRYING
+            // and required: FfiSecureEnclaveCallback.generateKey gains
+            // requireUserPresence (SecureEnclaveKeystoreBackend bakes it into
+            // the SecAccessControl instead of the hard-coded .userPresence),
+            // the new generateSecureEnclaveKey(policy) manager entry is WIA's
+            // iOS instance-key path, and the generic policy-less generate
+            // refuses for the plugin (the Swift wallet routes its instance
+            // key through the policy entry). The vendored bindings regenerate
+            // from the release's bindings.zip, byte-verified.
+            url: "https://github.com/sirosfoundation/siros-wscd-manager/releases/download/v0.19.0/siros_wscd_manager.xcframework.zip",
+            checksum: "232d294541682f53b9b09e50c99dd00d2c41b14a19a8edd0ab377596554de447"
         ),
 
         // --- Keystore: JWE-encrypted key management ---

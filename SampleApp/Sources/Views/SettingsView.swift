@@ -327,6 +327,25 @@ private struct SettingsSecurityView: View {
             } footer: {
                 Text("Which secure key storage (software, R2PS remote HSM, or a FIDO2 security key) backs each credential, plus enrollment and developer diagnostics.")
             }
+
+            // The device key's per-use policy (siros-wscd-manager #185,
+            // #183's twin; the Kotlin sample's WIA Key Policy card's
+            // twin). The vocabulary answers the user's question — how
+            // often am I asked? — never names the mechanism, and each
+            // choice states its cost and consequence honestly: the
+            // issuer SEES which mode you chose and may refuse it.
+            Section {
+                Picker("Device key", selection: $viewModel.deviceKeyUserPresence) {
+                    Text("Confirm every time").tag(true)
+                    Text("Never ask").tag(false)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("Device Key (WIA)")
+            } footer: {
+                Text("How often the wallet's device key asks for your confirmation. \"Confirm every time\" asks for Face ID on every use of this device's wallet identity. \"Never ask\" signs without any prompt — a weaker attestation the issuer can see and may refuse. Applies at the next wallet start.")
+            }
         }
         .navigationTitle("Security & Trust")
         .navigationBarTitleDisplayMode(.inline)

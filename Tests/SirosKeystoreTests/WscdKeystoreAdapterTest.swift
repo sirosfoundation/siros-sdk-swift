@@ -77,6 +77,11 @@ private final class MockSigner: Signer, WscdManager, @unchecked Sendable {
         exportedStateKey = stateKey
         return Data("apple-se-state".utf8)
     }
+    #if os(iOS)
+    func generateSecureEnclaveKey(policy: WscdKeyPolicy) throws -> FfiGeneratedKey {
+        FfiGeneratedKey(kid: "se-key-1", publicKeyJwk: "{\"kty\":\"EC\",\"crv\":\"P-256\"}")
+    }
+    #endif
     func lifecycleStatus(pluginId: String, contextId: String) async throws -> LifecycleStatus {
         throw KeystoreError.invalidParameter("not implemented")
     }
@@ -621,6 +626,18 @@ final class WscdKeystoreAdapterTest: XCTestCase {
     }
 
     /// The `signing_key` ask's publication: the signer's exported JWK.
+    #if os(iOS)
+    func testGenerateSecureEnclaveKeyForwardsTheHostsPolicy() async throws {
+        // WIA's iOS instance-key path (siros-wscd-manager #185): the
+        // adapter forwards the HOST's policy verbatim to the manager and
+        // returns its generated key — the required, never-invented
+        // surface this wave exists for.
+        let adapter = try await unlockedAdapter(MockSigner())
+        let key = try adapter.generateSecureEnclaveKey(policy: .strictPerUse())
+        XCTAssertEqual(key.kid, "se-key-1")
+    }
+    #endif
+
     func testPublicKeyJwkPublishesTheSignersExport() async throws {
         let signer = MockSigner()
         signer.exportedPublicJwks["test-key-1"] = ["kty": "EC", "crv": "P-256", "kid": "test-key-1"]

@@ -343,7 +343,7 @@ typedef void (*UniffiCallbackInterfaceFfiProgressCallbackMethod0)(uint64_t, Rust
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_SECURE_ENCLAVE_CALLBACK_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_SECURE_ENCLAVE_CALLBACK_METHOD0
-typedef void (*UniffiCallbackInterfaceFfiSecureEnclaveCallbackMethod0)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceFfiSecureEnclaveCallbackMethod0)(uint64_t, RustBuffer, int8_t, RustBuffer* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -531,6 +531,11 @@ RustBuffer uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_generate_key_for_l
 #ifndef UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_FN_METHOD_FFIWSCDMANAGER_GENERATE_KEY_WITH_PLUGIN
 #define UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_FN_METHOD_FFIWSCDMANAGER_GENERATE_KEY_WITH_PLUGIN
 RustBuffer uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_generate_key_with_plugin(uint64_t ptr, RustBuffer plugin_id, RustBuffer algorithm, uint64_t auth, uint64_t progress, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_FN_METHOD_FFIWSCDMANAGER_GENERATE_SECURE_ENCLAVE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_FN_METHOD_FFIWSCDMANAGER_GENERATE_SECURE_ENCLAVE_KEY
+RustBuffer uniffi_siros_wscd_manager_fn_method_ffiwscdmanager_generate_secure_enclave_key(uint64_t ptr, RustBuffer policy, uint64_t progress, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_FN_METHOD_FFIWSCDMANAGER_IMPORT_SOFTKEY_CONTAINER
@@ -1034,6 +1039,12 @@ uint16_t uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_generate_key_f
 #ifndef UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_CHECKSUM_METHOD_FFIWSCDMANAGER_GENERATE_KEY_WITH_PLUGIN
 #define UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_CHECKSUM_METHOD_FFIWSCDMANAGER_GENERATE_KEY_WITH_PLUGIN
 uint16_t uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_generate_key_with_plugin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_CHECKSUM_METHOD_FFIWSCDMANAGER_GENERATE_SECURE_ENCLAVE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_SIROS_WSCD_MANAGER_CHECKSUM_METHOD_FFIWSCDMANAGER_GENERATE_SECURE_ENCLAVE_KEY
+uint16_t uniffi_siros_wscd_manager_checksum_method_ffiwscdmanager_generate_secure_enclave_key(void
     
 );
 #endif

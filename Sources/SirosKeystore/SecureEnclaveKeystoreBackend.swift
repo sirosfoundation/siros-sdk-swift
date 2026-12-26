@@ -26,12 +26,22 @@ public protocol SecureEnclaveKeystoreBackend: Sendable {
     /// so a later `sign`/`deleteKey` call for the same `keyTag` finds the
     /// same key.
     ///
+    /// - Parameters:
+    ///   - keyTag: The Keychain tag for the new key.
+    ///   - requireUserPresence: The HOST's key policy (siros-wscd-manager
+    ///     #185, #183's twin), resolved from the required policy the
+    ///     generation entry validated. `true` bakes `.userPresence` into
+    ///     the key's `SecAccessControl` (a prompt on every use — the iOS
+    ///     face of the per-ceremony cost); `false` generates a key with no
+    ///     access control, trading prompts for a weaker attestation the
+    ///     backend's instance-key gate reads and judges. The manager never
+    ///     invents this bit; `nil` is not expressible through the FFI.
     /// - Returns: The public key's raw (x, y) coordinates, 32 bytes each -
     ///   `CryptoKit.P256.Signing.PublicKey.rawRepresentation`, confirmed on
     ///   real Xcode 26.6 / iOS 26.5 SDK headers (2026-10-29) to be exactly
     ///   `x || y` with no leading format byte (unlike `x963Representation`,
     ///   which has a leading `0x04`).
-    func generateKey(keyTag: String) throws -> (x: Data, y: Data)
+    func generateKey(keyTag: String, requireUserPresence: Bool) throws -> (x: Data, y: Data)
 
     /// Read the persisted key's public coordinates without creating a key.
     func publicKey(keyTag: String) throws -> (x: Data, y: Data)
@@ -156,9 +166,15 @@ public final class SystemSecureEnclaveKeyStore: SecureEnclaveKeystoreBackend, @u
         SecureEnclave.isAvailable
     }
 
-    public func generateKey(keyTag: String) throws -> (x: Data, y: Data) {
+    public func generateKey(keyTag: String, requireUserPresence: Bool) throws -> (x: Data, y: Data) {
         guard isAvailable else { throw SecureEnclaveKeystoreError.notAvailable }
-        let accessControl = try Self.userPresenceAccessControl()
+        // The host's policy (siros-wscd-manager #185): the presence bit is
+        // baked into the key's `SecAccessControl` at creation — CryptoKit
+        // has no post-creation policy. Absent it, the key signs silently
+        // (a weaker attestation the backend's gate reads and judges).
+        let accessControl: SecAccessControl? = requireUserPresence
+            ? try Self.userPresenceAccessControl()
+            : nil
         let key: SecureEnclave.P256.Signing.PrivateKey
         do {
             // `.userPresence` (not `.biometryCurrentSet`, matching
@@ -172,7 +188,11 @@ public final class SystemSecureEnclaveKeyStore: SecureEnclaveKeystoreBackend, @u
             // WSCD plugin (FIDO2 requires a PIN/UV by the CTAP2 protocol
             // itself). `.userPresence` isn't invalidated by biometry
             // re-enrollment and still allows passcode fallback.
-            key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: accessControl)
+            if let accessControl {
+                key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: accessControl)
+            } else {
+                key = try SecureEnclave.P256.Signing.PrivateKey()
+            }
         } catch {
             throw SecureEnclaveKeystoreError.keyGenerationFailed(error)
         }
@@ -324,7 +344,7 @@ public final class SystemSecureEnclaveKeyStore: SecureEnclaveKeystoreBackend, @u
     /// holds the handle to a Secure Enclave key, not an arbitrary token, so
     /// it is gated the same way the key itself now is (`generateKey`'s
     /// `.userPresence` access control), not left open.
-    private func writeDataRepresentation(_ data: Data, forTag tag: String, accessControl: SecAccessControl) throws {
+    private func writeDataRepresentation(_ data: Data, forTag tag: String, accessControl: SecAccessControl?) throws {
         lock.lock(); defer { lock.unlock() }
         var deleteQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -339,8 +359,8 @@ public final class SystemSecureEnclaveKeyStore: SecureEnclaveKeystoreBackend, @u
             kSecAttrService as String: service,
             kSecAttrAccount as String: tag,
             kSecValueData as String: data,
-            kSecAttrAccessControl as String: accessControl,
         ]
+        if let accessControl { addQuery[kSecAttrAccessControl as String] = accessControl }
         if let accessGroup { addQuery[kSecAttrAccessGroup as String] = accessGroup }
         let status = SecItemAdd(addQuery as CFDictionary, nil)
         guard status == errSecSuccess else {
