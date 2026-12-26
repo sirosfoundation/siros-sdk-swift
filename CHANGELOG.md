@@ -7,14 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.6] - 2026-12-26
+
 ### Security
 
 - **wallet-core v0.19.1 → v0.20.0** — ONE shared wallet core across native, browser and headless presentations (wallet-core #406, replacing #366): one Rust implementation of credential registration, matching, consent and presentation for browser, native, headless and CLI wallets, with the wallet rechecking the exact copies and disclosures the user approved before signing. The FFI is **additive** to v0.19.1's (verified against the v0.19.1 bindings): `createEngine` gains an OPTIONAL `issuance: IssuanceHost? = nil` (existing callers compile and behave unchanged), `FetchPurpose` gains `AS_JWKS`, and zero functions, records or types are removed — the new surface (the `Wallet`/`WalletMatcher` objects, the `IssuanceHost`/`PresentationHost`/`ProofHost`/`CircuitDownload` ports, the `Review*` consent vocabulary, `register_credential(s)`/`verify_issued`, ~90 new types) is untouched by this SDK's hand-written code. The vendored `engine_adapter_sdk` bindings regenerate from the release's `bindings.zip` (byte-verified); the new surface's adoption is the presentation work's next wave, deliberately not this pin.
+
+### CI
+
+- **The iOS Simulator run uploads coverage** — the only job that can execute the iOS-gated source. The macOS-only coverage upload read every `#if os(iOS)` line as uncovered no matter how well its sim tests covered it (found on #390, where the whole apple-se delta read 50% while its sim tests were green): the sim job now builds with `-enableCodeCoverage`, converts its xcresult to Cobertura and uploads it, and codecov merges the per-line maximum across reports.
+
+## [0.26.5] - 2026-12-26
+
+### Added (SDK)
+
+- **The apple-se key policy is the HOST's, as settings (siros-wscd-manager #185, #183's twin, their v0.19.0)**. `WscdKeyPolicy` (`strictPerUse()` — a prompt on every use, the default; `noUserPresence()` — the deliberate weaker shape, disclosed to the backend's instance-key gate), the wire vocabulary pinned to the manager's own (`user_presence`). `SecureEnclaveKeystoreBackend.generateKey` bakes the policy's presence bit into the key's `SecAccessControl` instead of the hard-coded `.userPresence` — the last policy this SDK invented. `WscdManager.generateSecureEnclaveKey(policy)` is WIA's iOS instance-key path (no attestation challenge: the SE has no per-key attestation; the App Attest assertion over its own challenge is the evidence), and `ensureInstanceKeyId` routes a WSCD-backed keystore through it — REQUIRED, not optional: the generic policy-less path the wallet used until now refuses under v0.19.0.
+
+### Added (sample app)
+
+- **The Device Key card** (Settings → Security & Trust): the Kotlin twin's user-facing vocabulary — "Confirm every time" / "Never ask" — each choice stating its cost and consequence honestly (the issuer SEES which mode you chose and may refuse it). An unset key defaults to the strict shape; the weaker default is never reachable silently.
+
+### Fixed (sample app)
+
+- **The journal capacity write goes through the journal's own defaults** — `updateJournalMaxEntries` wrote to `UserDefaults.standard` while the journal reads its injected instance; in the live app both are the same, so only the injection contract showed it (the never-executed test suite's first finding: the Sample App build had been broken since #387, so its tests had never run).
+
+### CI
+
+- **The three Keychain-backed `WmpJoinStoreTests` are skipped in the CI sandbox, tracked in #391** — they hit the REAL Keychain by design and the unsigned test host has no keychain entitlements (`-34018`), the documented `LocalAuthProviderTests` class. Deterministic since the suite first compiled; on a signed host they pass.
+
+## [0.26.4] - 2026-12-25
+
+### Fixed (SDK)
 
 ### Fixed (SDK)
 
 - **The bare `sign` ask maps the engine's virtual `client-auth` key name to the wallet's OAuth Client Attestation instance key** (parity with the Kotlin twin, d1b5658a). wallet-core's `CLIENT_AUTH_KEY_ID` (`"client-auth"`, token.rs) is the fallback key id the engine names when a flow carries no explicit `client_key_kid` — a literal keystore lookup missed every key and the token step's client assertion died `Key not found: client-auth`. `handleWmpProofSign` now resolves it through `ensureInstanceKeyId()`, the very key the `sign_client_auth` ask signs with internally.
 - **wallet-core #59's client-held response-encryption asks are answered on BOTH carriers**: `OpenID4xProfile` gains `onResponseEncryptionKey`/`onDecryptCredentialResponse` (the `response_encryption_key`/`decrypt_credential_response` child-flow asks, previously absent — the remote engine's key ask silently fell back to an engine-held pair) and the local engine's `WalletEngineAskHandler` overrides `requestResponseEncryptionKey`/`requestDecryptCredentialResponse`, routing to the same `credentialResponseEncryptionJwk`/`decryptCredentialResponse` machinery. Without either, the engine decrypted the issuer's JWE itself, flagged the completion `credential_response_encrypted`, and the delivered-metadata gate refused what the wallet never opened — `RESPONSE_UNAVAILABLE`, the Kotlin twin's second GDC diploma refusal. `decryptCredentialResponse` now also yields the plaintext body (the engine parses the response; the key and the plaintext never travel together). Local and remote engines answer every ask identically (the tree-root AGENTS.md rule).
+
+### Fixed (sample app)
+
+- **A DID resolve goes out as `subject_type: "key"`** — the trust path's resolve was keyed on a long-obsolete `did_document` literal, so `did:` identifiers went out as URL subjects; the backend 400'd the scheme, the swallowed 400 became empty metadata, and every DID-schemed presentation died "the DID document is unusable: not JSON". Verified on-device against the accredify did:web verifier.
+- **The vendored wscd-manager bindings' uniffi checksums match the v0.18.1 binary** (all 56) — the #387 re-pin had updated the XCFramework without the bindings, and every FFI call failed the initialization check.
 
 ## [0.26.3] - 2026-12-22
 
