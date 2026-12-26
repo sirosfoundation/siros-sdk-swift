@@ -246,7 +246,18 @@ jobs:
             -destination "platform=iOS Simulator,name=${DEVICE}" \
             -disableAutomaticPackageResolution \
             -onlyUsePackageVersionsFromResolvedFile \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            -skip-testing:SirosSampleAppTests/WmpJoinStoreTests/testKeychainCipherRoundTripsUnderAFreshNonceEachTime \
+            -skip-testing:SirosSampleAppTests/WmpJoinStoreTests/testJoinedGroupAndLatestTokenRoundTrip \
+            -skip-testing:SirosSampleAppTests/WmpJoinStoreTests/testLegacyPlaintextStoreMigratesAndIsDeletedOnlyAfterTheEncryptedReplacementExists
+        # The three skipped tests hit the REAL Keychain (the store's point),
+        # and this job's unsigned test host has no keychain entitlements
+        # (errSecMissingEntitlement, -34018) — the exact class the
+        # Test (iOS Simulator) job's skips document for
+        # LocalAuthProviderTests. Deterministic since the Sample App suite
+        # first compiled in CI (its build had been broken since #387);
+        # found on main, not a regression of any PR. Tracked, not deleted:
+        # https://github.com/sirosfoundation/siros-sdk-swift/issues/391
 
   lint:
     name: Lint
