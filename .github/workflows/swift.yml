@@ -102,6 +102,8 @@ jobs:
           xcodebuild test
           -scheme SirosSDK-Package
           -destination "platform=iOS Simulator,name=${DEVICE}"
+          -enableCodeCoverage YES
+          -resultBundlePath Tests-iOS-Simulator.xcresult
           CODE_SIGNING_ALLOWED=NO
           -skip-testing:SirosAuthTests/LocalAuthProviderTests/testRegisteredKeyIsGatedByAccessControlRequiringUserPresence
           -skip-testing:SirosAuthTests/LocalAuthProviderTests/testRollbackDeletesThePersistedKeychainKey
@@ -109,6 +111,28 @@ jobs:
           -skip-testing:SirosCredentialsTests/CredentialMatcherTests/testMatchedCredentialIdsAreDistinct
           -skip-testing:SirosCredentialsTests/CredentialMatcherTests/testMatchFiltersByFormatAndVct
           -skip-testing:SirosWalletTests/SirosWalletCredentialSelectionDcqlIntegrationTests/testDcqlQueryFromPayload_filtersByDoctype
+
+      # The iOS Simulator run is the ONLY job that can execute the
+      # iOS-gated source (`#if os(iOS)` and everything behind the
+      # wscd-manager XCFramework — it ships iOS slices only, so the macOS
+      # coverage job above can never run it). Without this upload, every
+      # iOS-only diff line reads as uncovered in codecov/patch no matter
+      # how well its sim tests exercise it (found on #390, where the whole
+      # apple-se policy delta read 50% while its sim tests were green).
+      # xcresultparser converts the xcresult to Cobertura; codecov merges
+      # the per-line maximum across reports (macos + ios-simulator).
+      - name: Convert coverage to Cobertura
+        if: always()
+        run: |
+          brew install xcresultparser
+          xcresultparser --output-format cobertura Tests-iOS-Simulator.xcresult > coverage-ios.xml
+      - name: Upload coverage to Codecov
+        if: always()
+        uses: codecov/codecov-action@v7
+        with:
+          files: coverage-ios.xml
+          flags: ios-simulator
+          fail_ci_if_error: false
 
   bridge-vocabulary:
     name: Bridge capability vocabulary matches siros-sdk-kotlin
